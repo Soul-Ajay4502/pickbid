@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { Op, QueryTypes } from 'sequelize';
+import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from './db';
 import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueCoOrganizerModel, LeagueLedgerModel } from './models';
 import { calcStandings } from './standings';
@@ -7,8 +7,9 @@ import { EARLY_ADOPTER_CUTOFF } from './badges';
 import { playerNameKey, localPhoneDigits, formatINR } from './utils';
 import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from './auctionRules';
 import { LIVE_AUCTION_TTL_MS } from './types';
+import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
-import type { AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint } from './types';
+import type { HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -33,6 +34,18 @@ function toLeague(row: LeagueModel): League {
     basePrice:    row.basePrice ?? null,
     minSquadSize: row.minSquadSize ?? null,
     maxSquadSize: row.maxSquadSize ?? null,
+    slug:         row.slug,
+    shortName:    row.shortName ?? null,
+    season:       row.season ?? null,
+    description:  row.description ?? null,
+    venue:        row.venue ?? null,
+    startDate:    row.startDate ?? null,
+    endDate:      row.endDate ?? null,
+    auctionAt:    row.auctionAt?.toISOString() ?? null,
+    overs:        row.overs ?? null,
+    ballType:     row.ballType ?? null,
+    coverUrl:     row.coverUrl ?? null,
+    hubHiddenSections: (row.hubHiddenSections as HubSection[] | null) ?? [],
     createdAt:    row.createdAt?.toISOString() ?? new Date().toISOString(),
   };
 }
@@ -86,6 +99,7 @@ function toMatch(row: MatchModel): Match {
     team2Score:    row.team2Score ?? null,
     winnerTeamId:  row.winnerTeamId ?? null,
     matchDate:     row.matchDate ?? null,
+    stage:         (row.stage as MatchStage | null) ?? null,
     createdAt:     row.createdAt?.toISOString() ?? new Date().toISOString(),
   };
 }
@@ -113,6 +127,55 @@ async function ensureUser(id: string, email: string): Promise<void> {
 
 function generateJoinCode(): string {
   return Math.random().toString(36).substring(2, 8).toUpperCase();
+}
+
+/**
+ * A Tournament Hub slug for a league called `name` that no league has yet:
+ * the name's slug, or that with `-2`, `-3`… when it's taken. Two leagues
+ * created with the same name at the same instant can still race to one slug —
+ * the unique index refuses the second, and `withFreshSlug` retries it.
+ */
+export async function uniqueLeagueSlug(name: string, transaction?: Transaction): Promise<string> {
+  const base = tournamentSlugBase(name);
+  // `slugify` emits only [a-z0-9-], so the base can't smuggle in a LIKE wildcard
+  const rows = await LeagueModel.findAll({
+    where: { slug: { [Op.or]: [base, { [Op.like]: `${base}-%` }] } },
+    attributes: ['slug'],
+    raw: true,
+    transaction,
+  });
+  const taken = new Set(rows.map((r) => r.slug));
+  let slug = base;
+  for (let n = 2; taken.has(slug); n++) slug = `${base}-${n}`;
+  return slug;
+}
+
+/** A write refused by the unique index on `leagues.slug`. */
+export function isSlugConflict(error: unknown): boolean {
+  return error instanceof UniqueConstraintError
+    && (Object.keys(error.fields ?? {}).some((f) => f.includes('slug')) || /slug/.test(error.parent?.message ?? ''));
+}
+
+/** Runs a create with a fresh slug, retrying when a concurrent create took it first. */
+async function withFreshSlug<T>(name: string, create: (slug: string) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await create(await uniqueLeagueSlug(name));
+    } catch (error) {
+      if (attempt >= 2 || !isSlugConflict(error)) throw error;
+    }
+  }
+}
+
+/** Whether another league already answers at `/tournaments/{slug}`. */
+export async function isLeagueSlugTaken(slug: string, exceptLeagueId: string): Promise<boolean> {
+  const row = await LeagueModel.findOne({ where: { slug, id: { [Op.ne]: exceptLeagueId } }, attributes: ['id'] });
+  return row !== null;
+}
+
+export async function getLeagueBySlug(slug: string): Promise<League | null> {
+  const row = await LeagueModel.findOne({ where: { slug } });
+  return row ? toLeague(row) : null;
 }
 
 // ── Leagues ───────────────────────────────────────────────────────────────────
@@ -164,7 +227,22 @@ export async function getPublicLeagues(limit = 50): Promise<League[]> {
 export async function getPublicLeagueView(id: string): Promise<PublicLeagueView | null> {
   const league = await getLeague(id);
   if (!league || !league.isPublic) return null;
+  return buildPublicLeagueView(league);
+}
 
+/**
+ * The same view for the league at `/tournaments/{slug}` — what the Tournament
+ * Hub renders. Null for no such league *or* a private one, so the hub can't be
+ * used to learn which slugs exist.
+ */
+export async function getPublicLeagueViewBySlug(slug: string): Promise<PublicLeagueView | null> {
+  const league = await getLeagueBySlug(slug);
+  if (!league || !league.isPublic) return null;
+  return buildPublicLeagueView(league);
+}
+
+async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> {
+  const id = league.id;
   const [players, teams, officials, matches, sponsors, liveAuction] = await Promise.all([
     getPlayers(id),
     getTeams(id, league),
@@ -183,6 +261,7 @@ export async function getPublicLeagueView(id: string): Promise<PublicLeagueView 
     bowlingType:    p.bowlingType,
     isWicketKeeper: p.isWicketKeeper,
     isIcon:         p.isIcon ?? false,
+    teamId:         p.teamId ?? null,
     soldPrice:      p.soldPrice ?? null,
     statsMatches:   p.statsMatches ?? null,
     statsRuns:      p.statsRuns ?? null,
@@ -229,14 +308,22 @@ export async function getPublicLeagueView(id: string): Promise<PublicLeagueView 
     .map(toPublicPlayer);
 
   const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
+  const teamColorById = new Map(teams.map((t) => [t.id, t.colorHex]));
   const publicMatches: PublicMatch[] = matches.map((m) => ({
     id:             m.id,
+    team1Id:        m.team1Id,
+    team2Id:        m.team2Id,
     team1Name:      teamNameById.get(m.team1Id) ?? 'Unknown team',
     team2Name:      teamNameById.get(m.team2Id) ?? 'Unknown team',
+    team1Color:     teamColorById.get(m.team1Id) ?? '#64748b',
+    team2Color:     teamColorById.get(m.team2Id) ?? '#64748b',
     team1Score:     m.team1Score,
     team2Score:     m.team2Score,
+    winnerTeamId:   m.winnerTeamId,
     winnerTeamName: m.winnerTeamId ? teamNameById.get(m.winnerTeamId) ?? null : null,
     matchDate:      m.matchDate,
+    stage:          m.stage,
+    createdAt:      m.createdAt,
     played:         !!(m.team1Score || m.team2Score || m.winnerTeamId),
     scoring:        m.scoring ?? null,
   }));
@@ -264,9 +351,22 @@ export async function getPublicLeagueView(id: string): Promise<PublicLeagueView 
     name:               league.name,
     conductedBy:        league.conductedBy,
     logoUrl:            league.logoUrl,
+    templateId:         league.templateId,
     totalPlayers:       league.totalPlayers,
     registrationClosed: league.registrationClosed,
     createdAt:          league.createdAt,
+    slug:               league.slug,
+    shortName:          league.shortName,
+    season:             league.season,
+    description:        league.description,
+    venue:              league.venue,
+    startDate:          league.startDate,
+    endDate:            league.endDate,
+    auctionAt:          league.auctionAt,
+    overs:              league.overs,
+    ballType:           league.ballType,
+    coverUrl:           league.coverUrl,
+    hubHiddenSections:  league.hubHiddenSections,
     teams:              publicTeams,
     soldPlayers,
     unsoldPlayers,
@@ -305,8 +405,10 @@ export async function createLeague(data: {
 }): Promise<League> {
   await ensureUser(data.creatorId, data.creatorEmail);
   const joinCode = data.isPublic ? generateJoinCode() : null;
-  const row = await LeagueModel.create({
+  // Every league gets its Tournament Hub address the moment it exists
+  const row = await withFreshSlug(data.name, (slug) => LeagueModel.create({
     id:           uuidv4(),
+    slug,
     name:         data.name,
     totalPlayers: data.totalPlayers,
     conductedBy:  data.conductedBy,
@@ -321,7 +423,7 @@ export async function createLeague(data: {
     // Permissive by default — an organizer opts *into* a closed roster
     rosterVisibleToPlayers: data.rosterVisibleToPlayers ?? true,
     playersCanDeleteCards: data.playersCanDeleteCards ?? true,
-  });
+  }));
   return toLeague(row);
 }
 
@@ -334,12 +436,18 @@ export async function updateLeague(
   id: string,
   data: Partial<Omit<League, 'id' | 'creatorId' | 'createdAt' | 'certificatesReleasedAt'>>
 ): Promise<League | null> {
-  if (data.minSquadSize !== undefined || data.maxSquadSize !== undefined) {
+  // The domain type carries the auction time as ISO text; the column is a timestamp
+  const { auctionAt, ...rest } = data;
+  const values: Partial<Omit<League, 'id' | 'creatorId' | 'createdAt' | 'certificatesReleasedAt' | 'auctionAt'>> & { auctionAt?: Date | null } = {
+    ...rest,
+    ...(auctionAt !== undefined ? { auctionAt: auctionAt ? new Date(auctionAt) : null } : {}),
+  };
+  if (values.minSquadSize !== undefined || values.maxSquadSize !== undefined) {
     return sequelize.transaction(async (transaction) => {
       const row = await LeagueModel.findByPk(id, { transaction, lock: transaction.LOCK.UPDATE });
       if (!row) return null;
-      const min = data.minSquadSize ?? row.minSquadSize;
-      const max = data.maxSquadSize ?? row.maxSquadSize;
+      const min = values.minSquadSize ?? row.minSquadSize;
+      const max = values.maxSquadSize ?? row.maxSquadSize;
       if (typeof max !== 'number' || !validSquadRange(min, max)) throw new AuctionRuleError('Squad sizes must be whole numbers: 11 ≤ minimum ≤ maximum ≤ 100');
       const [overfull] = await sequelize.query<{ name: string; count: number }>(
         `SELECT t.name, count(p.id)::int AS count
@@ -349,18 +457,18 @@ export async function updateLeague(
         { replacements: { id, max }, type: QueryTypes.SELECT, transaction },
       );
       if (overfull) throw new AuctionRuleError(`${overfull.name} already has ${overfull.count} players — maximum cannot be lower`);
-      if (data.isPublic && !row.joinCode) data.joinCode = generateJoinCode();
-      await row.update(data, { transaction });
+      if (values.isPublic && !row.joinCode) values.joinCode = generateJoinCode();
+      await row.update(values, { transaction });
       return toLeague(row);
     });
   }
   const row = await LeagueModel.findByPk(id);
   if (!row) return null;
   // Auto-generate joinCode when making public if not already set
-  if (data.isPublic && !row.joinCode) {
-    (data as Record<string, unknown>).joinCode = generateJoinCode();
+  if (values.isPublic && !row.joinCode) {
+    values.joinCode = generateJoinCode();
   }
-  await row.update(data);
+  await row.update(values);
   return toLeague(row);
 }
 
@@ -416,11 +524,15 @@ export async function cloneLeague(
   // teams are coming along too
   const preserveAuctionResults = (options.preserveAuctionResults ?? false) && includeTeams;
 
-  return sequelize.transaction(async (t) => {
+  const cloneName = overrides.name ?? source.name;
+  return withFreshSlug(cloneName, (slug) => sequelize.transaction(async (t) => {
     const newLeague = await LeagueModel.create(
       {
         id:           uuidv4(),
-        name:         overrides.name ?? source.name,
+        // A new season gets its own hub address. The hub details (dates,
+        // venue, cover, …) are left empty: they describe one season, not two.
+        slug,
+        name:         cloneName,
         totalPlayers: overrides.totalPlayers ?? source.totalPlayers,
         conductedBy:  overrides.conductedBy ?? source.conductedBy,
         creatorId,
@@ -538,7 +650,7 @@ export async function cloneLeague(
     }
 
     return toLeague(newLeague);
-  });
+  }));
 }
 
 // ── Co-organizers ─────────────────────────────────────────────────────────────
@@ -1606,7 +1718,7 @@ export async function getMatch(leagueId: string, matchId: string): Promise<Match
   return row ? toMatch(row) : null;
 }
 
-export async function createMatch(data: Omit<Match, 'id' | 'createdAt'>): Promise<Match> {
+export async function createMatch(data: Omit<Match, 'id' | 'createdAt' | 'stage'> & { stage?: MatchStage | null }): Promise<Match> {
   const row = await MatchModel.create({
     id:           uuidv4(),
     leagueId:     data.leagueId,
@@ -1616,7 +1728,20 @@ export async function createMatch(data: Omit<Match, 'id' | 'createdAt'>): Promis
     team2Score:   data.team2Score ?? null,
     winnerTeamId: data.winnerTeamId ?? null,
     matchDate:    data.matchDate ?? null,
+    stage:        data.stage ?? null,
   });
+  return toMatch(row);
+}
+
+/**
+ * Tags a match with its stage (or back to the league stage with null). Scoped
+ * to the league like `deleteMatch`. A decided `final` is what the Tournament
+ * Hub crowns its champion from.
+ */
+export async function setMatchStage(leagueId: string, matchId: string, stage: MatchStage | null): Promise<Match | null> {
+  const row = await MatchModel.findOne({ where: { id: matchId, leagueId } });
+  if (!row) return null;
+  await row.update({ stage });
   return toMatch(row);
 }
 
@@ -1820,12 +1945,13 @@ export async function deleteScorecard(leagueId: string, matchId: string): Promis
 export async function getLeagueScoredLines(leagueId: string): Promise<ScoredMatchLines[]> {
   const rows = await MatchScorecardModel.findAll({
     where: { leagueId, phase: { [Op.ne]: 'pre' } },
-    attributes: ['summary', 'playerLines'],
+    attributes: ['matchId', 'summary', 'playerLines'],
     raw: true,
   });
   return rows
     .filter((r) => Array.isArray(r.playerLines))
     .map((r) => ({
+      matchId: r.matchId as string,
       ballsPerOver: (r.summary as MatchScoreSummary | null)?.ballsPerOver ?? 6,
       lines: r.playerLines as PlayerMatchLine[],
       summary: (r.summary as MatchScoreSummary | null) ?? null,

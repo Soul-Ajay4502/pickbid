@@ -1,4 +1,4 @@
-import type { MatchScoreSummary, MatchSetup, ScoringEvent } from './scoring';
+import type { LeagueStats, MatchAwards, MatchScoreSummary, MatchSetup, ScoringEvent } from './scoring';
 
 export type PlayerRole = 'Batter' | 'Bowler' | 'All-Rounder' | 'Wicket-Keeper Batter';
 
@@ -35,6 +35,31 @@ export function parseIdProofType(value: unknown): IdProofType | null | undefined
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'string') return undefined;
   return ID_PROOF_TYPES.includes(value as IdProofType) ? (value as IdProofType) : undefined;
+}
+
+/**
+ * The Tournament Hub's pages an organizer can switch off. The overview is
+ * always on — it is the address everyone shares — and match pages follow
+ * Fixtures/Results. Stored as the *hidden* list, so a section added later is
+ * shown everywhere without a backfill.
+ */
+export const HUB_SECTIONS = ['teams', 'squads', 'auction', 'fixtures', 'standings', 'statistics', 'results', 'awards'] as const;
+export type HubSection = (typeof HUB_SECTIONS)[number];
+
+/**
+ * What part of a tournament a match belongs to. Null on a match means the
+ * league stage. A decided `final` is what crowns the Tournament Hub's
+ * champion — nothing is inferred from the points table.
+ */
+export const MATCH_STAGES = ['qualifier', 'eliminator', 'quarter-final', 'semi-final', 'third-place', 'final'] as const;
+export type MatchStage = (typeof MATCH_STAGES)[number];
+
+/** Validates a match stage from a request body: a stage, null for league stage, undefined when malformed. */
+export function parseMatchStage(value: unknown): MatchStage | null | undefined {
+  if (value === null || value === undefined || value === '') return null;
+  return typeof value === 'string' && (MATCH_STAGES as readonly string[]).includes(value)
+    ? (value as MatchStage)
+    : undefined;
 }
 
 export interface League {
@@ -103,6 +128,33 @@ export interface League {
   /** League-wide auction limits. Both null preserves legacy per-team sizes. */
   minSquadSize: number | null;
   maxSquadSize: number | null;
+  /**
+   * The Tournament Hub's address: `/tournaments/{slug}`. Unique, generated from
+   * the name when the league is created, editable by organizers. The hub
+   * answers only while `isPublic` is on — this is an address, not a grant.
+   */
+  slug: string;
+  // ── Tournament Hub details ── all optional; the hub shows only what is set,
+  // and never stands in a guess for a missing one.
+  /** Abbreviation the hub leads with, e.g. "TSPL". */
+  shortName: string | null;
+  /** e.g. "Season 3" or "2026". */
+  season: string | null;
+  description: string | null;
+  venue: string | null;
+  /** YYYY-MM-DD. */
+  startDate: string | null;
+  /** YYYY-MM-DD, never before `startDate`. */
+  endDate: string | null;
+  /** When the auction is scheduled (ISO 8601) — drives the hub's countdown. */
+  auctionAt: string | null;
+  overs: number | null;
+  /** Free text: "Tennis", "Leather", "Softball", … */
+  ballType: string | null;
+  /** Cloudinary URL of the hub's cover image. */
+  coverUrl: string | null;
+  /** Hub pages the organizers switched off. Empty means every page shows. */
+  hubHiddenSections: HubSection[];
   createdAt: string;
 }
 
@@ -329,6 +381,8 @@ export interface Match {
   team2Score: string | null;
   winnerTeamId: string | null;
   matchDate: string | null;
+  /** Null for a league-stage match. */
+  stage: MatchStage | null;
   createdAt: string;
   /**
    * Set when the match is (or was) scored ball by ball: its live score or
@@ -553,6 +607,8 @@ export interface PublicPlayer {
   bowlingType: Player['bowlingType'];
   isWicketKeeper: boolean;
   isIcon: boolean;
+  /** The team the player is in — bought or pre-assigned as an icon. */
+  teamId: string | null;
   /** Winning bid, when this player was sold. */
   soldPrice: number | null;
   statsMatches: number | null;
@@ -581,12 +637,19 @@ export interface PublicTeam {
 /** A fixture or result, with team names resolved for display. */
 export interface PublicMatch {
   id: string;
+  team1Id: string;
+  team2Id: string;
   team1Name: string;
   team2Name: string;
+  team1Color: string;
+  team2Color: string;
   team1Score: string | null;
   team2Score: string | null;
+  winnerTeamId: string | null;
   winnerTeamName: string | null;
   matchDate: string | null;
+  stage: MatchStage | null;
+  createdAt: string;
   /** False while the match has no scores and no winner recorded. */
   played: boolean;
   /** Live score or result when the match is scored ball by ball. */
@@ -617,10 +680,25 @@ export interface PublicLeagueView {
   name: string;
   conductedBy: string;
   logoUrl: string;
+  /** Card template, so public pages can draw players on the league's own cards. */
+  templateId: string;
   /** Squad size the organizer declared when creating the league. */
   totalPlayers: number;
   registrationClosed: boolean;
   createdAt: string;
+  /** Tournament Hub address and details — see the matching fields on `League`. */
+  slug: string;
+  shortName: string | null;
+  season: string | null;
+  description: string | null;
+  venue: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  auctionAt: string | null;
+  overs: number | null;
+  ballType: string | null;
+  coverUrl: string | null;
+  hubHiddenSections: HubSection[];
   teams: PublicTeam[];
   /** Sold players, highest bid first — the auction result. */
   soldPlayers: PublicPlayer[];
@@ -641,6 +719,91 @@ export interface PublicLeagueView {
   liveAuction: LiveAuctionSummary | null;
   registeredPlayers: number;
   totalSpend: number;
+}
+
+// ── Tournament Hub ────────────────────────────────────────────────────────────
+// The public `/tournaments/{slug}` site. A presentation layer over
+// `PublicLeagueView` — it adds addresses, numbering and lifecycle, never data
+// the public view doesn't already publish. Assembled by `loadTournament`.
+
+/**
+ * Where a tournament is in its life: the hub's status badge, and what its
+ * overview leads with. `auction-in-progress` is an auction with players sold
+ * and players left that nobody is broadcasting right now (a two-day auction
+ * overnight) — calling that "completed" would be a guess.
+ */
+export type TournamentStatus =
+  | 'upcoming'
+  | 'auction-live'
+  | 'auction-in-progress'
+  | 'auction-completed'
+  | 'live'
+  | 'completed';
+
+/** A team on the hub: its public squad plus its address and table row. */
+export interface HubTeam extends PublicTeam {
+  /** From the team name; `-2`, `-3` for a repeated name, in the order teams were added. */
+  slug: string;
+  /** Null until the team has a result. */
+  standing: (PublicStanding & { position: number }) | null;
+}
+
+/** A match on the hub: its public record plus its address, number and state. */
+export interface HubMatch extends PublicMatch {
+  /** `cat-vs-falcons`; repeat meetings get `-2`, `-3` in the order they were added. */
+  slug: string;
+  /** 1-based, in fixture order — by date, undated last, then the order added. */
+  number: number;
+  status: 'upcoming' | 'live' | 'completed';
+}
+
+export interface HubTeamRef {
+  teamId: string;
+  name: string;
+  colorHex: string;
+  slug: string;
+}
+
+export interface TournamentHub {
+  league: PublicLeagueView;
+  teams: HubTeam[];
+  /** Fixture order: soonest first, undated last. */
+  matches: HubMatch[];
+  status: TournamentStatus;
+  /** The sections organizers left on, in navigation order. */
+  sections: HubSection[];
+  /** The final once it has been played — null before, or with no final marked. */
+  final: HubMatch | null;
+  /** The final's winner. Never inferred from the table. */
+  champion: HubTeamRef | null;
+  runnerUp: HubTeamRef | null;
+}
+
+/** The scorecard-backed half of the hub — loaded only by the pages that show it. */
+export interface TournamentStats {
+  stats: LeagueStats;
+  /** Awards for every finished, ball-by-ball scored match, by match id. */
+  matchAwards: Record<string, MatchAwards>;
+}
+
+/** GET/PATCH /api/leagues/[id]/hub — the organizer's Tournament Hub settings. */
+export interface HubSettings {
+  slug: string;
+  isPublic: boolean;
+  name: string;
+  logoUrl: string;
+  coverUrl: string | null;
+  shortName: string | null;
+  season: string | null;
+  description: string | null;
+  venue: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  auctionAt: string | null;
+  overs: number | null;
+  ballType: string | null;
+  hubHiddenSections: HubSection[];
+  sponsorCount: number;
 }
 
 /**

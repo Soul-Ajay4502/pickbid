@@ -71,6 +71,19 @@ export class LeagueModel extends Model<
   declare basePrice: CreationOptional<number | null>;
   declare minSquadSize: CreationOptional<number | null>;
   declare maxSquadSize: CreationOptional<number | null>;
+  // Tournament Hub — the public address and the optional details it shows
+  declare slug: string;
+  declare shortName: CreationOptional<string | null>;
+  declare season: CreationOptional<string | null>;
+  declare description: CreationOptional<string | null>;
+  declare venue: CreationOptional<string | null>;
+  declare startDate: CreationOptional<string | null>;
+  declare endDate: CreationOptional<string | null>;
+  declare auctionAt: CreationOptional<Date | null>;
+  declare overs: CreationOptional<number | null>;
+  declare ballType: CreationOptional<string | null>;
+  declare coverUrl: CreationOptional<string | null>;
+  declare hubHiddenSections: CreationOptional<string[] | null>;
   declare createdAt: CreationOptional<Date>;
 }
 
@@ -97,6 +110,19 @@ LeagueModel.init(
     basePrice:          { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     minSquadSize:       { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     maxSquadSize:       { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
+    // Unique; generated from the name on create (see `uniqueLeagueSlug`)
+    slug:               { type: DataTypes.STRING(80), allowNull: false, unique: true },
+    shortName:          { type: DataTypes.STRING(40),  allowNull: true, defaultValue: null },
+    season:             { type: DataTypes.STRING(60),  allowNull: true, defaultValue: null },
+    description:        { type: DataTypes.TEXT,        allowNull: true, defaultValue: null },
+    venue:              { type: DataTypes.STRING(160), allowNull: true, defaultValue: null },
+    startDate:          { type: DataTypes.DATEONLY,    allowNull: true, defaultValue: null },
+    endDate:            { type: DataTypes.DATEONLY,    allowNull: true, defaultValue: null },
+    auctionAt:          { type: DataTypes.DATE,        allowNull: true, defaultValue: null },
+    overs:              { type: DataTypes.INTEGER,     allowNull: true, defaultValue: null },
+    ballType:           { type: DataTypes.STRING(40),  allowNull: true, defaultValue: null },
+    coverUrl:           { type: DataTypes.TEXT,        allowNull: true, defaultValue: null },
+    hubHiddenSections:  { type: DataTypes.JSONB,       allowNull: true, defaultValue: null },
     createdAt:          { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'leagues', timestamps: false, underscored: true }
@@ -206,6 +232,8 @@ export class MatchModel extends Model<
   declare team2Score: CreationOptional<string | null>;
   declare winnerTeamId: CreationOptional<string | null>;
   declare matchDate: CreationOptional<string | null>;
+  /** Null for a league-stage match; otherwise one of `MATCH_STAGES`. */
+  declare stage: CreationOptional<string | null>;
   declare createdAt: CreationOptional<Date>;
 }
 
@@ -219,6 +247,7 @@ MatchModel.init(
     team2Score:    { type: DataTypes.STRING,   allowNull: true },
     winnerTeamId:  { type: DataTypes.STRING,   allowNull: true },
     matchDate:     { type: DataTypes.DATEONLY, allowNull: true },
+    stage:         { type: DataTypes.STRING(20), allowNull: true, defaultValue: null },
     createdAt:     { type: DataTypes.DATE,     allowNull: true, defaultValue: DataTypes.NOW },
   },
   { sequelize, tableName: 'matches', timestamps: false, underscored: true }

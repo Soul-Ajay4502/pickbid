@@ -15,9 +15,10 @@
  */
 import Link from 'next/link';
 import Image from 'next/image';
-import { Gavel, Users, Trophy, CalendarDays, Handshake, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Gavel, Users, Trophy, CalendarDays, Handshake, ShieldCheck } from 'lucide-react';
 import LiveAuctionBanner from '@/components/league/LiveAuctionBanner';
 import { formatINR } from '@/lib/utils';
+import { tournamentPath } from '@/lib/tournament';
 import { formatNrr } from '@/lib/standings';
 import { SITE_NAME } from '@/lib/seo';
 import type { PublicLeagueView, PublicPlayer } from '@/lib/types';
@@ -139,6 +140,19 @@ export default function PublicLeagueView({ league }: { league: PublicLeagueView 
       {/* A logged-out visitor can follow the auction without an account — the
           watch screen is public, and this is the only place it's advertised. */}
       {liveAuction ? <LiveAuctionBanner leagueId={id} live={liveAuction} /> : null}
+
+      {/* The Tournament Hub is this league's canonical public page — the same
+          facts, with fixtures, live scores, stats and awards on their own pages. */}
+      <Link
+        href={tournamentPath(league.slug)}
+        className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm transition-colors duration-200 hover:border-primary/50"
+      >
+        <span>
+          <span className="font-semibold text-foreground">Open the Tournament Hub</span>
+          <span className="block text-xs text-muted-foreground">Teams, auction, fixtures, live scores, standings and awards — one shareable page.</span>
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 text-primary" />
+      </Link>
 
       {/* ── Identity ─────────────────────────────────────────────────────── */}
       <header className="flex flex-col sm:flex-row sm:items-center gap-5">

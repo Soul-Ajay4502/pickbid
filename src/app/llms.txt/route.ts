@@ -105,6 +105,14 @@ shared with a single link. It runs in any modern browser with no app install.
   to their owner and never appear on cards or spectator screens.
 - **Auction Wrapped** — a shareable end-of-auction recap, plus holographic
   pack-opening squad reveals and a sponsor marquee display board.
+- **Tournament Hub** — every tournament gets its own public website at
+  \`${SITE_URL}/tournaments/{tournament-name}\` the moment it is made public:
+  overview, teams, squads, auction results (and the auction live while it
+  runs), fixtures, live match centres, the points table, player statistics,
+  results and awards, with the champion crowned from the final. Organizers add
+  dates, venue, format, a cover image and sponsors, choose which sections show,
+  and download a QR code for posters and banners. Built for WhatsApp sharing:
+  every page has a rich link preview.
 - **One-link sharing** — every league gets a link; make it public to list it in
   the discover directory or let people join with a code. Organizers can also
   share a registration form that players fill in without an account: photo,
@@ -125,6 +133,7 @@ cards without spreadsheets, WhatsApp threads or paper chits.
 - [Pricing](${SITE_URL}/pricing): what it costs and what is included.
 - [FAQ](${SITE_URL}/faq): accounts, costs, who can see a league, how bidding works.
 - [Discover leagues](${SITE_URL}/leagues/discover): public league directory, or join by code.
+- Tournament Hubs (\`${SITE_URL}/tournaments/{slug}\`): each public tournament's own site — teams, squads, auction, fixtures, standings, statistics, results and awards on their own pages (\`/teams\`, \`/squads\`, \`/auction\`, \`/fixtures\`, \`/standings\`, \`/statistics\`, \`/results\`, \`/awards\`, and \`/matches/{team-a}-vs-{team-b}\` for one match).
 - [Global leaderboard](${SITE_URL}/leaderboard): biggest auction buys across all public leagues, ranked by share of the team's purse.
 - [About](${SITE_URL}/about): background on the product.
 
@@ -148,9 +157,9 @@ cards without spreadsheets, WhatsApp threads or paper chits.
 - ${SITE_NAME} is a web app, not a mobile app, and not a fantasy-cricket or
   real-money betting product. Auctions use league budgets, not real currency.
 - Organizer pages (creating leagues, running an auction, analytics) require
-  sign-in and are excluded from crawling; public league pages, watch mode,
-  match centres (live scores and scorecards), the recap and a league's player
-  registration form are shareable without an account.
+  sign-in and are excluded from crawling; Tournament Hubs, public league pages,
+  watch mode, match centres (live scores and scorecards), the recap and a
+  league's player registration form are shareable without an account.
 
 ## Optional
 

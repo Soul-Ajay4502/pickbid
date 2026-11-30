@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { getLeague } from '@/lib/store';
 import { SITE_NAME } from '@/lib/seo';
 import { JsonLd, breadcrumbSchema } from '@/lib/jsonLd';
+import { tournamentPath } from '@/lib/tournament';
 import LeagueChrome from '@/components/league/LeagueChrome';
 import type { League } from '@/lib/types';
 
@@ -18,12 +19,14 @@ const loadLeague = cache(async (id: string): Promise<League | null> => {
 /**
  * Titles, descriptions and indexing rules for every /leagues/[id]/* page.
  *
- * Public leagues are indexable and canonicalise to the league home. Applying the
- * canonical at the layout means the sub-routes (teams, matches, watch, …) all
- * point at the league page — which is what we want: they're client-only screens
- * with no standalone content, so consolidating their signals onto the one page
- * that *does* have content is the right outcome. They can't set their own
- * metadata anyway, being client components.
+ * Public leagues canonicalise to their Tournament Hub, `/tournaments/{slug}` —
+ * the public, server-rendered home of a tournament, with the same facts the
+ * signed-out league page shows and more. Applying the canonical at the layout
+ * means the sub-routes (teams, matches, watch, …) all point there too, which is
+ * what we want: they're client-only screens with no standalone content, so
+ * consolidating their signals onto the page that *does* have content is the
+ * right outcome. They can't set their own metadata anyway, being client
+ * components.
  *
  * Private leagues keep working via share links but are marked noindex.
  */
@@ -45,14 +48,14 @@ export async function generateMetadata(
     title,
     description,
     ...(league.isPublic
-      ? { alternates: { canonical: `/leagues/${league.id}` } }
+      ? { alternates: { canonical: tournamentPath(league.slug) } }
       : { robots: { index: false, follow: false } }),
     openGraph: {
       type: 'website',
       siteName: SITE_NAME,
       title: `${league.name} · ${SITE_NAME}`,
       description,
-      url: `/leagues/${league.id}`,
+      url: league.isPublic ? tournamentPath(league.slug) : `/leagues/${league.id}`,
       locale: 'en_US',
     },
     twitter: {
@@ -81,7 +84,7 @@ export default async function LeagueLayout({
           data={breadcrumbSchema([
             { name: SITE_NAME, path: '/' },
             { name: 'Discover Leagues', path: '/leagues/discover' },
-            { name: league.name, path: `/leagues/${league.id}` },
+            { name: league.name, path: tournamentPath(league.slug) },
           ])}
         />
       )}

@@ -125,11 +125,11 @@ data/                          # Seed JSON (leagues, players)
 PostgreSQL tables (see [src/lib/models.ts](src/lib/models.ts)):
 
 - **users** — Google-authenticated accounts and their default player profile.
-- **leagues** — a tournament; owned by a creator, optionally public with a join code.
+- **leagues** — a tournament; owned by a creator, optionally public with a join code. Every league has a unique `slug`, its Tournament Hub address (`/tournaments/{slug}`), plus optional hub details — short name, season, description, venue, dates, auction time, overs, ball type, cover image and the hub sections organizers switched off.
 - **teams** — squads within a league, each with a budget, colour and max size.
 - **players** — cards within a league; carry batting/bowling type, role, stats, and auction state (team, sold price, icon/unsold flags).
 - **team_officials** — non-playing members (coach, manager, owner).
-- **matches** — fixtures with scores and a winner.
+- **matches** — fixtures with scores and a winner, and an optional `stage` (semi-final, final, …). Staged matches are knockouts: they stay out of the points table, and a decided final crowns the Tournament Hub's champion.
 - **match_scorecards** — one per match scored ball by ball: the match setup (rules, playing squads, toss) and the ordered event log the scoring engine in [src/lib/scoring](src/lib/scoring/index.ts) replays into the score. A `version` column guards concurrent scorers; `summary` and `player_lines` are caches derived on every save for match lists, NRR and league stats.
 - **auction_live** — one ephemeral JSON blob per league holding live auction state, written by the creator and polled by spectators.
 - **league_ledgers** — optional markdown income & expense sheet, at most one per league. Organizers write it and publish it explicitly; see the visibility rule below.

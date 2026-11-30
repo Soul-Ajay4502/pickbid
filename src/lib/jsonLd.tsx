@@ -229,6 +229,8 @@ export function sportsEventSchema({
   logoUrl,
   organizerName,
   teamNames,
+  locationName,
+  alternateName,
 }: {
   name: string;
   description: string;
@@ -238,17 +240,23 @@ export function sportsEventSchema({
   logoUrl?: string | null;
   organizerName?: string | null;
   teamNames: string[];
+  /** The ground, when the organizer has named one. */
+  locationName?: string | null;
+  /** A short name the event also goes by ("TSPL Season 3"). */
+  alternateName?: string | null;
 }) {
   const url = `${SITE_URL}${path}`;
   return {
     '@type': 'SportsEvent',
     '@id': `${url}#event`,
     name,
+    ...(alternateName && alternateName !== name ? { alternateName } : {}),
     description,
     url,
     sport: 'Cricket',
     startDate,
     ...(endDate ? { endDate } : {}),
+    ...(locationName ? { location: { '@type': 'Place', name: locationName } } : {}),
     ...(logoUrl ? { image: logoUrl } : {}),
     ...(organizerName
       ? { organizer: { '@type': 'Organization', name: organizerName } }

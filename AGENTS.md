@@ -403,8 +403,37 @@ mode. The scorer's console is the one caller that fetches it with
 Scorecards carry names and card ids only; keep anything organizer-only out of
 `setup`.
 
+**The Tournament Hub is a presentation layer over `PublicLeagueView`, never
+a second copy of the data.** Every league has a unique `leagues.slug`, set
+from its name on create and clone (`uniqueLeagueSlug`, retried on a unique
+clash) and editable on the organizer's hub screen; `/tournaments/{slug}/*`
+renders that league's public site. Pages load through `loadTournament` →
+`getPublicLeagueViewBySlug`, which returns null for a private league exactly
+as for an unknown slug — visibility is the league's own `isPublic`, with no
+hub-specific permission. The derivations (match numbers and slugs, team
+slugs, table positions, `TournamentStatus`, the champion) are pure functions
+in [tournament.ts](src/lib/tournament.ts) with tests; change them there.
+Team and match slugs are derived in creation order, so they never need a
+column. The champion comes **only** from a decided match whose `stage` is
+`final` — never inferred from the points table — and staged (knockout)
+matches are left out of `calcStandings` everywhere.
+
+The hub pages are ISR (`revalidate = 30`, empty `generateStaticParams` in
+the `[slug]` layout), which only works because nothing under `/tournaments`
+reads the session, cookies or headers — keep it that way; anything per-viewer
+belongs in a client island fetching its own `private, no-store` endpoint. The
+live parts (`LiveAuctionPanel`, the embedded `MatchCentreView`) poll the same
+edge-cached feeds as `/watch` and the match centre, with the default fetch
+cache mode. Write handlers that change what a hub shows call `revalidateHub`
+(the hub, league and matches routes do) — pass the old slug too when it
+changes, so the old address stops answering at once. Share links and the QR
+always use `tournamentUrl(slug)` (the canonical host), never
+`window.location`. Public `/leagues/[id]` pages canonicalise to the hub, and
+the sitemap lists hub overviews instead of league URLs.
+
 **Publicly shareable routes must be whitelisted in `isPublicPath`** in
-[src/proxy.ts](src/proxy.ts). `/watch`, `/wrapped`, `/wrapped/poster`,
+[src/proxy.ts](src/proxy.ts). (`/tournaments/*` is simply outside the proxy's
+matcher, so it needs no entry.) `/watch`, `/wrapped`, `/wrapped/poster`,
 `/sponsors`, `/register` (the no-account registration form), match centres
 (`/leagues/[id]/matches/[matchId]`, not its `/score` console) and the OG image
 routes are public today. The proxy is

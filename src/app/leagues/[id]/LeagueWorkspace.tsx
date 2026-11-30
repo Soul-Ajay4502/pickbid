@@ -14,6 +14,7 @@ import SquadPosterDialog from '@/components/league/SquadPosterDialog';
 import { useLeagueRevision, useLeagueScroller } from '@/components/league/LeagueChrome';
 import type { LeagueWithPlayers, UserProfile, Player, LiveAuctionSummary } from '@/lib/types';
 import { generateToken, copyToClipboard } from '@/lib/utils';
+import { tournamentUrl } from '@/lib/tournament';
 import { downloadTeamwiseRoster, downloadSquadPosters } from '@/lib/squadPdf';
 import { toast } from 'sonner';
 import {
@@ -807,6 +808,13 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                 role="menu"
               >
                 <p className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Share</p>
+                {/* The public face of a public league — the one link fans need.
+                    Always the canonical host, never this tab's origin. */}
+                {data.isPublic && (
+                  <button className="menu-item" onClick={() => { copyLink(tournamentUrl(data.slug), 'Tournament Hub link'); setShareOpen(false); }}>
+                    <Globe className="w-3.5 h-3.5 text-muted-foreground" />Copy Tournament Hub Link
+                  </button>
+                )}
                 <button className="menu-item" onClick={() => { copyLink(`${origin}/leagues/${id}`, 'View link'); setShareOpen(false); }}>
                   <Link2 className="w-3.5 h-3.5 text-muted-foreground" />Copy View Link
                 </button>

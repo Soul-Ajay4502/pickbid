@@ -1,6 +1,7 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
 import { getPublicLeagues } from '@/lib/store';
+import { tournamentPath } from '@/lib/tournament';
 import type { League } from '@/lib/types';
 
 // Served per-request: public league entries come from the database, which
@@ -56,9 +57,13 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
 ];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Public leagues are indexable and server-rendered (see leagues/[id]/page.tsx);
-  // private and management pages stay out of the sitemap and are noindexed or
-  // disallowed.
+  // A public league's indexable page is its Tournament Hub — `/leagues/[id]`
+  // canonicalises there (see leagues/[id]/layout.tsx), so it isn't listed
+  // twice. Only the hub's overview is listed: its section pages are linked
+  // from every hub page, and one with nothing in it yet (no fixtures, no
+  // results) is noindexed until it fills — a sitemap listing it would
+  // contradict that. Private and management pages stay out of the sitemap and
+  // are noindexed or disallowed.
   let publicLeagues: League[] = [];
   try {
     publicLeagues = await getPublicLeagues(200);
@@ -69,10 +74,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   return [
     ...STATIC_ENTRIES,
     ...publicLeagues.map((league) => ({
-      url: `${SITE_URL}/leagues/${league.id}`,
+      url: `${SITE_URL}${tournamentPath(league.slug)}`,
       lastModified: new Date(league.createdAt),
       changeFrequency: 'daily' as const,
-      priority: 0.5,
+      priority: 0.6,
     })),
   ];
 }

@@ -31,7 +31,7 @@ interface RunRateTotals {
  * matches with a result count (no abandonments or walkovers), super overs are
  * left out, and a side bowled out is charged its full quota of overs.
  */
-function addRunRates(totals: Map<string, RunRateTotals>, m: Match): void {
+function addRunRates(totals: Map<string, RunRateTotals>, m: Pick<Match, 'scoring'>): void {
   const s = m.scoring;
   if (!s || s.phase !== 'completed' || !s.result) return;
   if (s.result.kind !== 'won' && s.result.kind !== 'tie') return;
@@ -59,10 +59,14 @@ function addRunRates(totals: Map<string, RunRateTotals>, m: Match): void {
  * skipped, which is how a fixture list can be published before any of it has
  * been played. A match being scored live has neither until it finishes.
  *
- * Shared between the organizers' matches screen and the public league page so
- * the two can never show different tables for the same league.
+ * Knockout matches (any match given a `stage` — semi-final, final, …) are left
+ * out: the table is the league stage, and a final win isn't two more points.
+ * Matches from before stages existed have none, so their tables are unchanged.
+ *
+ * Shared between the organizers' matches screen, the public league page and
+ * the Tournament Hub, so they can never show different tables for one league.
  */
-export function calcStandings(teams: Team[], matches: Match[]): Standing[] {
+export function calcStandings(teams: Team[], matches: Pick<Match, 'team1Id' | 'team2Id' | 'team1Score' | 'team2Score' | 'winnerTeamId' | 'scoring' | 'stage'>[]): Standing[] {
   const map: Record<string, Standing> = {};
   const rates = new Map<string, RunRateTotals>();
   teams.forEach((t) => {
@@ -72,6 +76,7 @@ export function calcStandings(teams: Team[], matches: Match[]): Standing[] {
 
   matches.forEach((m) => {
     if (!m.team1Score && !m.team2Score && !m.winnerTeamId) return; // unplayed
+    if (m.stage) return; // knockout — not a league-stage result
     const t1 = map[m.team1Id];
     const t2 = map[m.team2Id];
     if (!t1 || !t2) return;

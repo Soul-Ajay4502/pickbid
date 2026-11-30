@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { Redis } from '@upstash/redis';
 import { UserModel, LeagueModel, PlayerModel } from '@/lib/models';
+import { uniqueLeagueSlug } from '@/lib/store';
 
 type LegacyLeague = {
   id: string; name: string; totalPlayers: number; conductedBy: string;
@@ -68,6 +69,7 @@ export async function POST() {
         where:    { id: ll.id },
         defaults: {
           id:           ll.id,
+          slug:         await uniqueLeagueSlug(ll.name),
           name:         ll.name,
           totalPlayers: ll.totalPlayers,
           conductedBy:  ll.conductedBy,

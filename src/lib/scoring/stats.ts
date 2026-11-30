@@ -231,6 +231,8 @@ export interface LeagueStats {
 }
 
 export interface ScoredMatchLines {
+  /** Which match these lines came from, when the caller knows it. */
+  matchId?: string;
   ballsPerOver: number;
   lines: PlayerMatchLine[];
   /** The match's cached summary: the scale its impact points are priced on. */

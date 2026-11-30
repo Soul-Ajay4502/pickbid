@@ -130,7 +130,19 @@ function SideScore({ state, teamId }: { state: MatchState; teamId: string }) {
   );
 }
 
-export default function MatchCentreView({ leagueId, initial }: { leagueId: string; initial: MatchCentre }) {
+export default function MatchCentreView({
+  leagueId,
+  initial,
+  back,
+  embedded,
+}: {
+  leagueId: string;
+  initial: MatchCentre;
+  /** Where the back link goes. Defaults to the league page; the Tournament Hub points it at itself. */
+  back?: { href: string; label: string };
+  /** Inside a page that already pads its content (the hub), so no gutter of its own. */
+  embedded?: boolean;
+}) {
   const [centre, setCentre] = useState<MatchCentre>(initial);
   const [canManage, setCanManage] = useState(false);
   const replayed = useMemo(() => {
@@ -197,10 +209,10 @@ export default function MatchCentreView({ leagueId, initial }: { leagueId: strin
     : null;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 space-y-4">
-      <Link href={`/leagues/${leagueId}`}
+    <div className={cn('max-w-3xl mx-auto py-6 space-y-4', !embedded && 'px-4 sm:px-6')}>
+      <Link href={back?.href ?? `/leagues/${leagueId}`}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors group">
-        <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />{match.leagueName}
+        <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />{back?.label ?? match.leagueName}
       </Link>
 
       {/* Match header */}

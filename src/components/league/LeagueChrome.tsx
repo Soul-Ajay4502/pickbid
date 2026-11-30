@@ -27,6 +27,17 @@ export function useLeagueRevision(): number {
   return useContext(LeagueRevisionContext);
 }
 
+/**
+ * The other direction: a page that changes league state the rail draws —
+ * the Tournament Hub screen's Public/Private switch — calls this so the rail
+ * re-reads its summary instead of offering the opposite toggle.
+ */
+const LeagueNavRefreshContext = createContext<() => void>(() => {});
+
+export function useLeagueNavRefresh(): () => void {
+  return useContext(LeagueNavRefreshContext);
+}
+
 /** The document's own scroller: what a page outside the league chrome uses. */
 function documentScroller(): HTMLElement {
   return (document.scrollingElement as HTMLElement | null) ?? document.documentElement;
@@ -151,6 +162,7 @@ export default function LeagueChrome({
 
   return (
     <LeagueRevisionContext.Provider value={revision}>
+    <LeagueNavRefreshContext.Provider value={refresh}>
     <LeagueScrollContext.Provider value={getScroller}>
       {/* Mobile league bar. The rail is behind a button under `lg`, so this is
           also where the league's name lives on a phone — the content column
@@ -284,6 +296,7 @@ export default function LeagueChrome({
         </div>
       )}
     </LeagueScrollContext.Provider>
+    </LeagueNavRefreshContext.Provider>
     </LeagueRevisionContext.Provider>
   );
 }

@@ -4,6 +4,7 @@ import { validSquadRange } from '@/lib/auctionRules';
 import { getLeagueView } from '@/lib/leagueView';
 import { requireLeagueManager, requireLeagueCreator } from '@/lib/leagueAuth';
 import { isAdmin } from '@/lib/adminAuth';
+import { revalidateHub } from '@/lib/tournamentHub';
 import { auth } from '@/auth';
 
 export async function GET(
@@ -66,6 +67,9 @@ export async function PATCH(
     if (typeof body.certificatesReleased === 'boolean') {
       updated = await setCertificatesReleased(id, body.certificatesReleased);
     }
+    // Visibility, name and logo all show on the public Tournament Hub — and a
+    // league made private must stop answering there now, not in 30 seconds
+    revalidateHub(league.slug);
     return NextResponse.json(updated);
   } catch (error) {
     if (error instanceof AuctionRuleError) return NextResponse.json({ error: error.message }, { status: 409 });
@@ -87,6 +91,7 @@ export async function DELETE(
     const players = await getPlayers(id);
     const imageUrls = [league.logoUrl, ...players.flatMap((p) => [p.photo, p.paymentProofUrl])];
     await deleteLeague(id);
+    revalidateHub(league.slug);
     // After the delete, anything still referenced (e.g. a photo shared with a
     // user profile or another league) survives; the rest is removed from Cloudinary
     await cleanupImages(imageUrls);

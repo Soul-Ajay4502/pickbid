@@ -34,6 +34,8 @@ export default function robots(): MetadataRoute.Robots {
         '/leagues/*/auction',
         '/leagues/*/analytics',
         '/leagues/*/sponsors/manage',
+        // Tournament Hub settings. The hub itself, /tournaments/*, is public.
+        '/leagues/*/hub',
 
         // The income & expense sheet is members-only even for a public league.
         '/leagues/*/ledger',

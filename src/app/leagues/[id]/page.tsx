@@ -5,6 +5,7 @@ import { getLeagueView } from '@/lib/leagueView';
 import { isAdmin } from '@/lib/adminAuth';
 import { SITE_NAME } from '@/lib/seo';
 import { JsonLd, sportsEventSchema } from '@/lib/jsonLd';
+import { tournamentPath } from '@/lib/tournament';
 import PublicLeagueView from '@/components/league/PublicLeagueView';
 import LeagueWorkspace from './LeagueWorkspace';
 
@@ -87,7 +88,8 @@ export default async function LeaguePage({
         data={sportsEventSchema({
           name: publicLeague.name,
           description,
-          path: `/leagues/${publicLeague.id}`,
+          // The Tournament Hub is the canonical public page (see the layout)
+          path: tournamentPath(publicLeague.slug),
           // The league's creation date is the only date the schema can honestly
           // assert. Fixtures carry dates individually but a league has no
           // declared start, so nothing is invented here.

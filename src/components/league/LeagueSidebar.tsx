@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import {
   LayoutGrid, UserPlus, Users, BarChart2, Activity, Trophy, Handshake, ShieldCheck,
   ReceiptText, Palette, Globe, Lock, CopyPlus, RotateCcw, Award, Eye, EyeOff, Trash2,
-  ChevronDown, Settings2, UserRoundPlus, BarChart3, FileSpreadsheet, Images,
+  ChevronDown, Settings2, UserRoundPlus, BarChart3, FileSpreadsheet, Images, Radio,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
@@ -111,6 +111,10 @@ export default function LeagueSidebar({
       {
         heading: 'League',
         items: [
+          {
+            href: `${base}/hub`, label: 'Tournament Hub', Icon: Radio,
+            title: 'Your tournament’s public website — address, details, sections, QR code',
+          },
           { href: `${base}/sponsors/manage`, label: 'Sponsors', Icon: Handshake },
           {
             href: `${base}/identity`, label: 'Documents', Icon: ShieldCheck,

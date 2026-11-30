@@ -10,7 +10,8 @@ import { calcStandings, formatNrr } from '@/lib/standings';
 import FixturePosterDialog, { type PosterSourceMatch } from '@/components/fixtures/FixturePosterDialog';
 import FixtureGeneratorPanel from './FixtureGeneratorPanel';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
-import type { LeagueWithPlayers, Match } from '@/lib/types';
+import { MATCH_STAGE_LABEL, MATCH_STAGE_SHORT } from '@/lib/tournament';
+import { MATCH_STAGES, type LeagueWithPlayers, type Match, type MatchStage } from '@/lib/types';
 
 const isPlayed = (m: Match) => !!(m.team1Score || m.team2Score || m.winnerTeamId);
 
@@ -59,7 +60,8 @@ export default function MatchesPage() {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [matchToDelete, setMatchToDelete] = useState<Match | null>(null);
-  const [form, setForm] = useState({ team1Id: '', team2Id: '', team1Score: '', team2Score: '', winnerTeamId: '', matchDate: '' });
+  const [form, setForm] = useState({ team1Id: '', team2Id: '', team1Score: '', team2Score: '', winnerTeamId: '', matchDate: '', stage: '' });
+  const [stageSaving, setStageSaving] = useState<string | null>(null);
 
   const fetchAll = useCallback(async () => {
     const [lr, mr] = await Promise.all([
@@ -94,15 +96,33 @@ export default function MatchesPage() {
           team2Score: form.team2Score || null,
           winnerTeamId: form.winnerTeamId || null,
           matchDate: form.matchDate || null,
+          stage: form.stage || null,
         }),
       });
       if (!res.ok) throw new Error();
       const match: Match = await res.json();
       setMatches(prev => [match, ...prev]);
-      setForm({ team1Id: '', team2Id: '', team1Score: '', team2Score: '', winnerTeamId: '', matchDate: '' });
+      setForm({ team1Id: '', team2Id: '', team1Score: '', team2Score: '', winnerTeamId: '', matchDate: '', stage: '' });
       toast.success('Match added');
     } catch { toast.error('Failed to add match'); }
     finally { setAdding(false); }
+  }
+
+  /** Semi-final, final… A decided final crowns the champion on the Tournament Hub; staged matches leave the table. */
+  async function handleStage(match: Match, stage: string) {
+    setStageSaving(match.id);
+    try {
+      const res = await fetch(`/api/leagues/${id}/matches`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ matchId: match.id, stage: stage || null }),
+      });
+      if (!res.ok) throw new Error();
+      const updated: Match = await res.json();
+      setMatches(prev => prev.map(m => m.id === match.id ? { ...m, stage: updated.stage } : m));
+      toast.success(stage ? `Marked as ${MATCH_STAGE_LABEL[stage as MatchStage]}` : 'Moved back to the league stage');
+    } catch { toast.error('Failed to update the match'); }
+    finally { setStageSaving(null); }
   }
 
   async function handleDelete(matchId: string) {
@@ -173,6 +193,19 @@ export default function MatchesPage() {
         {/* Stacked, so the badges and the Score button never share a line and
             squeeze the team names on a phone */}
         <div className="shrink-0 flex flex-col items-end gap-1 text-right">
+          {isCreator ? (
+            // Short labels and a fixed width: this column must stay narrow, or
+            // the team names beside it truncate on a phone
+            <select value={m.stage ?? ''} disabled={stageSaving === m.id} onChange={e => handleStage(m, e.target.value)}
+              aria-label={`Stage of ${t1.name} vs ${t2.name}`}
+              title={m.stage ? MATCH_STAGE_LABEL[m.stage] : 'League stage — tag knockout matches; the final’s winner is crowned champion on the Tournament Hub'}
+              className={`h-6 w-16 rounded-md border bg-transparent px-0.5 text-[10px] font-bold uppercase ${m.stage === 'final' ? 'border-amber-500/50 text-amber-600 dark:text-amber-400' : m.stage ? 'border-primary/40 text-primary' : 'border-border text-muted-foreground'}`}>
+              <option value="">League</option>
+              {MATCH_STAGES.map(s => <option key={s} value={s}>{MATCH_STAGE_SHORT[s]}</option>)}
+            </select>
+          ) : m.stage ? (
+            <p className={`text-[10px] font-bold uppercase tracking-wide ${m.stage === 'final' ? 'text-amber-600 dark:text-amber-400' : 'text-primary'}`}>{MATCH_STAGE_LABEL[m.stage]}</p>
+          ) : null}
           {m.matchDate && <p className="text-xs text-muted-foreground">{formatMatchDay(m.matchDate)}</p>}
           {liveNow && (
             <p className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
@@ -227,7 +260,7 @@ export default function MatchesPage() {
             </div>
             <div>
               <p className="text-sm font-semibold">Points Table</p>
-              <p className="text-xs text-muted-foreground">Win 2 pts · Tie / no result 1 pt{showNrr ? ' · NRR from ball-by-ball scored matches' : ''}</p>
+              <p className="text-xs text-muted-foreground">Win 2 pts · Tie / no result 1 pt{showNrr ? ' · NRR from ball-by-ball scored matches' : ''}{matches.some(m => m.stage) ? ' · Knockout matches not counted' : ''}</p>
             </div>
           </div>
           <div className="overflow-x-auto">
@@ -371,6 +404,15 @@ export default function MatchesPage() {
               <div className="space-y-1.5">
                 <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Date</label>
                 <input type="date" value={form.matchDate} onChange={e=>setForm(f=>({...f,matchDate:e.target.value}))} className="w-full h-10 px-3 rounded-xl border border-border bg-input text-sm focus:outline-none focus:ring-2 focus:ring-primary/30"/>
+              </div>
+              <div className="space-y-1.5 col-span-2">
+                <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stage</label>
+                <select value={form.stage} onChange={e=>setForm(f=>({...f,stage:e.target.value}))}
+                  className="w-full h-10 px-3 rounded-xl border border-border bg-input text-sm focus:outline-none focus:ring-2 focus:ring-primary/30">
+                  <option value="">League stage (points table)</option>
+                  {MATCH_STAGES.map(s=><option key={s} value={s}>{MATCH_STAGE_LABEL[s]}</option>)}
+                </select>
+                {form.stage === 'final' && <p className="text-xs text-amber-600 dark:text-amber-400">The winner of the final is crowned champion on your Tournament Hub.</p>}
               </div>
             </div>
             <button type="submit" disabled={adding} className="btn-premium w-full inline-flex items-center justify-center gap-2 py-2.5 rounded-xl font-semibold text-sm">
