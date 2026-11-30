@@ -1,4 +1,18 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["sin1"]
+  "regions": ["sin1"],
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "^pickbid\\.vercel\\.app$" }],
+      "destination": "https://www.pickbid.online/:path*",
+      "permanent": true
+    },
+    {
+      "source": "/:path*",
+      "has": [{ "type": "host", "value": "^pickbid\\.online$" }],
+      "destination": "https://www.pickbid.online/:path*",
+      "permanent": true
+    }
+  ]
 }

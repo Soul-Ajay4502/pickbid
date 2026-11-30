@@ -490,6 +490,10 @@ missing any one of the three silently drops the field from API responses.
   git. Merging to `main` does not deploy, and environment-variable changes need
   a redeploy to take effect. Production domain: `www.pickbid.online`; the old
   `pickbid.vercel.app` stays attached as a redirect, since shared links, QR
-  codes and downloaded posters still point at it. Never print a domain as a
+  codes and downloaded posters still point at it. That redirect and the bare
+  `pickbid.online` one must stay **permanent (308)** — a 307 made Google keep
+  the vercel.app URL as canonical. A domain set to "Redirect" in the Vercel
+  dashboard never reaches the deployment, so its status code is set there;
+  the host rules in [vercel.json](vercel.json) back it up. Never print a domain as a
   literal — use `SITE_URL` / `SITE_HOST` from [seo.ts](src/lib/seo.ts), which
   production resolves from `NEXT_PUBLIC_SITE_URL`.

@@ -3,28 +3,28 @@
  * the sitemap and robots rules. Import from here everywhere so the canonical
  * site URL and brand copy never drift between files.
  *
- * The site URL is resolved in priority order:
- *   1. NEXT_PUBLIC_SITE_URL          — set this in Vercel; it is the real source
- *   2. VERCEL_PROJECT_PRODUCTION_URL — Vercel sets this automatically on prod,
- *                                      but picks the *shortest* custom domain
- *                                      (the bare `pickbid.online`, not `www.`),
- *                                      so don't rely on it for the canonical
- *   3. the production domain          — safe hard-coded fallback
+ * The site URL is `NEXT_PUBLIC_SITE_URL` (set it in Vercel), falling back to
+ * the canonical production origin, `https://www.pickbid.online`.
  *
- * `pickbid.vercel.app` is the old address. It stays attached to the project as
- * a redirect to the custom domain, because shared links, QR codes and
- * downloaded posters still point at it.
+ * Deliberately *not* `VERCEL_PROJECT_PRODUCTION_URL`: Vercel picks the
+ * shortest custom domain for it — the bare `pickbid.online`, which redirects —
+ * and a canonical that points at a redirect is exactly the mixed signal that
+ * makes Google pick its own canonical.
+ *
+ * `www.pickbid.online` is the only canonical host. `pickbid.online` and the old
+ * `pickbid.vercel.app` (still attached, because shared links, QR codes and
+ * downloaded posters point at it) both 308 to it — see vercel.json. Keep those
+ * redirects *permanent*: a 307 told Google the move was temporary, and it kept
+ * choosing the vercel.app URL as canonical.
  */
 import type { Metadata } from 'next';
+
+const CANONICAL_ORIGIN = 'https://www.pickbid.online';
 
 function resolveSiteUrl(): string {
   const explicit = process.env.NEXT_PUBLIC_SITE_URL;
   if (explicit) return explicit.replace(/\/+$/, '');
-
-  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-  if (vercel) return `https://${vercel.replace(/\/+$/, '')}`;
-
-  return 'https://www.pickbid.online';
+  return CANONICAL_ORIGIN;
 }
 
 export const SITE_URL = resolveSiteUrl();
