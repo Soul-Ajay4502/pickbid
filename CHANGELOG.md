@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.14.0...v0.15.0) (2026-11-30)
+
+
+### Features
+
+* add Tournament QR code component for sharing tournament links ([ce88844](https://github.com/Soul-Ajay4502/pickbid/commit/ce88844ae6342f9fc76ce0bd003c0f20073f2176))
+* create tournament hub server-side logic ([ce88844](https://github.com/Soul-Ajay4502/pickbid/commit/ce88844ae6342f9fc76ce0bd003c0f20073f2176))
+* implement tournament logic and utility functions ([ce88844](https://github.com/Soul-Ajay4502/pickbid/commit/ce88844ae6342f9fc76ce0bd003c0f20073f2176))
+
+
+### Bug Fixes
+
+* update minimum squad size to 1 in LeagueSidebar component ([10680df](https://github.com/Soul-Ajay4502/pickbid/commit/10680df944bc60f54c7f9d05485339dd365eb22a))
+* update site URL handling and redirects for canonical consistency ([5033f35](https://github.com/Soul-Ajay4502/pickbid/commit/5033f35de8f5b016a8b4f6e013551a6c4e2e9f3a))
+
 ## [0.14.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.13.0...v0.14.0) (2026-11-26)
 
 
