@@ -44,7 +44,7 @@ UserModel.init(
     profileCompleted: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     updatedAt:        { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'users', timestamps: false, underscored: true }
+  { sequelize, modelName: 'UserModel', tableName: 'users', timestamps: false, underscored: true }
 );
 
 // ── League ────────────────────────────────────────────────────────────────────
@@ -125,7 +125,7 @@ LeagueModel.init(
     hubHiddenSections:  { type: DataTypes.JSONB,       allowNull: true, defaultValue: null },
     createdAt:          { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'leagues', timestamps: false, underscored: true }
+  { sequelize, modelName: 'LeagueModel', tableName: 'leagues', timestamps: false, underscored: true }
 );
 
 // ── Team ──────────────────────────────────────────────────────────────────────
@@ -152,7 +152,7 @@ TeamModel.init(
     maxPlayers: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 11 },
     createdAt:  { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'teams', timestamps: false, underscored: true }
+  { sequelize, modelName: 'TeamModel', tableName: 'teams', timestamps: false, underscored: true }
 );
 
 // ── Player ────────────────────────────────────────────────────────────────────
@@ -215,7 +215,7 @@ PlayerModel.init(
     statsSR:        { type: DataTypes.FLOAT,   allowNull: true,  defaultValue: null, field: 'stats_sr' },
     createdAt:      { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'players', timestamps: false, underscored: true }
+  { sequelize, modelName: 'PlayerModel', tableName: 'players', timestamps: false, underscored: true }
 );
 
 // ── Match ─────────────────────────────────────────────────────────────────────
@@ -250,7 +250,7 @@ MatchModel.init(
     stage:         { type: DataTypes.STRING(20), allowNull: true, defaultValue: null },
     createdAt:     { type: DataTypes.DATE,     allowNull: true, defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'matches', timestamps: false, underscored: true }
+  { sequelize, modelName: 'MatchModel', tableName: 'matches', timestamps: false, underscored: true }
 );
 
 // ── Team Official ───────────────────────────────────────────────────────────────
@@ -279,7 +279,7 @@ TeamOfficialModel.init(
     photo:         { type: DataTypes.TEXT,    allowNull: false, defaultValue: '' },
     createdAt:     { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'team_officials', timestamps: false, underscored: true }
+  { sequelize, modelName: 'TeamOfficialModel', tableName: 'team_officials', timestamps: false, underscored: true }
 );
 
 // ── Sponsor ───────────────────────────────────────────────────────────────────
@@ -304,7 +304,7 @@ SponsorModel.init(
     website:   { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
     createdAt: { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'sponsors', timestamps: false, underscored: true }
+  { sequelize, modelName: 'SponsorModel', tableName: 'sponsors', timestamps: false, underscored: true }
 );
 
 // ── League Ledger ─────────────────────────────────────────────────────────────
@@ -331,7 +331,7 @@ LeagueLedgerModel.init(
     createdAt: { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
     updatedAt: { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'league_ledgers', timestamps: false, underscored: true }
+  { sequelize, modelName: 'LeagueLedgerModel', tableName: 'league_ledgers', timestamps: false, underscored: true }
 );
 
 // ── League Co-Organizer ───────────────────────────────────────────────────────
@@ -357,7 +357,7 @@ LeagueCoOrganizerModel.init(
     addedBy:   { type: DataTypes.STRING, allowNull: false },
     createdAt: { type: DataTypes.DATE,   allowNull: true, defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'league_co_organizers', timestamps: false, underscored: true }
+  { sequelize, modelName: 'LeagueCoOrganizerModel', tableName: 'league_co_organizers', timestamps: false, underscored: true }
 );
 
 // ── Auction Live State ──────────────────────────────────────────────────────────
@@ -378,7 +378,7 @@ AuctionLiveModel.init(
     state:     { type: DataTypes.JSONB,  allowNull: true, defaultValue: null },
     updatedAt: { type: DataTypes.DATE,   allowNull: true, defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'auction_live', timestamps: false, underscored: true }
+  { sequelize, modelName: 'AuctionLiveModel', tableName: 'auction_live', timestamps: false, underscored: true }
 );
 
 // ── Auction Change Log ──────────────────────────────────────────────────────────
@@ -420,7 +420,7 @@ AuctionChangeModel.init(
     actorName:    { type: DataTypes.STRING,     allowNull: false, defaultValue: '' },
     createdAt:    { type: DataTypes.DATE,       allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'auction_changes', timestamps: false, underscored: true }
+  { sequelize, modelName: 'AuctionChangeModel', tableName: 'auction_changes', timestamps: false, underscored: true }
 );
 
 // ── Match Scorecard ───────────────────────────────────────────────────────────
@@ -458,7 +458,7 @@ MatchScorecardModel.init(
     createdAt:   { type: DataTypes.DATE,       allowNull: true,  defaultValue: DataTypes.NOW },
     updatedAt:   { type: DataTypes.DATE,       allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'match_scorecards', timestamps: false, underscored: true }
+  { sequelize, modelName: 'MatchScorecardModel', tableName: 'match_scorecards', timestamps: false, underscored: true }
 );
 
 // ── User Badge ────────────────────────────────────────────────────────────────
@@ -483,7 +483,7 @@ UserBadgeModel.init(
     tier:     { type: DataTypes.SMALLINT,   primaryKey: true },
     earnedAt: { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'user_badges', timestamps: false, underscored: true }
+  { sequelize, modelName: 'UserBadgeModel', tableName: 'user_badges', timestamps: false, underscored: true }
 );
 
 // ── User Streak ───────────────────────────────────────────────────────────────
@@ -514,10 +514,19 @@ UserStreakModel.init(
     history:      { type: DataTypes.BIGINT,     allowNull: false, defaultValue: 0 },
     updatedAt:    { type: DataTypes.DATE,       allowNull: true,  defaultValue: DataTypes.NOW },
   },
-  { sequelize, tableName: 'user_streaks', timestamps: false, underscored: true }
+  { sequelize, modelName: 'UserStreakModel', tableName: 'user_streaks', timestamps: false, underscored: true }
 );
 
 // ── Associations ──────────────────────────────────────────────────────────────
+// Every model above sets `modelName` explicitly, and it must. Without it
+// Sequelize names a model after its class — which the production minifier
+// renames to one letter — and builds association accessors from that name:
+// `set${singularize(name)}`. When `UserModel` was minified to `s`,
+// `singularize('s')` is '', so `belongsTo(UserModel)` installed accessors
+// called plain `get`/`set`/`create` over `Model.prototype`'s own, and every
+// league insert recursed until the stack overflowed. Dev never showed it,
+// because dev doesn't minify. `assertNoShadowedMethods` below fails loudly at
+// load time if an accessor ever lands on a built-in method again.
 UserModel.hasMany(LeagueModel,  { foreignKey: 'creatorId', onDelete: 'CASCADE' });
 LeagueModel.belongsTo(UserModel, { foreignKey: 'creatorId' });
 
@@ -563,3 +572,24 @@ UserModel.hasMany(UserBadgeModel,    { foreignKey: 'userId', onDelete: 'CASCADE'
 UserBadgeModel.belongsTo(UserModel,  { foreignKey: 'userId' });
 UserModel.hasMany(UserStreakModel,   { foreignKey: 'userId', onDelete: 'CASCADE' });
 UserStreakModel.belongsTo(UserModel, { foreignKey: 'userId' });
+
+/** Throws if an association accessor took the name of a method every instance relies on. */
+function assertNoShadowedMethods(models: { name: string; associations: Record<string, unknown> }[]): void {
+  const builtIns = new Set(Object.getOwnPropertyNames(Model.prototype));
+  for (const model of models) {
+    for (const association of Object.values(model.associations)) {
+      const accessors = (association as { accessors?: Record<string, string> }).accessors ?? {};
+      for (const name of Object.values(accessors)) {
+        if (builtIns.has(name)) {
+          throw new Error(`Association accessor "${name}" on ${model.name} shadows Model.prototype.${name} — set an explicit modelName`);
+        }
+      }
+    }
+  }
+}
+
+assertNoShadowedMethods([
+  UserModel, LeagueModel, TeamModel, PlayerModel, MatchModel, TeamOfficialModel, SponsorModel,
+  LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
+  MatchScorecardModel, UserBadgeModel, UserStreakModel,
+]);

@@ -510,6 +510,16 @@ migration that has already run — add a new one. Update the model in
 [src/lib/types.ts](src/lib/types.ts), and the mapper in `store.ts` together;
 missing any one of the three silently drops the field from API responses.
 
+**Every model's `init` sets `modelName` to its class name — a new model must
+too.** Without it Sequelize names the model after the class, which the
+production minifier renames to a single letter, and association accessors are
+built from that name. `UserModel` minified to `s` made `singularize('s')` an
+empty string, so `belongsTo(UserModel)` installed accessors called plain `get`
+and `set` over `Model.prototype`'s, and league inserts recursed until the stack
+overflowed — in production only, since dev doesn't minify. The
+`assertNoShadowedMethods` call at the end of `models.ts` throws at load time if
+it happens again; add any new model to its list.
+
 ## Git and deploys
 
 - **Conventional Commits** — releases and [CHANGELOG.md](CHANGELOG.md) are
