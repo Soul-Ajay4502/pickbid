@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.16.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.15.0...v0.16.0) (2026-12-04)
+
+
+### Features
+
+* enhance Admin types with additional properties for leagues, users, and analytics ([c5bab90](https://github.com/Soul-Ajay4502/pickbid/commit/c5bab90cf05d326cf64c5ec614116ff8f3b983d7))
+
+
+### Bug Fixes
+
+* set modelName explicitly for all Sequelize models to prevent association conflicts ([83ef3bd](https://github.com/Soul-Ajay4502/pickbid/commit/83ef3bd48e51d0c264b1d07d9133a342f5f9eb06))
+
 ## [0.15.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.14.0...v0.15.0) (2026-11-30)
 
 
