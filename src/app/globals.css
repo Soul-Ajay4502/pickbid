@@ -1297,8 +1297,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
    the sticky NavBar and the overscroll area behind the page pick them up too —
    the header blends into the page instead of sitting on the app's cooler
    tone. They only match while the landing is mounted; the app theme is
-   untouched. `.dark` needs the extra class to outrank the light block. */
-:root:has(.landing-scope) {
+   untouched. `.dark` needs the extra class to outrank the light block.
+
+   The owner console (`/admin`, `.admin-scope`) wears the same palette, so the
+   premium look has one definition. */
+:root:has(.landing-scope),
+:root:has(.admin-scope) {
   --background: #f5f1e6;
   --foreground: #15211a;
   --card: #fbf8f1;
@@ -1323,7 +1327,8 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     0 2px 6px -2px rgb(21 33 26 / 0.08),
     0 28px 56px -36px rgb(21 33 26 / 0.4);
 }
-:root.dark:has(.landing-scope) {
+:root.dark:has(.landing-scope),
+:root.dark:has(.admin-scope) {
   --background: #0b100d;
   --foreground: #efe9db;
   --card: #121915;
@@ -1363,13 +1368,15 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   opacity: 0.88;
 }
 
-.landing-scope {
+.landing-scope,
+.admin-scope {
   background: var(--background);
   color: var(--foreground);
 }
 /* Unlayered, so it beats the body's green `selection:` utilities, whose pale
    text is unreadable on ivory. */
-.landing-scope ::selection {
+.landing-scope ::selection,
+.admin-scope ::selection {
   background: color-mix(in srgb, var(--lp-gold) 30%, transparent);
   color: var(--foreground);
 }

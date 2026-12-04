@@ -46,17 +46,20 @@ export default function AdminLoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-125 h-125 rounded-full bg-green-500/5 blur-[120px] pointer-events-none" />
+    <div className="min-h-screen flex items-center justify-center px-4 py-12">
       <form
         onSubmit={handleSubmit}
-        className="relative w-full max-w-sm rounded-2xl border border-foreground/10 bg-foreground/4 backdrop-blur p-7 space-y-5"
+        className="relative w-full max-w-sm overflow-hidden rounded-3xl border border-border bg-card p-8 space-y-5 shadow-(--lp-shadow)"
       >
-        <div className="flex flex-col items-center text-center gap-2">
-          <div className="w-11 h-11 rounded-2xl bg-linear-to-br from-green-500/20 to-emerald-600/20 border border-green-500/20 flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5 text-green-500 dark:text-green-400" />
+        {/* Two hairline rings in antique gold, the console's crest motif */}
+        <div aria-hidden className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full border border-(--lp-gold)/20" />
+        <div aria-hidden className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full border border-(--lp-gold)/15" />
+        <div className="relative flex flex-col items-center text-center gap-2">
+          <div className="w-12 h-12 rounded-full border border-(--lp-gold)/50 flex items-center justify-center">
+            <ShieldCheck className="w-5 h-5 text-(--lp-gold)" />
           </div>
-          <h1 className="text-xl font-black tracking-tight">Owner Console</h1>
+          <p className="mt-2 text-[10px] font-semibold uppercase tracking-[0.22em] text-(--lp-gold)">Pickbid · platform oversight</p>
+          <h1 className="lp-display text-4xl">Owner <em>Console</em></h1>
           <p className="text-xs text-muted-foreground">Restricted access. Authorised operator only.</p>
         </div>
 
@@ -68,6 +71,7 @@ export default function AdminLoginPage() {
             id="email" name="email" type="email" autoComplete="username" required
             value={email} onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
+            className="h-11 rounded-xl border-border bg-background"
           />
         </div>
 
@@ -79,6 +83,7 @@ export default function AdminLoginPage() {
             id="password" name="password" type="password" autoComplete="current-password" required
             value={password} onChange={(e) => setPassword(e.target.value)}
             placeholder="••••••••"
+            className="h-11 rounded-xl border-border bg-background"
           />
         </div>
 
@@ -88,7 +93,7 @@ export default function AdminLoginPage() {
 
         <Button
           type="submit" disabled={loading || !email || !password}
-          className="w-full bg-green-600 hover:bg-green-500 text-white font-semibold btn-glow-green"
+          className="w-full h-11 rounded-full bg-(--lp-cta) text-(--lp-cta-fg) font-semibold hover:bg-(--lp-cta) hover:opacity-90"
         >
           {loading && <LoaderCircle className="w-4 h-4 mr-2 animate-spin" />}
           {loading ? 'Verifying…' : 'Sign in'}

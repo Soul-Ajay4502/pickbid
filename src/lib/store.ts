@@ -3,13 +3,14 @@ import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequeli
 import { sequelize } from './db';
 import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueCoOrganizerModel, LeagueLedgerModel } from './models';
 import { calcStandings } from './standings';
-import { EARLY_ADOPTER_CUTOFF } from './badges';
+import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
+import { CARD_TEMPLATES } from './templates';
 import { playerNameKey, localPhoneDigits, formatINR } from './utils';
 import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from './auctionRules';
-import { LIVE_AUCTION_TTL_MS } from './types';
+import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
 import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
-import type { HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint } from './types';
+import type { HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -2629,13 +2630,40 @@ export async function getBadgeRarity(): Promise<Record<string, number>> {
 
 // ── Super-admin analytics ─────────────────────────────────────────────────────
 // Platform-wide reads for the owner dashboard. Every function here crosses
-// league boundaries and returns data (creator emails, private leagues) that no
-// organizer-facing endpoint may expose, so all of them are gated by
-// `requireAdmin` in their route handlers — nothing below authorizes itself.
+// league boundaries and returns data (creator emails, private leagues, contact
+// numbers) that no organizer-facing endpoint may expose, so all of them are
+// gated by `requireAdmin` in their route handlers — nothing below authorizes
+// itself.
+//
+// Nothing here returns a whole table. The overview is aggregates only; the
+// league, user and activity lists are filtered, sorted and paginated in SQL,
+// and each list's per-row rollups are computed for the rows on that page
+// alone. Filters and sorts are whitelisted names mapped to fixed fragments
+// below; the search text only ever reaches a query as a bound parameter.
 
 /** A player counts as "sold" only when a team paid for them — icons aren't sales. */
-const SOLD_WHERE = { teamId: { [Op.ne]: null }, soldPrice: { [Op.gt]: 0 } };
 const SOLD_SQL = 'team_id IS NOT NULL AND sold_price > 0';
+/** A scorecard counts as live while it is mid-innings and was touched recently. */
+const LIVE_SCORECARD_SQL = `phase IN ('live', 'break') AND updated_at >= now() - interval '30 minutes'`;
+/** Matches the rule in `calcStandings`: any score or a winner means played. */
+const PLAYED_SQL = `(winner_team_id IS NOT NULL OR NULLIF(team1_score, '') IS NOT NULL OR NULLIF(team2_score, '') IS NOT NULL)`;
+/** Monday of this week in the streak zone; a streak is alive if counted this week or last. */
+const STREAK_ALIVE_SQL = `current_count > 0 AND last_period >= date_trunc('week', now() AT TIME ZONE :tz)::date - 7`;
+/** The SQL twin of `toLiveSummary`'s rule, for filtering. `l` is the league. */
+const LEAGUE_LIVE_SQL = `(
+  EXISTS (SELECT 1 FROM auction_live a2
+           WHERE a2.league_id = l.id
+             AND a2.updated_at >= now() - interval '${LIVE_AUCTION_TTL_MS / 60000} minutes'
+             AND COALESCE(a2.state->>'phase', '') NOT IN ('', 'done', 'lobby'))
+  OR EXISTS (SELECT 1 FROM match_scorecards WHERE league_id = l.id AND ${LIVE_SCORECARD_SQL}))`;
+/** Newest card, log entry or broadcast in league `l`. */
+const LEAGUE_ACTIVITY_SQL = `GREATEST(
+  (SELECT MAX(created_at) FROM players WHERE league_id = l.id),
+  (SELECT MAX(created_at) FROM auction_changes WHERE league_id = l.id),
+  (SELECT updated_at FROM auction_live WHERE league_id = l.id))`;
+const TREND_DAYS = 90;
+/** The most rows a CSV export may pull in one request. */
+export const ADMIN_EXPORT_CAP = 10000;
 
 function daysAgo(days: number): Date {
   return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
@@ -2646,189 +2674,568 @@ function dayKey(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
 
-/**
- * Buckets timestamps into one entry per day across the trailing `days` window,
- * emitting the empty days too so the growth chart has no gaps.
- */
-function bucketByDay(days: number, leagueDates: Date[], playerDates: Date[]): AdminTrendPoint[] {
-  const leagues = new Map<string, number>();
-  const players = new Map<string, number>();
-  for (const d of leagueDates) {
-    const k = dayKey(d);
-    leagues.set(k, (leagues.get(k) ?? 0) + 1);
-  }
-  for (const d of playerDates) {
-    const k = dayKey(d);
-    players.set(k, (players.get(k) ?? 0) + 1);
-  }
+const isoOrNull = (v: Date | string | null | undefined): string | null =>
+  v ? new Date(v).toISOString() : null;
+const num = (v: unknown) => Number(v ?? 0);
+const numOrNull = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+const textOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null);
 
-  const out: AdminTrendPoint[] = [];
-  for (let i = days - 1; i >= 0; i--) {
-    const key = dayKey(daysAgo(i));
-    out.push({ date: key, leagues: leagues.get(key) ?? 0, players: players.get(key) ?? 0 });
-  }
-  return out;
+/** `%term%` for ILIKE, with the user's own wildcards escaped. */
+function likeParam(q: string): string {
+  return `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 }
 
-/** Headline numbers, growth windows, the 30-day trend and the biggest sales. */
-export async function getAdminOverview(): Promise<AdminOverview> {
-  const since30 = daysAgo(30);
-  const since7 = daysAgo(7);
+/** One row: how many rows of `from` each named filter matches. */
+async function countByFilter<F extends string>(
+  from: string, filters: Record<F, string>, replacements: Record<string, unknown> = {}
+): Promise<Record<F, number>> {
+  const cols = (Object.keys(filters) as F[])
+    .map((k) => `COUNT(*) FILTER (WHERE ${filters[k]}) AS "${k}"`)
+    .join(',\n       ');
+  const [row] = await sequelize.query<Record<string, string>>(`SELECT ${cols} FROM ${from}`, {
+    replacements, type: QueryTypes.SELECT,
+  });
+  return Object.fromEntries((Object.keys(filters) as F[]).map((k) => [k, num(row?.[k])])) as Record<F, number>;
+}
 
-  const [
-    leagues, users, players, teams, matches, sponsors, publicLeagues,
-    playersSold, auctionValue, auctionsRun,
-    leagues7d, leagues30d, players7d, players30d,
-    leagueDateRows, playerDateRows, roleRows, topBids,
-  ] = await Promise.all([
-    LeagueModel.count(),
-    UserModel.count(),
-    PlayerModel.count(),
-    TeamModel.count(),
-    MatchModel.count(),
-    SponsorModel.count(),
-    LeagueModel.count({ where: { isPublic: true } }),
-    PlayerModel.count({ where: SOLD_WHERE }),
-    PlayerModel.sum('soldPrice', { where: SOLD_WHERE }),
-    PlayerModel.count({ where: SOLD_WHERE, distinct: true, col: 'leagueId' }),
-    LeagueModel.count({ where: { createdAt: { [Op.gte]: since7 } } }),
-    LeagueModel.count({ where: { createdAt: { [Op.gte]: since30 } } }),
-    PlayerModel.count({ where: { createdAt: { [Op.gte]: since7 } } }),
-    PlayerModel.count({ where: { createdAt: { [Op.gte]: since30 } } }),
-    LeagueModel.findAll({ where: { createdAt: { [Op.gte]: since30 } }, attributes: ['createdAt'], raw: true }),
-    PlayerModel.findAll({ where: { createdAt: { [Op.gte]: since30 } }, attributes: ['createdAt'], raw: true }),
-    PlayerModel.findAll({
-      attributes: ['role', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      group: ['role'],
-      raw: true,
+// ── Overview ────────────────────────────────────────────────────────────────
+
+/**
+ * One row of every platform-wide count plus the overview's three short
+ * leaderboards. Each table is scanned once, with `FILTER` carving the
+ * variants out of the same pass; the numeric aliases are exactly the keys of
+ * `AdminTotals`, which `ADMIN_TOTAL_KEYS` then coerces to numbers.
+ */
+const ADMIN_TOTALS_SQL = `
+SELECT * FROM
+  (SELECT COUNT(*)                                                                  AS "leagues",
+          COUNT(*) FILTER (WHERE is_public IS TRUE)                                 AS "publicLeagues",
+          COUNT(*) FILTER (WHERE registration_closed IS NOT TRUE)                   AS "registrationOpen",
+          COUNT(*) FILTER (WHERE certificates_released_at IS NOT NULL)              AS "certificatesReleased",
+          COUNT(*) FILTER (WHERE id_proof_required IS TRUE)                         AS "idProofLeagues",
+          COUNT(*) FILTER (WHERE payment_proof_required IS TRUE)                    AS "receiptLeagues",
+          COUNT(*) FILTER (WHERE base_price IS NOT NULL)                            AS "basePriceLeagues",
+          COUNT(*) FILTER (WHERE min_squad_size IS NOT NULL OR max_squad_size IS NOT NULL) AS "squadLimitLeagues",
+          COUNT(*) FILTER (WHERE auction_at > now())                                AS "upcomingAuctions",
+          COUNT(DISTINCT creator_id)                                                AS "organizers",
+          COUNT(*) FILTER (WHERE created_at >= now() - interval '7 days')           AS "leagues7d",
+          COUNT(*) FILTER (WHERE created_at >= now() - interval '30 days')          AS "leagues30d"
+     FROM leagues) l,
+  (SELECT COUNT(*)                                                                  AS "users",
+          COUNT(*) FILTER (WHERE profile_completed IS TRUE)                         AS "profilesComplete",
+          COUNT(*) FILTER (WHERE COALESCE(id_proof_url, '') <> '')                  AS "idProofsOnFile",
+          COUNT(*) FILTER (WHERE COALESCE(contact_number, '') <> '')                AS "phonesOnFile",
+          COUNT(*) FILTER (WHERE updated_at >= now() - interval '7 days')           AS "active7d",
+          COUNT(*) FILTER (WHERE updated_at >= now() - interval '30 days')          AS "active30d"
+     FROM users) u,
+  (SELECT COUNT(*)                                                                  AS "players",
+          COUNT(*) FILTER (WHERE user_id IS NOT NULL)                               AS "linkedCards",
+          COUNT(*) FILTER (WHERE ${SOLD_SQL})                                       AS "playersSold",
+          COUNT(*) FILTER (WHERE is_unsold IS TRUE)                                 AS "unsold",
+          COUNT(*) FILTER (WHERE is_icon IS TRUE)                                   AS "icons",
+          COUNT(*) FILTER (WHERE is_wicket_keeper IS TRUE)                          AS "wicketKeepers",
+          COUNT(*) FILTER (WHERE COALESCE(payment_proof_url, '') <> '')             AS "receipts",
+          COUNT(*) FILTER (WHERE payment_received IS TRUE)                          AS "feesReceived",
+          COUNT(*) FILTER (WHERE stats_matches IS NOT NULL OR stats_runs IS NOT NULL OR stats_wickets IS NOT NULL) AS "cardsWithStats",
+          COUNT(*) FILTER (WHERE team_id IS NULL AND is_unsold IS NOT TRUE)         AS "inPool",
+          COALESCE(SUM(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)                   AS "auctionValue",
+          COALESCE(MAX(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)                   AS "topSale",
+          COUNT(DISTINCT league_id) FILTER (WHERE ${SOLD_SQL})                      AS "auctionsRun",
+          COUNT(*) FILTER (WHERE created_at >= now() - interval '7 days')           AS "players7d",
+          COUNT(*) FILTER (WHERE created_at >= now() - interval '30 days')          AS "players30d"
+     FROM players) p,
+  (SELECT COUNT(*) AS "teams", COALESCE(SUM(budget), 0) AS "totalPurse" FROM teams) t,
+  -- Purse use only means something where an auction actually ran; most
+  -- leagues keep a default purse they never spend.
+  (SELECT COALESCE(SUM(budget), 0) AS "auctionedPurse" FROM teams
+    WHERE league_id IN (SELECT league_id FROM players WHERE ${SOLD_SQL})) ap,
+  (SELECT COUNT(*)                                                                  AS "matches",
+          COUNT(*) FILTER (WHERE ${PLAYED_SQL})                                     AS "matchesPlayed",
+          COUNT(*) FILTER (WHERE NOT ${PLAYED_SQL} AND match_date >= CURRENT_DATE)  AS "matchesUpcoming",
+          COUNT(*) FILTER (WHERE stage IS NOT NULL)                                 AS "knockouts"
+     FROM matches) m,
+  (SELECT COUNT(*)                                                                  AS "scorecards",
+          COUNT(*) FILTER (WHERE ${LIVE_SCORECARD_SQL})                             AS "scorecardsLive",
+          COUNT(*) FILTER (WHERE phase = 'completed')                               AS "scorecardsCompleted"
+     FROM match_scorecards) sc,
+  (SELECT (SELECT COUNT(*) FROM sponsors)                                           AS "sponsors",
+          (SELECT COUNT(*) FROM team_officials)                                     AS "officials",
+          (SELECT COUNT(*) FROM league_co_organizers)                               AS "coOrganizers",
+          (SELECT COUNT(*) FROM league_ledgers)                                     AS "ledgers",
+          (SELECT COUNT(*) FROM league_ledgers WHERE published IS TRUE)             AS "ledgersPublished") x,
+  (SELECT COUNT(*)                                                                  AS "changes",
+          COUNT(*) FILTER (WHERE action = 'sold' AND created_at >= now() - interval '7 days')  AS "sales7d",
+          COUNT(*) FILTER (WHERE action = 'sold' AND created_at >= now() - interval '30 days') AS "sales30d"
+     FROM auction_changes) ac,
+  (SELECT COUNT(*) AS "badgeTiers", COUNT(DISTINCT user_id) AS "badgeHolders" FROM user_badges) b,
+  (SELECT COUNT(*) FILTER (WHERE ${STREAK_ALIVE_SQL})                              AS "activeStreaks",
+          COALESCE(MAX(longest_count), 0)                                           AS "longestStreak"
+     FROM user_streaks) st,
+  (SELECT COALESCE(json_agg(json_build_object(
+            'id', l.id, 'name', l.name, 'state', al.state, 'updatedAt', al.updated_at,
+            'liveMatches', (SELECT COUNT(*) FROM match_scorecards WHERE league_id = l.id AND ${LIVE_SCORECARD_SQL})
+          )), '[]') AS "liveRows"
+     FROM leagues l LEFT JOIN auction_live al ON al.league_id = l.id
+    WHERE ${LEAGUE_LIVE_SQL}) lv,
+  (SELECT COALESCE(json_agg(r ORDER BY r."auctionValue" DESC), '[]') AS "topLeagues" FROM (
+     SELECT l.id, l.name, l.logo_url AS "logoUrl", COUNT(*) AS "soldCount", SUM(p.sold_price) AS "auctionValue",
+            (SELECT COALESCE(SUM(budget), 0) FROM teams WHERE league_id = l.id) AS "totalPurse",
+            (SELECT COUNT(*) FROM teams WHERE league_id = l.id)                AS "teamCount"
+       FROM players p JOIN leagues l ON l.id = p.league_id
+      WHERE p.team_id IS NOT NULL AND p.sold_price > 0
+      GROUP BY l.id ORDER BY 5 DESC, l.id LIMIT 6) r) tl,
+  (SELECT COALESCE(json_agg(r ORDER BY r."leaguesCreated" DESC), '[]') AS "topOrganizers" FROM (
+     SELECT u.id, u.name, u.email, u.photo, COUNT(*) AS "leaguesCreated"
+       FROM leagues l JOIN users u ON u.id = l.creator_id
+      GROUP BY u.id ORDER BY 5 DESC, u.id LIMIT 6) r) tor`;
+
+/** Day buckets for the growth charts and every distribution, in one round trip. */
+const ADMIN_BREAKDOWN_SQL = `
+SELECT 'trend' AS g, 'leagues' AS k, to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS v, COUNT(*) AS n
+  FROM leagues WHERE created_at >= :since GROUP BY 3
+UNION ALL SELECT 'trend', 'players', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), COUNT(*)
+  FROM players WHERE created_at >= :since GROUP BY 3
+UNION ALL SELECT 'trend', 'sales', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), COUNT(*)
+  FROM auction_changes WHERE action = 'sold' AND created_at >= :since GROUP BY 3
+UNION ALL SELECT 'split', 'role', COALESCE(NULLIF(role, ''), 'Not set'), COUNT(*) FROM players GROUP BY 3
+UNION ALL SELECT 'split', 'batting', COALESCE(NULLIF(batting_type, ''), 'Not set'), COUNT(*) FROM players GROUP BY 3
+UNION ALL SELECT 'split', 'bowling', COALESCE(NULLIF(bowling_type, ''), 'Not set'), COUNT(*) FROM players GROUP BY 3
+UNION ALL SELECT 'split', 'ball', COALESCE(NULLIF(ball_type, ''), 'Not set'), COUNT(*) FROM leagues GROUP BY 3
+UNION ALL SELECT 'split', 'template', COALESCE(NULLIF(template_id, ''), 'classic-green'), COUNT(*) FROM leagues GROUP BY 3
+UNION ALL SELECT 'split', 'source', source, COUNT(*) FROM auction_changes GROUP BY 3
+UNION ALL SELECT 'split', 'idProof', COALESCE(NULLIF(id_proof_type, ''), 'Other'), COUNT(*) FROM users
+           WHERE COALESCE(id_proof_url, '') <> '' GROUP BY 3
+UNION ALL SELECT 'split', 'badge', badge_id, COUNT(DISTINCT user_id) FROM user_badges GROUP BY 3`;
+
+/** Totals, 90-day growth, every distribution, the live strip and the leaderboards. */
+export async function getAdminOverview(): Promise<AdminOverview> {
+  type Breakdown = { g: 'trend' | 'split'; k: string; v: string; n: string };
+  type LiveRow = { id: string; name: string; state: unknown; updatedAt: string | null; liveMatches: number };
+
+  // Three statements, so the overview fits in one wave of a three-connection pool.
+  const [totalRows, breakdown, topBids] = await Promise.all([
+    sequelize.query<Record<string, unknown>>(ADMIN_TOTALS_SQL, {
+      replacements: { tz: STREAK_TIME_ZONE }, type: QueryTypes.SELECT,
+    }),
+    sequelize.query<Breakdown>(ADMIN_BREAKDOWN_SQL, {
+      replacements: { since: daysAgo(TREND_DAYS) }, type: QueryTypes.SELECT,
     }),
     getTopBids(10),
   ]);
 
-  const toDates = (rows: unknown[]) =>
-    (rows as { createdAt: string | Date }[]).map((r) => new Date(r.createdAt));
+  // COUNT and SUM arrive from pg as strings (BIGINT / NUMERIC)
+  const row = totalRows[0] ?? {};
+  const totals = Object.fromEntries(ADMIN_TOTAL_KEYS.map((k) => [k, num(row[k])])) as AdminTotals;
+
+  // Emit the empty days too, so the charts have no gaps.
+  const byDay = new Map<string, AdminTrendPoint>();
+  const trend: AdminTrendPoint[] = [];
+  for (let i = TREND_DAYS - 1; i >= 0; i--) {
+    const point = { date: dayKey(daysAgo(i)), leagues: 0, players: 0, sales: 0 };
+    byDay.set(point.date, point);
+    trend.push(point);
+  }
+
+  // Badge and template ids are persisted keys; show their display names.
+  const label = (k: AdminSplitKey, v: string) =>
+    k === 'badge' ? (BADGES.find((def) => def.id === v)?.name ?? v)
+    : k === 'template' ? (CARD_TEMPLATES.find((t) => t.id === v)?.name ?? v)
+    : v;
+  const splits = {
+    role: [], batting: [], bowling: [], ball: [], template: [], source: [], idProof: [], badge: [],
+  } as AdminOverview['splits'];
+
+  for (const b of breakdown) {
+    if (b.g === 'trend') {
+      const point = byDay.get(b.v);
+      if (point) point[b.k as 'leagues' | 'players' | 'sales'] = num(b.n);
+    } else {
+      const key = b.k as AdminSplitKey;
+      splits[key]?.push({ label: label(key, b.v), count: num(b.n) });
+    }
+  }
+  for (const list of Object.values(splits)) list.sort((a, b) => b.count - a.count);
 
   return {
-    totals: {
-      leagues, users, players, teams, matches, sponsors, publicLeagues, playersSold,
-      // `sum` answers null on an empty set rather than 0
-      auctionValue: Number(auctionValue ?? 0),
-      auctionsRun,
-    },
-    recent: { leagues7d, leagues30d, players7d, players30d },
-    trend: bucketByDay(30, toDates(leagueDateRows), toDates(playerDateRows)),
-    roleSplit: (roleRows as unknown as { role: string; count: string | number }[])
-      .map((r) => ({ role: r.role, count: Number(r.count) }))
-      .sort((a, b) => b.count - a.count),
+    totals,
+    trend,
+    splits,
     topBids,
+    live: ((row.liveRows ?? []) as LiveRow[]).map((r) => ({
+      id: r.id, name: r.name, live: toLiveSummary(r.state, r.updatedAt), liveMatches: num(r.liveMatches),
+    })),
+    topLeagues: ((row.topLeagues ?? []) as Record<string, unknown>[]).map((r) => ({
+      id: r.id as string, name: r.name as string, logoUrl: (r.logoUrl as string) ?? '',
+      soldCount: num(r.soldCount), auctionValue: num(r.auctionValue),
+      totalPurse: num(r.totalPurse), teamCount: num(r.teamCount),
+    })),
+    topOrganizers: ((row.topOrganizers ?? []) as Record<string, unknown>[]).map((r) => ({
+      id: r.id as string, name: (r.name as string) ?? '', email: (r.email as string) ?? '',
+      photo: (r.photo as string) ?? '', leaguesCreated: num(r.leaguesCreated),
+    })),
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+// ── Leagues ─────────────────────────────────────────────────────────────────
+
+const LEAGUE_FILTER_SQL: Record<AdminLeagueFilter, string> = {
+  all:       'TRUE',
+  live:      LEAGUE_LIVE_SQL,
+  public:    'l.is_public IS TRUE',
+  private:   'l.is_public IS NOT TRUE',
+  open:      'l.registration_closed IS NOT TRUE',
+  auctioned: `EXISTS (SELECT 1 FROM players WHERE league_id = l.id AND ${SOLD_SQL})`,
+  matches:   'EXISTS (SELECT 1 FROM matches WHERE league_id = l.id)',
+  empty:     'NOT EXISTS (SELECT 1 FROM players WHERE league_id = l.id)',
+};
+
+const LEAGUE_SORT_SQL: Record<AdminLeagueSort, string> = {
+  newest:   'l.created_at DESC',
+  activity: `${LEAGUE_ACTIVITY_SQL} DESC NULLS LAST`,
+  cards:    '(SELECT COUNT(*) FROM players WHERE league_id = l.id) DESC',
+  value:    `(SELECT COALESCE(SUM(sold_price), 0) FROM players WHERE league_id = l.id AND ${SOLD_SQL}) DESC`,
+  name:     'lower(l.name) ASC',
+};
+
+const LEAGUE_SEARCH_SQL = `(l.name ILIKE :q OR l.conducted_by ILIKE :q OR u.email ILIKE :q OR u.name ILIKE :q
+  OR l.slug ILIKE :q OR l.short_name ILIKE :q OR l.join_code ILIKE :q OR l.venue ILIKE :q)`;
+
+/**
+ * One page of leagues with their configuration and rollups. The `page` CTE
+ * picks the ids (and the filtered total, via a window count) before any
+ * aggregate runs; every rollup below is grouped over that page's ids only.
+ */
+function leaguePageSql(filter: AdminLeagueFilter, sort: AdminLeagueSort, search: boolean): string {
+  const inPage = 'league_id IN (SELECT id FROM page)';
+  return `
+WITH page AS (
+  SELECT l.id,
+         ROW_NUMBER() OVER (ORDER BY ${LEAGUE_SORT_SQL[sort]}, l.id) AS pos,
+         COUNT(*) OVER () AS total
+    FROM leagues l LEFT JOIN users u ON u.id = l.creator_id
+   WHERE ${LEAGUE_FILTER_SQL[filter]}${search ? ` AND ${LEAGUE_SEARCH_SQL}` : ''}
+   ORDER BY pos
+   LIMIT :limit OFFSET :offset),
+p AS (
+  SELECT league_id,
+         COUNT(*)                                                       AS player_count,
+         COUNT(*) FILTER (WHERE ${SOLD_SQL})                            AS sold_count,
+         COALESCE(SUM(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)        AS auction_value,
+         COALESCE(MAX(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)        AS top_sale,
+         COUNT(*) FILTER (WHERE is_unsold IS TRUE)                      AS unsold_count,
+         COUNT(*) FILTER (WHERE is_icon IS TRUE)                        AS icon_count,
+         COUNT(*) FILTER (WHERE user_id IS NOT NULL)                    AS linked_count,
+         COUNT(*) FILTER (WHERE COALESCE(payment_proof_url, '') <> '')  AS receipt_count,
+         COUNT(*) FILTER (WHERE payment_received IS TRUE)               AS paid_count
+    FROM players WHERE ${inPage} GROUP BY league_id),
+t  AS (SELECT league_id, COUNT(*) AS team_count, COALESCE(SUM(budget), 0) AS total_purse FROM teams WHERE ${inPage} GROUP BY league_id),
+m  AS (SELECT league_id, COUNT(*) AS match_count,
+              COUNT(*) FILTER (WHERE ${PLAYED_SQL}) AS matches_played,
+              COUNT(*) FILTER (WHERE stage IS NOT NULL) AS knockout_count
+         FROM matches WHERE ${inPage} GROUP BY league_id),
+sc AS (SELECT league_id, COUNT(*) AS scorecard_count,
+              COUNT(*) FILTER (WHERE ${LIVE_SCORECARD_SQL}) AS live_matches
+         FROM match_scorecards WHERE ${inPage} GROUP BY league_id),
+sp AS (SELECT league_id, COUNT(*) AS n FROM sponsors WHERE ${inPage} GROUP BY league_id),
+o  AS (SELECT league_id, COUNT(*) AS n FROM team_officials WHERE ${inPage} GROUP BY league_id),
+co AS (SELECT league_id, COUNT(*) AS n FROM league_co_organizers WHERE ${inPage} GROUP BY league_id),
+ac AS (SELECT league_id, COUNT(*) AS n FROM auction_changes WHERE ${inPage} GROUP BY league_id)
+SELECT page.total,
+       l.id, l.name, l.conducted_by, l.logo_url, l.creator_id, l.total_players, l.is_public,
+       l.registration_closed, l.certificates_released_at, l.created_at, l.slug, l.short_name,
+       l.season, l.venue, l.template_id, l.join_code, l.start_date::text AS start_date,
+       l.end_date::text AS end_date, l.auction_at, l.overs, l.ball_type, l.base_price,
+       l.min_squad_size, l.max_squad_size, l.id_proof_required, l.payment_proof_required,
+       l.roster_visible_to_players, l.players_can_delete_cards,
+       u.email AS creator_email, u.name AS creator_name,
+       p.player_count, p.sold_count, p.auction_value, p.top_sale, p.unsold_count, p.icon_count,
+       p.linked_count, p.receipt_count, p.paid_count,
+       t.team_count, t.total_purse,
+       m.match_count, m.matches_played, m.knockout_count,
+       sc.scorecard_count, sc.live_matches,
+       sp.n AS sponsor_count, o.n AS official_count, co.n AS co_organizer_count, ac.n AS change_count,
+       lg.published AS ledger_published, (lg.league_id IS NOT NULL) AS has_ledger,
+       al.state AS live_state, al.updated_at AS live_updated_at,
+       ${LEAGUE_ACTIVITY_SQL} AS last_activity_at
+  FROM page
+  JOIN leagues l               ON l.id = page.id
+  LEFT JOIN users u            ON u.id = l.creator_id
+  LEFT JOIN p                  ON p.league_id = l.id
+  LEFT JOIN t                  ON t.league_id = l.id
+  LEFT JOIN m                  ON m.league_id = l.id
+  LEFT JOIN sc                 ON sc.league_id = l.id
+  LEFT JOIN sp                 ON sp.league_id = l.id
+  LEFT JOIN o                  ON o.league_id = l.id
+  LEFT JOIN co                 ON co.league_id = l.id
+  LEFT JOIN ac                 ON ac.league_id = l.id
+  LEFT JOIN league_ledgers lg  ON lg.league_id = l.id
+  LEFT JOIN auction_live al    ON al.league_id = l.id
+ ORDER BY page.pos`;
+}
+
+function toAdminLeagueRow(r: Record<string, unknown>): AdminLeagueRow {
+  return {
+    id:           r.id as string,
+    name:         r.name as string,
+    conductedBy:  (r.conducted_by as string) ?? '',
+    logoUrl:      (r.logo_url as string) ?? '',
+    creatorId:    r.creator_id as string,
+    creatorEmail: (r.creator_email as string) ?? '—',
+    creatorName:  textOrNull(r.creator_name) ?? (r.creator_email as string) ?? '—',
+    totalPlayers: num(r.total_players),
+    playerCount:  num(r.player_count),
+    teamCount:    num(r.team_count),
+    soldCount:    num(r.sold_count),
+    auctionValue: num(r.auction_value),
+    isPublic:     r.is_public === true,
+    registrationClosed: r.registration_closed === true,
+    certificatesReleasedAt: isoOrNull(r.certificates_released_at as string | null),
+    hasLiveAuction: r.live_updated_at !== null && r.live_updated_at !== undefined,
+    live:         toLiveSummary(r.live_state, r.live_updated_at as string | null),
+    createdAt:    isoOrNull(r.created_at as string | null) ?? new Date().toISOString(),
+
+    slug:         (r.slug as string) ?? '',
+    shortName:    textOrNull(r.short_name),
+    season:       textOrNull(r.season),
+    venue:        textOrNull(r.venue),
+    templateId:   (r.template_id as string) || 'classic-green',
+    joinCode:     textOrNull(r.join_code),
+    startDate:    textOrNull(r.start_date),
+    endDate:      textOrNull(r.end_date),
+    auctionAt:    isoOrNull(r.auction_at as string | null),
+    overs:        numOrNull(r.overs),
+    ballType:     textOrNull(r.ball_type),
+    basePrice:    numOrNull(r.base_price),
+    minSquadSize: numOrNull(r.min_squad_size),
+    maxSquadSize: numOrNull(r.max_squad_size),
+    idProofRequired:        r.id_proof_required === true,
+    paymentProofRequired:   r.payment_proof_required === true,
+    rosterVisibleToPlayers: r.roster_visible_to_players === true,
+    playersCanDeleteCards:  r.players_can_delete_cards === true,
+
+    unsoldCount:      num(r.unsold_count),
+    iconCount:        num(r.icon_count),
+    linkedCount:      num(r.linked_count),
+    receiptCount:     num(r.receipt_count),
+    paidCount:        num(r.paid_count),
+    totalPurse:       num(r.total_purse),
+    topSale:          num(r.top_sale),
+    matchCount:       num(r.match_count),
+    matchesPlayed:    num(r.matches_played),
+    knockoutCount:    num(r.knockout_count),
+    scorecardCount:   num(r.scorecard_count),
+    liveMatches:      num(r.live_matches),
+    sponsorCount:     num(r.sponsor_count),
+    officialCount:    num(r.official_count),
+    coOrganizerCount: num(r.co_organizer_count),
+    ledger:           r.has_ledger ? (r.ledger_published === true ? 'published' : 'draft') : 'none',
+    changeCount:      num(r.change_count),
+    lastActivityAt:   isoOrNull(r.last_activity_at as string | null),
   };
 }
 
 /**
- * Every league on the platform with its rollups, newest first. Player and team
- * counts come from grouped aggregates rather than a query per league, so this
- * stays a fixed number of round trips however many leagues exist.
+ * Runs a page query and the filter-chip counts side by side. A page past the
+ * end returns no rows and so no window total; that rare case costs one extra
+ * count so the client can step back.
  */
-export async function getAdminLeagues(): Promise<AdminLeagueRow[]> {
-  const leagueRows = await LeagueModel.findAll({ order: [['createdAt', 'DESC']] });
-  if (leagueRows.length === 0) return [];
-
-  const leagueIds = leagueRows.map((l) => l.id);
-  const creatorIds = [...new Set(leagueRows.map((l) => l.creatorId!))];
-
-  const [playerAgg, teamAgg, creators, liveRows] = await Promise.all([
-    PlayerModel.findAll({
-      where: { leagueId: { [Op.in]: leagueIds } },
-      attributes: [
-        'leagueId',
-        [sequelize.fn('COUNT', sequelize.col('id')), 'playerCount'],
-        [sequelize.literal('SUM(CASE WHEN ' + SOLD_SQL + ' THEN 1 ELSE 0 END)'), 'soldCount'],
-        [sequelize.literal('COALESCE(SUM(CASE WHEN ' + SOLD_SQL + ' THEN sold_price ELSE 0 END), 0)'), 'auctionValue'],
-      ],
-      group: ['leagueId'],
-      raw: true,
-    }),
-    TeamModel.findAll({
-      where: { leagueId: { [Op.in]: leagueIds } },
-      attributes: ['leagueId', [sequelize.fn('COUNT', sequelize.col('id')), 'teamCount']],
-      group: ['leagueId'],
-      raw: true,
-    }),
-    UserModel.findAll({ where: { id: { [Op.in]: creatorIds } }, attributes: ['id', 'email', 'name'], raw: true }),
-    AuctionLiveModel.findAll({ where: { leagueId: { [Op.in]: leagueIds } }, attributes: ['leagueId'], raw: true }),
+async function runAdminPage<T, F extends string>(opts: {
+  sql: string; countSql: string; filters: Record<F, string>; countFrom: string;
+  query: AdminListQuery<F, string>; replacements?: Record<string, unknown>; map: (r: Record<string, unknown>) => T;
+}): Promise<AdminPage<T, F>> {
+  const { query } = opts;
+  const replacements = {
+    ...opts.replacements,
+    q: likeParam(query.q),
+    limit: query.size,
+    offset: (query.page - 1) * query.size,
+  };
+  const [rows, counts] = await Promise.all([
+    sequelize.query<Record<string, unknown>>(opts.sql, { replacements, type: QueryTypes.SELECT }),
+    countByFilter(opts.countFrom, opts.filters, opts.replacements),
   ]);
+  let total = rows.length ? num(rows[0].total) : 0;
+  if (!rows.length && query.page > 1) {
+    const [c] = await sequelize.query<{ n: string }>(opts.countSql, { replacements, type: QueryTypes.SELECT });
+    total = num(c?.n);
+  }
+  return { rows: rows.map(opts.map), total, page: query.page, size: query.size, counts };
+}
 
-  type PlayerAgg = { leagueId: string; playerCount: string; soldCount: string | null; auctionValue: string };
-  const playersBy = new Map((playerAgg as unknown as PlayerAgg[]).map((r) => [r.leagueId, r]));
-  const teamsBy = new Map(
-    (teamAgg as unknown as { leagueId: string; teamCount: string }[]).map((r) => [r.leagueId, Number(r.teamCount)])
-  );
-  const creatorBy = new Map(
-    (creators as unknown as { id: string; email: string; name: string }[]).map((u) => [u.id, u])
-  );
-  const liveIds = new Set((liveRows as unknown as { leagueId: string }[]).map((r) => r.leagueId));
-
-  return leagueRows.map((row) => {
-    const agg = playersBy.get(row.id);
-    const creator = creatorBy.get(row.creatorId!);
-    return {
-      id:           row.id,
-      name:         row.name,
-      conductedBy:  row.conductedBy,
-      logoUrl:      row.logoUrl ?? '',
-      creatorId:    row.creatorId!,
-      creatorEmail: creator?.email ?? '—',
-      creatorName:  creator?.name || creator?.email || '—',
-      totalPlayers: row.totalPlayers,
-      playerCount:  Number(agg?.playerCount ?? 0),
-      teamCount:    teamsBy.get(row.id) ?? 0,
-      soldCount:    Number(agg?.soldCount ?? 0),
-      auctionValue: Number(agg?.auctionValue ?? 0),
-      isPublic:     row.isPublic ?? false,
-      registrationClosed: row.registrationClosed ?? false,
-      certificatesReleasedAt: row.certificatesReleasedAt?.toISOString() ?? null,
-      hasLiveAuction: liveIds.has(row.id),
-      createdAt:    row.createdAt?.toISOString() ?? new Date().toISOString(),
-    };
+export async function getAdminLeagues(
+  query: AdminListQuery<AdminLeagueFilter, AdminLeagueSort>
+): Promise<AdminPage<AdminLeagueRow, AdminLeagueFilter>> {
+  const search = query.q.length > 0;
+  return runAdminPage({
+    sql: leaguePageSql(query.filter, query.sort, search),
+    countSql: `SELECT COUNT(*) AS n FROM leagues l LEFT JOIN users u ON u.id = l.creator_id
+                WHERE ${LEAGUE_FILTER_SQL[query.filter]}${search ? ` AND ${LEAGUE_SEARCH_SQL}` : ''}`,
+    filters: LEAGUE_FILTER_SQL,
+    countFrom: 'leagues l',
+    query,
+    map: toAdminLeagueRow,
   });
 }
 
-/** Every registered account, with how much of the platform each one has used. */
-export async function getAdminUsers(): Promise<AdminUserRow[]> {
-  const userRows = await UserModel.findAll({ order: [['updatedAt', 'DESC']] });
-  if (userRows.length === 0) return [];
+// ── Users ───────────────────────────────────────────────────────────────────
 
-  const userIds = userRows.map((u) => u.id);
-  const [leagueAgg, playerAgg] = await Promise.all([
-    LeagueModel.findAll({
-      where: { creatorId: { [Op.in]: userIds } },
-      attributes: ['creatorId', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      group: ['creatorId'],
-      raw: true,
+const USER_FILTER_SQL: Record<AdminUserFilter, string> = {
+  all:        'TRUE',
+  organizers: 'EXISTS (SELECT 1 FROM leagues WHERE creator_id = u.id)',
+  co:         'EXISTS (SELECT 1 FROM league_co_organizers WHERE user_id = u.id)',
+  players:    'EXISTS (SELECT 1 FROM players WHERE user_id = u.id)',
+  sold:       `EXISTS (SELECT 1 FROM players WHERE user_id = u.id AND ${SOLD_SQL})`,
+  idProof:    `COALESCE(u.id_proof_url, '') <> ''`,
+  incomplete: 'u.profile_completed IS NOT TRUE',
+  streak:     `EXISTS (SELECT 1 FROM user_streaks WHERE user_id = u.id AND ${STREAK_ALIVE_SQL})`,
+};
+
+const USER_SORT_SQL: Record<AdminUserSort, string> = {
+  recent:  'u.updated_at DESC NULLS LAST',
+  cards:   '(SELECT COUNT(*) FROM players WHERE user_id = u.id) DESC',
+  earned:  `(SELECT COALESCE(SUM(sold_price), 0) FROM players WHERE user_id = u.id AND ${SOLD_SQL}) DESC`,
+  leagues: '(SELECT COUNT(*) FROM leagues WHERE creator_id = u.id) DESC',
+  badges:  '(SELECT COUNT(*) FROM user_badges WHERE user_id = u.id) DESC',
+  name:    `lower(COALESCE(NULLIF(u.name, ''), u.email)) ASC`,
+};
+
+const USER_SEARCH_SQL = '(u.name ILIKE :q OR u.email ILIKE :q OR u.contact_number ILIKE :q OR u.role ILIKE :q)';
+
+function userPageSql(filter: AdminUserFilter, sort: AdminUserSort, search: boolean): string {
+  const inPage = 'user_id IN (SELECT id FROM page)';
+  return `
+WITH page AS (
+  SELECT u.id,
+         ROW_NUMBER() OVER (ORDER BY ${USER_SORT_SQL[sort]}, u.id) AS pos,
+         COUNT(*) OVER () AS total
+    FROM users u
+   WHERE ${USER_FILTER_SQL[filter]}${search ? ` AND ${USER_SEARCH_SQL}` : ''}
+   ORDER BY pos
+   LIMIT :limit OFFSET :offset),
+lc AS (SELECT creator_id, COUNT(*) AS n FROM leagues WHERE creator_id IN (SELECT id FROM page) GROUP BY creator_id),
+pc AS (
+  SELECT user_id,
+         COUNT(*)                                                 AS cards,
+         COUNT(DISTINCT league_id)                                AS leagues_joined,
+         COUNT(*) FILTER (WHERE ${SOLD_SQL})                      AS times_sold,
+         COALESCE(SUM(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)  AS total_earned,
+         COALESCE(MAX(sold_price) FILTER (WHERE ${SOLD_SQL}), 0)  AS best_price
+    FROM players WHERE ${inPage} GROUP BY user_id),
+co AS (SELECT user_id, COUNT(*) AS n FROM league_co_organizers WHERE ${inPage} GROUP BY user_id),
+b  AS (SELECT user_id, COUNT(*) AS tiers, COUNT(DISTINCT badge_id) AS badges FROM user_badges WHERE ${inPage} GROUP BY user_id),
+st AS (
+  SELECT user_id,
+         MAX(CASE WHEN ${STREAK_ALIVE_SQL} THEN current_count ELSE 0 END) AS current_streak,
+         MAX(longest_count) AS longest_streak
+    FROM user_streaks WHERE ${inPage} GROUP BY user_id)
+SELECT page.total,
+       u.id, u.email, u.name, u.photo, u.role, u.batting_type, u.bowling_type, u.is_wicket_keeper,
+       u.contact_number, u.profile_completed, u.updated_at,
+       CASE WHEN COALESCE(u.id_proof_url, '') <> '' THEN COALESCE(NULLIF(u.id_proof_type, ''), 'Other') END AS id_proof_type,
+       lc.n AS leagues_created, pc.cards, pc.leagues_joined, pc.times_sold, pc.total_earned, pc.best_price,
+       co.n AS co_organizing, b.tiers AS badge_tiers, b.badges, st.current_streak, st.longest_streak
+  FROM page
+  JOIN users u ON u.id = page.id
+  LEFT JOIN lc ON lc.creator_id = u.id
+  LEFT JOIN pc ON pc.user_id = u.id
+  LEFT JOIN co ON co.user_id = u.id
+  LEFT JOIN b  ON b.user_id = u.id
+  LEFT JOIN st ON st.user_id = u.id
+ ORDER BY page.pos`;
+}
+
+function toAdminUserRow(u: Record<string, unknown>): AdminUserRow {
+  return {
+    id:               u.id as string,
+    email:            (u.email as string) ?? '',
+    name:             (u.name as string) ?? '',
+    photo:            (u.photo as string) ?? '',
+    leaguesCreated:   num(u.leagues_created),
+    playerCards:      num(u.cards),
+    profileCompleted: u.profile_completed === true,
+    updatedAt:        isoOrNull(u.updated_at as string | null),
+    role:             (u.role as string) ?? '',
+    battingType:      (u.batting_type as string) ?? '',
+    bowlingType:      (u.bowling_type as string) ?? '',
+    isWicketKeeper:   u.is_wicket_keeper === true,
+    contactNumber:    (u.contact_number as string) || null,
+    idProofType:      (u.id_proof_type as string) ?? null,
+    leaguesJoined:    num(u.leagues_joined),
+    coOrganizing:     num(u.co_organizing),
+    timesSold:        num(u.times_sold),
+    totalEarned:      num(u.total_earned),
+    bestPrice:        num(u.best_price),
+    badges:           num(u.badges),
+    badgeTiers:       num(u.badge_tiers),
+    currentStreak:    num(u.current_streak),
+    longestStreak:    num(u.longest_streak),
+  };
+}
+
+export async function getAdminUsers(
+  query: AdminListQuery<AdminUserFilter, AdminUserSort>
+): Promise<AdminPage<AdminUserRow, AdminUserFilter>> {
+  const search = query.q.length > 0;
+  return runAdminPage({
+    sql: userPageSql(query.filter, query.sort, search),
+    countSql: `SELECT COUNT(*) AS n FROM users u
+                WHERE ${USER_FILTER_SQL[query.filter]}${search ? ` AND ${USER_SEARCH_SQL}` : ''}`,
+    filters: USER_FILTER_SQL,
+    countFrom: 'users u',
+    query,
+    replacements: { tz: STREAK_TIME_ZONE },
+    map: toAdminUserRow,
+  });
+}
+
+// ── Activity (the auction log, platform-wide) ───────────────────────────────
+
+const ACTIVITY_FILTER_SQL: Record<AdminActivityFilter, string> = {
+  all:         'TRUE',
+  sales:       `c.action = 'sold'`,
+  unsold:      `c.action = 'unsold'`,
+  corrections: `(c.source = 'correction' OR c.action IN ('price', 'moved', 'removed', 'cleared'))`,
+  resets:      `c.action = 'reset'`,
+};
+
+const ACTIVITY_SEARCH_SQL = `(c.player_name ILIKE :q OR l.name ILIKE :q OR c.actor_name ILIKE :q
+  OR c.from_team_name ILIKE :q OR c.to_team_name ILIKE :q)`;
+
+export async function getAdminActivity(
+  query: AdminListQuery<AdminActivityFilter, AdminActivitySort>
+): Promise<AdminPage<AdminActivityRow, AdminActivityFilter>> {
+  const where = `${ACTIVITY_FILTER_SQL[query.filter]}${query.q ? ` AND ${ACTIVITY_SEARCH_SQL}` : ''}`;
+  return runAdminPage({
+    sql: `
+SELECT COUNT(*) OVER () AS total,
+       c.id, c.league_id, COALESCE(l.name, 'Deleted league') AS league_name, c.action, c.source,
+       c.player_id, c.player_name, c.from_team_name, c.to_team_name, c.from_price, c.to_price,
+       c.actor_id, c.actor_name, c.created_at
+  FROM auction_changes c
+  LEFT JOIN leagues l ON l.id = c.league_id
+ WHERE ${where}
+ ORDER BY c.created_at DESC, c.id
+ LIMIT :limit OFFSET :offset`,
+    countSql: `SELECT COUNT(*) AS n FROM auction_changes c LEFT JOIN leagues l ON l.id = c.league_id WHERE ${where}`,
+    filters: ACTIVITY_FILTER_SQL,
+    countFrom: 'auction_changes c',
+    query,
+    map: (r) => ({
+      id:           r.id as string,
+      leagueId:     r.league_id as string,
+      leagueName:   r.league_name as string,
+      action:       r.action as AuctionChange['action'],
+      source:       r.source as AuctionChange['source'],
+      playerId:     (r.player_id as string) ?? null,
+      playerName:   (r.player_name as string) ?? '',
+      fromTeamName: (r.from_team_name as string) ?? null,
+      toTeamName:   (r.to_team_name as string) ?? null,
+      fromPrice:    numOrNull(r.from_price),
+      toPrice:      numOrNull(r.to_price),
+      actorId:      (r.actor_id as string) ?? null,
+      actorName:    (r.actor_name as string) ?? '',
+      createdAt:    isoOrNull(r.created_at as string | null) ?? new Date().toISOString(),
     }),
-    PlayerModel.findAll({
-      where: { userId: { [Op.in]: userIds } },
-      attributes: ['userId', [sequelize.fn('COUNT', sequelize.col('id')), 'count']],
-      group: ['userId'],
-      raw: true,
-    }),
-  ]);
-
-  const leaguesBy = new Map(
-    (leagueAgg as unknown as { creatorId: string; count: string }[]).map((r) => [r.creatorId, Number(r.count)])
-  );
-  const cardsBy = new Map(
-    (playerAgg as unknown as { userId: string; count: string }[]).map((r) => [r.userId, Number(r.count)])
-  );
-
-  return userRows.map((u) => ({
-    id:               u.id,
-    email:            u.email,
-    name:             u.name ?? '',
-    photo:            u.photo ?? '',
-    leaguesCreated:   leaguesBy.get(u.id) ?? 0,
-    playerCards:      cardsBy.get(u.id) ?? 0,
-    profileCompleted: u.profileCompleted ?? false,
-    updatedAt:        u.updatedAt?.toISOString() ?? null,
-  }));
+  });
 }

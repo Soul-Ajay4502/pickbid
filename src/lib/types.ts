@@ -1256,7 +1256,54 @@ export interface AdminLeagueRow {
   certificatesReleasedAt: string | null;
   /** A live-auction blob exists, i.e. the auction has been broadcast at least once */
   hasLiveAuction: boolean;
+  /** Non-null only while an auction is running right now (same rule as the league rail). */
+  live: LiveAuctionSummary | null;
   createdAt: string;
+
+  // Configuration, as the organizer set it
+  slug: string;
+  shortName: string | null;
+  season: string | null;
+  venue: string | null;
+  templateId: string;
+  joinCode: string | null;
+  startDate: string | null;
+  endDate: string | null;
+  auctionAt: string | null;
+  overs: number | null;
+  ballType: string | null;
+  basePrice: number | null;
+  minSquadSize: number | null;
+  maxSquadSize: number | null;
+  idProofRequired: boolean;
+  paymentProofRequired: boolean;
+  rosterVisibleToPlayers: boolean;
+  playersCanDeleteCards: boolean;
+
+  // Rollups
+  unsoldCount: number;
+  iconCount: number;
+  /** Cards tied to a signed-in account rather than an anonymous token */
+  linkedCount: number;
+  receiptCount: number;
+  paidCount: number;
+  /** Sum of every team's purse */
+  totalPurse: number;
+  topSale: number;
+  matchCount: number;
+  matchesPlayed: number;
+  knockoutCount: number;
+  scorecardCount: number;
+  /** Scorecards being scored right now */
+  liveMatches: number;
+  sponsorCount: number;
+  officialCount: number;
+  coOrganizerCount: number;
+  ledger: 'none' | 'draft' | 'published';
+  /** Rows in the append-only auction log */
+  changeCount: number;
+  /** Latest card, log entry or broadcast — whichever is newest */
+  lastActivityAt: string | null;
 }
 
 /** One registered account as the owner sees it. */
@@ -1268,43 +1315,136 @@ export interface AdminUserRow {
   leaguesCreated: number;
   playerCards: number;
   profileCompleted: boolean;
+  /** Stamped on every Google sign-in, so this is "last signed in". */
   updatedAt: string | null;
+  role: string;
+  battingType: string;
+  bowlingType: string;
+  isWicketKeeper: boolean;
+  contactNumber: string | null;
+  /** The document's type only — the URL never leaves the identity screen. */
+  idProofType: string | null;
+  leaguesJoined: number;
+  coOrganizing: number;
+  timesSold: number;
+  totalEarned: number;
+  bestPrice: number;
+  badges: number;
+  badgeTiers: number;
+  /** Zero unless the weekly streak is still alive (this week or last). */
+  currentStreak: number;
+  longestStreak: number;
 }
 
-/** A single day's registration counts, for the growth chart. */
+/** A single day's counts, for the growth charts. */
 export interface AdminTrendPoint {
   date: string;
   leagues: number;
   players: number;
+  /** Live-auction sales recorded in the auction log */
+  sales: number;
 }
 
-/** Everything the admin dashboard's analytics view needs, in one payload. */
+/** One auction-log entry from anywhere on the platform. */
+export interface AdminActivityRow extends AuctionChange {
+  leagueName: string;
+}
+
+/** Every platform-wide count, from one aggregate query. */
+export const ADMIN_TOTAL_KEYS = [
+  'leagues', 'publicLeagues', 'registrationOpen', 'certificatesReleased', 'idProofLeagues',
+  'receiptLeagues', 'basePriceLeagues', 'squadLimitLeagues', 'upcomingAuctions', 'organizers',
+  'leagues7d', 'leagues30d',
+  'users', 'profilesComplete', 'idProofsOnFile', 'phonesOnFile', 'active7d', 'active30d',
+  'players', 'linkedCards', 'playersSold', 'unsold', 'icons', 'wicketKeepers', 'receipts',
+  'feesReceived', 'cardsWithStats', 'inPool', 'auctionValue', 'topSale', 'auctionsRun',
+  'players7d', 'players30d',
+  'teams', 'totalPurse', 'auctionedPurse',
+  'matches', 'matchesPlayed', 'matchesUpcoming', 'knockouts',
+  'scorecards', 'scorecardsLive', 'scorecardsCompleted',
+  'sponsors', 'officials', 'coOrganizers', 'ledgers', 'ledgersPublished',
+  'changes', 'sales7d', 'sales30d',
+  'badgeTiers', 'badgeHolders', 'activeStreaks', 'longestStreak',
+] as const;
+export type AdminTotals = Record<(typeof ADMIN_TOTAL_KEYS)[number], number>;
+
+export type AdminSplitKey = 'role' | 'batting' | 'bowling' | 'ball' | 'template' | 'source' | 'idProof' | 'badge';
+
+/** A league with an auction or a match running right now. */
+export interface AdminLiveLeague {
+  id: string;
+  name: string;
+  live: LiveAuctionSummary | null;
+  liveMatches: number;
+}
+
+export interface AdminTopLeague {
+  id: string;
+  name: string;
+  logoUrl: string;
+  soldCount: number;
+  auctionValue: number;
+  totalPurse: number;
+  teamCount: number;
+}
+
+export interface AdminTopOrganizer {
+  id: string;
+  name: string;
+  email: string;
+  photo: string;
+  leaguesCreated: number;
+}
+
+/**
+ * The analytics view: aggregates only, never a whole table. The league, user
+ * and activity lists are paginated in the database by their own endpoints.
+ */
 export interface AdminOverview {
-  totals: {
-    leagues: number;
-    users: number;
-    players: number;
-    teams: number;
-    matches: number;
-    sponsors: number;
-    publicLeagues: number;
-    playersSold: number;
-    /** Money moved across every auction on the platform */
-    auctionValue: number;
-    /** Leagues that have at least one sold player */
-    auctionsRun: number;
-  };
-  /** New rows in the trailing 7- and 30-day windows */
-  recent: {
-    leagues7d: number;
-    leagues30d: number;
-    players7d: number;
-    players30d: number;
-  };
-  /** Daily counts for the last 30 days, oldest first */
+  totals: AdminTotals;
+  /** Daily counts for the last 90 days, oldest first */
   trend: AdminTrendPoint[];
-  /** Player-role distribution across the whole platform */
-  roleSplit: { role: string; count: number }[];
+  /** Distributions across the platform, each sorted largest first */
+  splits: Record<AdminSplitKey, { label: string; count: number }[]>;
   /** Biggest sales anywhere on the platform */
   topBids: TopBid[];
+  live: AdminLiveLeague[];
+  topLeagues: AdminTopLeague[];
+  topOrganizers: AdminTopOrganizer[];
+  generatedAt: string;
+}
+
+// Server-side pagination for the console's lists. Filters and sorts are
+// whitelisted names: each maps to a fixed SQL fragment in `store.ts`, so no
+// request text ever reaches the query except as a bound parameter.
+export const ADMIN_LEAGUE_FILTERS = ['all', 'live', 'public', 'private', 'open', 'auctioned', 'matches', 'empty'] as const;
+export const ADMIN_LEAGUE_SORTS = ['newest', 'activity', 'cards', 'value', 'name'] as const;
+export const ADMIN_USER_FILTERS = ['all', 'organizers', 'co', 'players', 'sold', 'idProof', 'incomplete', 'streak'] as const;
+export const ADMIN_USER_SORTS = ['recent', 'cards', 'earned', 'leagues', 'badges', 'name'] as const;
+export const ADMIN_ACTIVITY_FILTERS = ['all', 'sales', 'unsold', 'corrections', 'resets'] as const;
+export const ADMIN_ACTIVITY_SORTS = ['newest'] as const;
+export type AdminLeagueFilter = (typeof ADMIN_LEAGUE_FILTERS)[number];
+export type AdminLeagueSort = (typeof ADMIN_LEAGUE_SORTS)[number];
+export type AdminUserFilter = (typeof ADMIN_USER_FILTERS)[number];
+export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number];
+export type AdminActivityFilter = (typeof ADMIN_ACTIVITY_FILTERS)[number];
+export type AdminActivitySort = (typeof ADMIN_ACTIVITY_SORTS)[number];
+
+export interface AdminListQuery<F extends string, S extends string> {
+  page: number;
+  size: number;
+  q: string;
+  filter: F;
+  sort: S;
+}
+
+/** One page of a console list, plus how many rows each filter chip would show. */
+export interface AdminPage<T, F extends string> {
+  rows: T[];
+  /** Rows matching the current filter and search, across every page */
+  total: number;
+  page: number;
+  size: number;
+  /** Per-filter totals, ignoring the search box */
+  counts: Record<F, number>;
 }

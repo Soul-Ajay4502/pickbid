@@ -81,8 +81,18 @@ path that checks `canManageLeague` inline, `await isAdmin()` alongside it (see
 the league and ledger GETs) or the owner sees the stranger's view.
 
 Never reuse an admin store function (`getAdminOverview`, `getAdminLeagues`,
-`getAdminUsers`) in a user-facing route: they cross every league boundary and
-return creator emails and private leagues platform-wide.
+`getAdminUsers`, `getAdminActivity`) in a user-facing route: they cross every
+league boundary and return creator emails, contact numbers and private leagues
+platform-wide.
+
+The console never loads a whole table. `api/admin/overview` is aggregates only;
+the league, user and activity lists are paginated **in SQL** by
+`api/admin/{leagues,users,activity}` (`?page&size&q&filter&sort`, `export=1`
+for CSV), and each page's rollups are grouped over that page's ids alone.
+Filters and sorts are whitelisted names (`ADMIN_*_FILTERS` / `_SORTS` in
+[types.ts](src/lib/types.ts)) mapped to fixed SQL fragments in `store.ts`; add
+a new one in both places, and never interpolate request text into those
+queries — search reaches them only as the bound `:q`.
 
 **Player and upload APIs are deliberately anonymous.** Players create cards with
 a per-card `creatorToken`, so anyone holding a join link can add a card without

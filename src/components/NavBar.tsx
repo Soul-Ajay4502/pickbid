@@ -59,6 +59,8 @@ export default function NavBar() {
   // before `SiteHeader` mounts also keeps its scroll and document listeners off
   // `/watch`, which a whole hall loads at once.
   if (isImmersiveLeaguePath(pathname)) return null;
+  // The owner console is a separate world with its own header (see admin/layout).
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
   return <SiteHeader pathname={pathname} />;
 }
 
