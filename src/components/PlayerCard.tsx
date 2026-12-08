@@ -17,6 +17,15 @@ export const CARD_H = Math.round(CARD_W * 297 / 210);
  */
 const ART_DPR = 2;
 
+/**
+ * The card's photo, as the card requests it. Anything showing the same photo
+ * beside a card (the league's phone gallery) uses this URL with the same
+ * `crossOrigin`, so the browser downloads it once for both.
+ */
+export function cardPhotoUrl(photo: string) {
+  return cloudinaryImage(photo, { w: CARD_W * ART_DPR, h: CARD_H * ART_DPR });
+}
+
 function rgba(rgb: string, alpha: number) {
   return `rgba(${rgb}, ${alpha})`;
 }
@@ -92,7 +101,7 @@ export default function PlayerCard({
         // parked off-screen, where a lazy image never loads and would rasterise
         // into a blank PDF.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={cloudinaryImage(player.photo, { w: CARD_W * ART_DPR, h: CARD_H * ART_DPR })}
+        <img src={cardPhotoUrl(player.photo)}
           alt={player.name} crossOrigin="anonymous" decoding="async"
           fetchPriority={priority ? 'high' : undefined}
           style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', objectFit: 'cover', objectPosition: 'center top' }} />

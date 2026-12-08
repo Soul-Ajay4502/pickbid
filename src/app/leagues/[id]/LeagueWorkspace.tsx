@@ -4,7 +4,8 @@ import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
 import { Separator } from '@/components/ui/separator';
-import PlayerCard from '@/components/PlayerCard';
+import { Button } from '@/components/ui/button';
+import PlayerCard, { cardPhotoUrl } from '@/components/PlayerCard';
 import PlayerFullView from '@/components/PlayerFullView';
 import DownloadPDFButton from '@/components/DownloadPDFButton';
 import CertificateDownloadButtons from '@/components/CertificateDownloadButtons';
@@ -18,9 +19,9 @@ import { tournamentUrl } from '@/lib/tournament';
 import { downloadTeamwiseRoster, downloadSquadPosters } from '@/lib/squadPdf';
 import { toast } from 'sonner';
 import {
-  ArrowDown, ArrowUp, Search, X, Users, Globe, Lock, Unlock,
+  ArrowDown, ArrowUp, Search, X, Users, Globe, Lock, Check,
   ImageDown, Share2, ChevronDown, Copy, Link2, FileText, Gavel,
-  UsersRound, Images, UserPlus, Trophy, Sparkles, EyeOff, Eye,
+  UsersRound, Images, UserPlus, Trophy, Sparkles, EyeOff, Eye, Pencil, Trash2,
 } from 'lucide-react';
 
 interface WorkspaceProps {
@@ -57,6 +58,47 @@ function holdsCardToken(player: Player): boolean {
   return !!playerToken && playerToken === player.creatorToken;
 }
 
+/**
+ * What this viewer may do to a card. Mirrors the PUT and DELETE handlers — it
+ * only keeps buttons from offering what the API would refuse. Deleting is the
+ * narrower right: organizers always have it, the card's own holder only while
+ * the league leaves `playersCanDeleteCards` on.
+ */
+function cardRights(ownsCard: boolean, canManage: boolean, playersCanDeleteCards: boolean) {
+  return {
+    canEdit: canManage || ownsCard,
+    canDelete: canManage || (playersCanDeleteCards && ownsCard),
+  };
+}
+
+/**
+ * A phone-gallery tile's picture: the card's photo, or the player's first name
+ * when there is no photo or it won't load — never the browser's alt text.
+ */
+function GalleryPhoto({ player }: { player: Player }) {
+  const [failed, setFailed] = useState(false);
+  if (!player.photo || failed) {
+    return (
+      <span className="max-w-full truncate px-2 text-sm font-bold text-muted-foreground">
+        {player.name.trim().split(/\s+/)[0]}
+      </span>
+    );
+  }
+  return (
+    // The card's own URL and `crossOrigin`, so the hidden card's photo and
+    // this one are a single download
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={cardPhotoUrl(player.photo)} alt={player.name} crossOrigin="anonymous"
+      decoding="async" className="size-full object-cover object-top"
+      onError={() => setFailed(true)}
+      // These tiles are server-rendered, so an image can fail before
+      // hydration attaches `onError` — catch that one on mount
+      ref={(img) => { if (img?.complete && img.naturalWidth === 0) setFailed(true); }}
+    />
+  );
+}
+
 interface PlayerGridProps {
   players: Player[];
   templateId: string;
@@ -88,38 +130,40 @@ const PlayerGrid = memo(function PlayerGrid({
 }: PlayerGridProps) {
   const owned = useMemo(() => new Set(ownedCardIds.split(',')), [ownedCardIds]);
   return (
-    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
+    // Phones get a photo gallery — plain photos edge to edge, each tap opening
+    // the full card in the modal. From `sm` up it's the full-size card grid.
+    <div className="grid grid-cols-3 gap-0.5 max-sm:overflow-hidden max-sm:rounded-xl sm:grid-cols-1 sm:gap-6 sm:justify-items-center md:grid-cols-2 xl:grid-cols-3">
       {players.map((player, i) => {
-        const ownsCard = owned.has(player.id);
-        // Deleting is the narrower right: the organizers always have it, but
-        // the card's own holder only while the league leaves
-        // `playersCanDeleteCards` on. Mirrors the DELETE handler — this just
-        // keeps the button from offering something the API would refuse.
-        const canDelete = canManage || (playersCanDeleteCards && ownsCard);
+        const { canEdit, canDelete } = cardRights(owned.has(player.id), canManage, playersCanDeleteCards);
         return (
           <div
             key={player.id}
             // Rises rather than fades: these cards are in the server HTML, and
             // one of them is usually the page's largest paint. The stagger is
             // capped so a long roster doesn't hold cards back for seconds.
-            className="animate-rise-in cursor-pointer"
+            className="animate-rise-in cursor-pointer max-sm:active:opacity-80"
             style={{ animationDelay: `${Math.min(i, 8) * 0.06}s` }}
             // Open the full view on click, but let the card's own buttons
             // (edit, delete, icon badge) act normally
             onClick={(e) => { if (!(e.target as HTMLElement).closest('button')) onOpen(player); }}
           >
-            <PlayerCard
-              player={player}
-              templateId={templateId}
-              leagueName={leagueName}
-              conductedBy={conductedBy}
-              logoUrl={logoUrl}
-              // The first row is what's on screen when the page opens
-              priority={i < 3}
-              showEdit={canManage || ownsCard}
-              onEdit={() => onEdit(player.id)}
-              onDelete={canDelete ? () => onDelete(player.id) : undefined}
-            />
+            <div className="flex aspect-square items-center justify-center bg-muted sm:hidden">
+              <GalleryPhoto player={player} />
+            </div>
+            <div className="max-sm:hidden">
+              <PlayerCard
+                player={player}
+                templateId={templateId}
+                leagueName={leagueName}
+                conductedBy={conductedBy}
+                logoUrl={logoUrl}
+                // The first row is what's on screen when the page opens
+                priority={i < 3}
+                showEdit={canEdit}
+                onEdit={() => onEdit(player.id)}
+                onDelete={canDelete ? () => onDelete(player.id) : undefined}
+              />
+            </div>
           </div>
         );
       })}
@@ -381,7 +425,9 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   );
 
   const filteredPlayers = useMemo(() => {
-    const players = data?.players ?? [];
+    // Newest registration first, like a phone's photo gallery. The roster
+    // arrives oldest first; only the grid flips it, so exports keep that order.
+    const players = [...(data?.players ?? [])].reverse();
     const q = debouncedQuery.toLowerCase();
     if (!q) return players;
     return players.filter(p =>
@@ -632,11 +678,13 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   return (
     <div className="clay max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header */}
-      {/* relative z-30: lift the whole header (and its Share & Export dropdown)
+      {/* relative z-10: lift the whole header (and its Share & Export dropdown)
           above the player-card grid. The cards' animate-rise-in leaves a
           persistent transform, so each card wrapper is its own stacking context;
-          without this the dropdown would render beneath them. */}
-      <div className="relative z-30 mb-6 animate-rise-in">
+          without this the dropdown would render beneath them. No higher: on
+          phones it scrolls under `LeagueChrome`'s sticky bar (z-30), and a tie
+          would paint this over it. */}
+      <div className="relative z-10 mb-6 animate-rise-in">
         {/* The only route back into a running auction from inside the app —
             organizers get the console, everyone else the public watch screen. */}
         {liveAuction && (
@@ -655,35 +703,39 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                 {data.isPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
                 {data.isPublic ? 'Public' : 'Private'}
               </span>
-              {/* Registration flag. Organizers can toggle it open/closed with the
-                  button on its left; everyone else only sees the flag when they
-                  arrived via a register link (?open=true). */}
+              {/* Registration flag. Organizers get it as a switch — the state and
+                  the control in one tap target; everyone else only sees the flag
+                  when they arrived via a register link (?open=true). */}
               {canManage ? (
-                <span className="inline-flex items-center gap-1.5">
-                  <button
-                    onClick={handleToggleRegistration}
-                    disabled={togglingRegistration}
-                    title={registrationClosed ? 'Reopen registration so players can join' : 'Close registration to stop new players joining'}
-                    aria-label={registrationClosed ? 'Reopen registration' : 'Close registration'}
-                    className="inline-flex items-center justify-center w-6 h-6 rounded-full border border-border text-muted-foreground hover:text-foreground hover:border-foreground/30 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {togglingRegistration
-                      ? <span className="w-3 h-3 border-2 border-current/30 border-t-current rounded-full animate-spin" />
-                      : registrationClosed ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
-                  </button>
-                  <span className={`clay-pill inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${registrationClosed
+                <button
+                  role="switch"
+                  aria-checked={!registrationClosed}
+                  onClick={handleToggleRegistration}
+                  disabled={togglingRegistration}
+                  title={registrationClosed ? 'Reopen registration so players can join' : 'Close registration to stop new players joining'}
+                  className={`clay-pill inline-flex items-center gap-2 h-7 pl-3 pr-1.5 rounded-full text-xs font-semibold transition-opacity disabled:opacity-60 ${registrationClosed
                     ? 'bg-muted text-muted-foreground'
                     : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                    }`}>
-                    {registrationClosed ? 'Registration closed' : 'Open for registration'}
+                    }`}
+                >
+                  {registrationClosed ? 'Registration closed' : 'Open for registration'}
+                  <span className={`flex w-7 h-4 p-0.5 rounded-full transition-colors ${registrationClosed ? 'bg-foreground/20' : 'bg-blue-500'}`}>
+                    <span className={`size-3 rounded-full bg-white shadow-sm transition-transform ${registrationClosed ? '' : 'translate-x-3'}`} />
                   </span>
-                </span>
+                </button>
               ) : isOpen && (
                 <span className={`clay-pill inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${registrationClosed
                   ? 'bg-muted text-muted-foreground'
                   : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
                   }`}>
                   {registrationClosed ? 'Registration closed' : 'Open for registration'}
+                </span>
+              )}
+              {/* The viewer's own standing — a status, so it sits with the
+                  league's flags rather than among the buttons */}
+              {hasJoined && (
+                <span className="clay-pill inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-600 dark:text-green-400">
+                  <Check className="w-3 h-3" />Joined
                 </span>
               )}
             </div>
@@ -710,7 +762,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             )}
 
             {!rosterHidden && (
-              <div className="mt-3.5 max-w-xs">
+              <div className="mt-3.5 sm:max-w-xs">
                 <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
                   <span className="flex items-center gap-1.5">
                     <Users className="w-3 h-3" />
@@ -724,14 +776,11 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
               </div>)}
           </div>
 
-          {/* Primary actions */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Primary actions — on phones, stacked full-width and thumb-sized,
+              so no label ever wraps inside a half-width button */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0 empty:hidden *:whitespace-nowrap max-sm:flex-col max-sm:items-stretch max-sm:*:h-12 max-sm:*:justify-center">
             {showAddCard && (
-              hasJoined ? (
-                <span className="clay-pill inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold bg-green-500/10 text-green-600 dark:text-green-400">
-                  Joined ✓
-                </span>
-              ) : profile ? (
+              hasJoined ? null : profile ? (
                 <button
                   onClick={joinNeedsForm ? () => router.push(selfRegisterUrl) : handleJoin}
                   disabled={joining}
@@ -760,7 +809,8 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             {canManage && data.players.length > 0 && (
               <button
                 onClick={() => router.push(`/leagues/${id}/auction`)}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold text-white bg-linear-to-br from-indigo-600 via-violet-600 to-indigo-600 hover:from-indigo-500 hover:via-violet-500 hover:to-indigo-500 transition-all duration-200 shadow-[0_0_24px_rgba(99,102,241,0.3)] hover:shadow-[0_0_36px_rgba(124,58,237,0.45)] hover:-translate-y-0.5 active:translate-y-0"
+                // Same radius as `.clay .btn-premium`, its neighbour
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[1.1rem] text-sm font-bold text-white bg-linear-to-br from-indigo-600 via-violet-600 to-indigo-600 hover:from-indigo-500 hover:via-violet-500 hover:to-indigo-500 transition-all duration-200 shadow-[0_0_24px_rgba(99,102,241,0.3)] hover:shadow-[0_0_36px_rgba(124,58,237,0.45)] hover:-translate-y-0.5 active:translate-y-0"
               >
                 <Gavel className="w-4 h-4" />
                 {liveAuction ? 'Resume Auction' : 'Start Auction'}
@@ -774,20 +824,23 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             this league's screens rather than only this one. What stays here is
             what needs the roster this page has already loaded — the exports —
             plus the join code, which belongs with the league's identity. */}
-        <div className="flex flex-wrap items-center gap-2 mt-6">
+        <div className="flex flex-wrap items-center gap-2 mt-4 sm:mt-6">
           {data.isPublic && data.joinCode && (
             <button
               onClick={() => copyLink(`${origin}/leagues/discover`, 'Discover link')}
-              className="clay-pill inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full text-xs font-mono font-semibold tracking-widest bg-green-500/10 text-green-600 dark:text-green-400 hover:bg-green-500/15 transition-colors"
+              className="toolbar-btn whitespace-nowrap"
               title="Join code — click to copy the discover page link"
             >
-              <Globe className="w-3 h-3" />{data.joinCode}
+              Code
+              {/* `.toolbar-btn` sets its own colour, so the accent goes inside */}
+              <span className="font-mono tracking-widest text-green-600 dark:text-green-400">{data.joinCode}</span>
+              <Copy className="w-3.5 h-3.5" />
             </button>
           )}
 
           {/* Share & Export menu */}
           {/* `static` on mobile is deliberate: it hands the menu's containing
-              block to the `relative z-30` header wrapper, so the panel spans the
+              block to the `relative z-10` header wrapper, so the panel spans the
               header width instead of hanging off this button. The toolbar is
               `flex-wrap`, so the button's own x-position depends on how the
               pills happen to wrap — anchoring a fixed-width panel to it pushed
@@ -796,8 +849,9 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
               its *left* edge. The button opens the toolbar's row, so a
               right-anchored panel grows leftward past the header and gets
               clipped by the league chrome's inset scroller on desktop. */}
-          <div className="static sm:relative" ref={shareRef}>
-            <button onClick={() => setShareOpen((v) => !v)} className="toolbar-btn" aria-expanded={shareOpen} aria-haspopup="menu">
+          {/* On phones it fills whatever the join code leaves of the row */}
+          <div className="static sm:relative max-sm:flex-1" ref={shareRef}>
+            <button onClick={() => setShareOpen((v) => !v)} className="toolbar-btn whitespace-nowrap max-sm:w-full max-sm:justify-center" aria-expanded={shareOpen} aria-haspopup="menu">
               <Share2 className="w-3.5 h-3.5" />
               Share & Export
               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${shareOpen ? 'rotate-180' : ''}`} />
@@ -1078,25 +1132,45 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
               : viewPlayer.iconOfTeam
                 ? { name: viewPlayer.iconOfTeam.name, colorHex: viewPlayer.iconOfTeam.colorHex }
                 : null;
+            const ownsCard = ownedCardIds.split(',').includes(viewPlayer.id);
+            const { canEdit, canDelete } = cardRights(ownsCard, canManage, data.playersCanDeleteCards ?? true);
             return (
-              <PlayerFullView
-                player={viewPlayer}
-                team={teamMeta}
-                leagueName={data.name}
-                conductedBy={data.conductedBy}
-                // Organizers can hand a player their certificate directly —
-                // useful when someone can't get to it from their own profile
-                // (no account on the card, lost the link, wants it printed).
-                actionsLabel={canDownloadCertificate ? 'Certificate' : undefined}
-                actions={canDownloadCertificate ? (
-                  <CertificateDownloadButtons
-                    leagueId={id}
-                    playerId={viewPlayer.id}
-                    leagueName={data.name}
-                    playerName={viewPlayer.name}
-                  />
-                ) : undefined}
-              />
+              <>
+                <PlayerFullView
+                  player={viewPlayer}
+                  team={teamMeta}
+                  leagueName={data.name}
+                  conductedBy={data.conductedBy}
+                  // Organizers can hand a player their certificate directly —
+                  // useful when someone can't get to it from their own profile
+                  // (no account on the card, lost the link, wants it printed).
+                  actionsLabel={canDownloadCertificate ? 'Certificate' : undefined}
+                  actions={canDownloadCertificate ? (
+                    <CertificateDownloadButtons
+                      leagueId={id}
+                      playerId={viewPlayer.id}
+                      leagueName={data.name}
+                      playerName={viewPlayer.name}
+                    />
+                  ) : undefined}
+                />
+                {/* The phone gallery is plain photos with no card to carry
+                    Edit/Delete, so they're offered here instead */}
+                {(canEdit || canDelete) && (
+                  <div className="flex gap-2 rounded-2xl border border-border bg-card p-3 sm:hidden">
+                    {canEdit && (
+                      <Button variant="outline" className="flex-1" onClick={() => handleEditPlayer(viewPlayer.id)}>
+                        <Pencil />Edit
+                      </Button>
+                    )}
+                    {canDelete && (
+                      <Button variant="destructive" className="flex-1" onClick={() => { setViewPlayer(null); handleDeletePlayer(viewPlayer.id); }}>
+                        <Trash2 />Delete
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </>
             );
           })()}
         </DialogContent>
