@@ -450,6 +450,27 @@ routes are public today. The proxy is
 defence-in-depth for navigation only — real enforcement lives in the API
 handlers via `auth()`.
 
+## Code quality bar
+
+Every change is held to five standards:
+
+- **Robust**: handle edge cases, failure paths and concurrency. Validate at
+  the boundary and never leave a half-written state.
+- **Maintainable**: one source of truth per rule (`auctionLimits`,
+  `stripOrganizerFields`, `getLeagueView`). Extend it instead of re-deriving
+  it inline.
+- **Readable code**: clear names and a straightforward flow, in the style of
+  the surrounding code. Comments say *why*, not *what*.
+- **Surgical edits**: change only what the task needs. No drive-by
+  refactors, reformatting or unrelated renames, so the diff stays small
+  enough to review.
+- **Elite expertise**: choose the right abstraction, use the framework's
+  current APIs (see the Next.js 16 notes above), and make tradeoffs on
+  purpose.
+
+When these pull against each other, prefer the smallest change that is
+still robust.
+
 ## Conventions
 
 - API handlers wrap their body in `try/catch`, `console.error` the failure, and
