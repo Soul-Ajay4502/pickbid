@@ -8,6 +8,7 @@
 
 import { ImageResponse } from 'next/og';
 import { SITE_HOST } from '@/lib/seo';
+import { loadFont } from '@/lib/googleFonts';
 import {
   BODY_FONT,
   POSTER_FORMATS,
@@ -21,34 +22,6 @@ import {
 } from '@/lib/fixtures';
 
 type FontEntry = { name: string; data: ArrayBuffer; weight: 400 | 500 | 600 | 700 | 800 | 900; style: 'normal' };
-
-// Whole TrueType files from Google Fonts, cached for the life of the instance
-// so only the first poster pays for them. A failed fetch isn't cached, and the
-// poster then falls back to the bundled face rather than failing.
-const fontCache = new Map<string, Promise<ArrayBuffer | null>>();
-
-function loadFont(family: string, weight: number): Promise<ArrayBuffer | null> {
-  const key = `${family}:${weight}`;
-  let pending = fontCache.get(key);
-  if (!pending) {
-    pending = (async () => {
-      try {
-        // A plain server fetch is served TrueType, which satori reads (it can't read woff2).
-        const cssUrl = `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family)}:wght@${weight}`;
-        const css = await (await fetch(cssUrl, { signal: AbortSignal.timeout(4000) })).text();
-        const src = css.match(/src: url\((.+?)\) format\('(?:opentype|truetype)'\)/)?.[1];
-        if (!src) return null;
-        const res = await fetch(src, { signal: AbortSignal.timeout(6000) });
-        return res.ok ? await res.arrayBuffer() : null;
-      } catch {
-        return null;
-      }
-    })();
-    fontCache.set(key, pending);
-    void pending.then((data) => { if (!data) fontCache.delete(key); });
-  }
-  return pending;
-}
 
 async function fontsFor(t: PosterTemplate): Promise<{ fonts: FontEntry[]; display: string; body: string; charWidth: number; condensed: boolean }> {
   const wanted: [string, FontEntry['weight']][] = [

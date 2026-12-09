@@ -56,6 +56,7 @@ when features change.
 - [Sold sound](src/lib/soldSound.ts): the watch screen's opt-in gavel-and-chime, synthesised with Web Audio (no asset). Browser-only; the context must be unlocked from a user gesture.
 - [Certificate renderer](src/app/leagues/[id]/certificate/[playerId]/certificate.tsx): server-rendered participation certificate (satori), gated on the league's `certificatesReleasedAt`.
 - [SEO config](src/lib/seo.ts): single source of truth for metadata, OG images, sitemap, robots.
+- [OG image kit](src/lib/og.tsx): the shared premium look of every link preview (site, league, tournament) — Instrument Serif + Geist, green-black/ivory/gold; frame, brand, crest, tag and footer pieces plus `ogResponse`. Pass card rows as separate children, never a fragment (satori lays fragments out as a row). Fonts come from [googleFonts.ts](src/lib/googleFonts.ts), also used by the fixture poster.
 
 ## API routes (src/app/api)
 
