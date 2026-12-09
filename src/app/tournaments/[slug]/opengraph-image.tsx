@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 import { SITE_HOST } from '@/lib/seo';
-import { TOURNAMENT_STATUS_LABEL, formatDateRange, tournamentPath } from '@/lib/tournament';
+import { TOURNAMENT_STATUS_LABEL, formatDateRange } from '@/lib/tournament';
 import { loadTournament } from '@/lib/tournamentHub';
 
 export const runtime = 'nodejs';
@@ -68,7 +68,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const { slug } = await params;
   const hub = await loadTournament(slug).catch(() => null);
 
-  const shell = (children: React.ReactNode) => (
+  const shell = (...children: React.ReactNode[]) => (
     <div style={{
       position: 'relative', width: '100%', height: '100%', display: 'flex', flexDirection: 'column',
       justifyContent: 'space-between', padding: 64, backgroundColor: '#0a0b10', fontFamily: 'sans-serif', overflow: 'hidden',
@@ -76,19 +76,20 @@ export default async function Image({ params }: { params: Promise<{ slug: string
       <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundImage: 'radial-gradient(circle at 8% 0%, rgba(16,185,129,0.32), transparent 45%)' }} />
       <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', backgroundImage: 'radial-gradient(circle at 100% 100%, rgba(56,189,248,0.18), transparent 42%)' }} />
       <div style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: 6, backgroundImage: 'linear-gradient(90deg, #16a34a, #059669, #0d9488)' }} />
-      {children}
+      {/* A real column box, not a fragment: satori lays a fragment out as one flex row. */}
+      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flexGrow: 1 }}>
+        {children}
+      </div>
     </div>
   );
 
   if (!hub) {
     return new ImageResponse(shell(
-      <>
-        <div style={{ position: 'relative', display: 'flex' }}><Brand /></div>
-        <div style={{ position: 'relative', display: 'flex', fontSize: 80, fontWeight: 900, letterSpacing: -3, color: '#f5f5f7' }}>
-          Cricket tournaments, live.
-        </div>
-        <div style={{ position: 'relative', display: 'flex', fontSize: 24, color: 'rgba(255,255,255,0.5)' }}>{SITE_HOST}</div>
-      </>,
+      <div key="brand" style={{ position: 'relative', display: 'flex' }}><Brand /></div>,
+      <div key="title" style={{ position: 'relative', display: 'flex', fontSize: 80, fontWeight: 900, letterSpacing: -3, color: '#f5f5f7' }}>
+        Cricket tournaments, live.
+      </div>,
+      <div key="host" style={{ position: 'relative', display: 'flex', fontSize: 24, color: 'rgba(255,255,255,0.5)' }}>{SITE_HOST}</div>,
     ), { ...size });
   }
 
@@ -105,8 +106,7 @@ export default async function Image({ params }: { params: Promise<{ slug: string
   const live = hub.status === 'auction-live' || hub.matches.some((m) => m.status === 'live');
 
   return new ImageResponse(shell(
-    <>
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div key="top" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <Brand />
         <div style={{
           display: 'flex', alignItems: 'center', gap: 10, padding: '8px 18px', borderRadius: 9999,
@@ -117,9 +117,9 @@ export default async function Image({ params }: { params: Promise<{ slug: string
             {status}
           </span>
         </div>
-      </div>
+      </div>,
 
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 36 }}>
+      <div key="name" style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 36 }}>
         {logo ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={logo} width={176} height={176} alt=""
@@ -132,17 +132,16 @@ export default async function Image({ params }: { params: Promise<{ slug: string
           </span>
           {league.venue ? <span style={{ marginTop: 14, fontSize: 26, color: 'rgba(255,255,255,0.6)' }}>{league.venue}</span> : null}
         </div>
-      </div>
+      </div>,
 
-      <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+      <div key="footer" style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: 14 }}>
           {chips.map((c) => <Chip key={c.label} label={c.label} color={c.color} />)}
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', flexShrink: 0 }}>
           <span style={{ fontSize: 20, color: 'rgba(255,255,255,0.55)' }}>Powered by Pickbid</span>
-          <span style={{ fontSize: 20, color: 'rgba(255,255,255,0.4)' }}>{SITE_HOST}{tournamentPath(league.slug)}</span>
+          <span style={{ fontSize: 20, color: 'rgba(255,255,255,0.4)' }}>{SITE_HOST}</span>
         </div>
-      </div>
-    </>,
+      </div>,
   ), { ...size });
 }
