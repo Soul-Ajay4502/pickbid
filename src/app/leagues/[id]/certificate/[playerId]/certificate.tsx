@@ -11,6 +11,7 @@
 
 import { ImageResponse } from 'next/og';
 import { getTemplate } from '@/lib/templates';
+import { fetchImageDataUri } from '@/lib/remoteImage';
 import type { LeagueCertificate } from '@/lib/types';
 
 /** A4 landscape at 150 dpi — prints cleanly and stays a sane render cost. */
@@ -20,21 +21,8 @@ const INK = '#1a2e22';
 const MUTED = '#5b6b62';
 const PAPER = '#fdfdfa';
 
-/** Fetch a remote image and inline it as a data URI so satori never fetches
- *  (and never throws) at render time. Returns null on any problem. */
-async function loadImage(url?: string | null): Promise<string | null> {
-  if (!url || !/^https?:\/\//.test(url)) return null;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const type = res.headers.get('content-type') || 'image/png';
-    if (!type.startsWith('image/')) return null;
-    const base64 = Buffer.from(await res.arrayBuffer()).toString('base64');
-    return `data:${type};base64,${base64}`;
-  } catch {
-    return null;
-  }
-}
+/** Inline a stored image so satori never fetches at render time. */
+const loadImage = (url?: string | null) => fetchImageDataUri(url);
 
 /** Long names have to shrink or they collide with the frame. */
 function nameSize(name: string): number {

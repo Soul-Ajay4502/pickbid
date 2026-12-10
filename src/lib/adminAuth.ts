@@ -38,11 +38,19 @@ function base64url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/**
+ * Signs a session payload. The message names its purpose, so a signature made
+ * with the shared Auth.js secret for anything else can never pass as an admin
+ * session. It also carries the admin password, so changing `ADMIN_PASSWORD`
+ * (and redeploying) revokes every admin session at once. The cookie holds no
+ * other state, and a logout only clears it from one browser.
+ */
 async function hmac(payload: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw', encoder.encode(signingSecret()), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']
   );
-  return base64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(payload))));
+  const message = `pickbid-admin-session:v1\n${process.env.ADMIN_PASSWORD ?? ''}\n${payload}`;
+  return base64url(new Uint8Array(await crypto.subtle.sign('HMAC', key, encoder.encode(message))));
 }
 
 /**

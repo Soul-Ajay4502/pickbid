@@ -106,7 +106,7 @@ function samplePlayer(id: string, name: string, role: PlayerRole, bowling: Playe
     bowlingType: bowling,
     role,
     isWicketKeeper: role === 'Wicket-Keeper Batter',
-    creatorToken: '',
+    creatorTokenHash: '',
     createdAt: '2026-01-10T00:00:00.000Z',
   };
 }

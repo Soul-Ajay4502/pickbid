@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo, useRef, useSyncExternalStore, memo, startTransition, Suspense } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef, memo, startTransition, Suspense } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
 import { Separator } from '@/components/ui/separator';
@@ -14,7 +14,7 @@ import LiveAuctionBanner from '@/components/league/LiveAuctionBanner';
 import SquadPosterDialog from '@/components/league/SquadPosterDialog';
 import { useLeagueRevision, useLeagueScroller } from '@/components/league/LeagueChrome';
 import type { LeagueWithPlayers, UserProfile, Player, LiveAuctionSummary } from '@/lib/types';
-import { generateToken, copyToClipboard } from '@/lib/utils';
+import { generateToken, copyToClipboard, hashCardToken } from '@/lib/utils';
 import { tournamentUrl } from '@/lib/tournament';
 import { downloadTeamwiseRoster, downloadSquadPosters } from '@/lib/squadPdf';
 import { toast } from 'sonner';
@@ -41,21 +41,17 @@ interface WorkspaceProps {
  */
 let serverDataShown = false;
 
-const subscribeNothing = () => () => { };
-
 /**
- * False while rendering on the server and hydrating, true afterwards. Lets the
- * first client render match the server HTML exactly, then re-render with
- * whatever only the browser knows — here, the card tokens in localStorage.
+ * Ids (comma-joined) of the cards created in *this* browser. The server sends
+ * only each card's token hash, so a stored token proves ownership by hashing
+ * to it. Browser-only: reads localStorage.
  */
-function useHydrated(): boolean {
-  return useSyncExternalStore(subscribeNothing, () => true, () => false);
-}
-
-/** Whoever created this card in *this* browser, proven by the stored token. */
-function holdsCardToken(player: Player): boolean {
-  const playerToken = localStorage.getItem(`creator_player_${player.id}`);
-  return !!playerToken && playerToken === player.creatorToken;
+async function ownedCardIdsOf(players: Player[]): Promise<string> {
+  const owned = await Promise.all(players.map(async (p) => {
+    const token = localStorage.getItem(`creator_player_${p.id}`);
+    return token && (await hashCardToken(token)) === p.creatorTokenHash ? p.id : null;
+  }));
+  return owned.filter(Boolean).join(',');
 }
 
 /**
@@ -177,7 +173,6 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   const searchParams = useSearchParams();
   const isOpen = searchParams.get('open') === 'true';
   const { status: sessionStatus } = useSession();
-  const hydrated = useHydrated();
 
   const leagueRedirectUrl = `/leagues/${id}${isOpen ? '?open=true' : ''}`;
 
@@ -415,14 +410,17 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   );
 
   // Card tokens live in localStorage, which the server render can't see, so
-  // ownership is only known once hydrated. Most viewers hold no token here, and
-  // for them this stays '' across hydration — the grid's props don't change and
-  // it isn't rendered a second time.
+  // ownership is only known after hydration, in an effect. Most viewers hold
+  // no token here, and for them this stays '' — the grid's props don't change
+  // and it isn't rendered a second time.
   const roster = data?.players;
-  const ownedCardIds = useMemo(
-    () => (hydrated && roster ? roster.filter(holdsCardToken).map((p) => p.id).join(',') : ''),
-    [hydrated, roster],
-  );
+  const [ownedCardIds, setOwnedCardIds] = useState('');
+  useEffect(() => {
+    if (!roster) return;
+    let cancelled = false;
+    ownedCardIdsOf(roster).then((ids) => { if (!cancelled) setOwnedCardIds(ids); });
+    return () => { cancelled = true; };
+  }, [roster]);
 
   const filteredPlayers = useMemo(() => {
     // Newest registration first, like a phone's photo gallery. The roster

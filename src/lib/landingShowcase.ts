@@ -87,7 +87,7 @@ function toCardPlayer(p: PublicPlayer, leagueId: string): Player {
     bowlingType:     p.bowlingType,
     role:            p.role,
     isWicketKeeper:  p.isWicketKeeper,
-    creatorToken:    '',
+    creatorTokenHash: '',
     contactNumber:   null,
     paymentProofUrl: null,
     createdAt:       p.createdAt,

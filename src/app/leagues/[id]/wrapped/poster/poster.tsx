@@ -9,6 +9,7 @@ import { getTemplate } from '@/lib/templates';
 import { teamOf, type WrappedStats } from '@/lib/recap';
 import type { League } from '@/lib/types';
 import { SITE_HOST } from '@/lib/seo';
+import { fetchImageDataUri } from '@/lib/remoteImage';
 
 /** 4:5 portrait — the story/status-friendly format. */
 export const POSTER_SIZE = { width: 1080, height: 1350 };
@@ -25,21 +26,8 @@ function thumb(url: string): string {
   return url;
 }
 
-/** Fetch a remote image and inline it as a data URI so satori never fetches
- *  (and never throws) at render time. Returns null on any problem. */
-async function loadImage(url?: string | null): Promise<string | null> {
-  if (!url || !/^https?:\/\//.test(url)) return null;
-  try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const type = res.headers.get('content-type') || 'image/png';
-    if (!type.startsWith('image/')) return null;
-    const base64 = Buffer.from(await res.arrayBuffer()).toString('base64');
-    return `data:${type};base64,${base64}`;
-  } catch {
-    return null;
-  }
-}
+/** Inline a stored image so satori never fetches at render time. */
+const loadImage = (url?: string | null) => fetchImageDataUri(url);
 
 function nameSize(name: string): number {
   if (name.length > 30) return 38;

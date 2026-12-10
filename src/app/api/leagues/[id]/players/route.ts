@@ -3,14 +3,10 @@ import { getPlayers, createPlayer, getLeague, canManageLeague, findOrCreateUserI
 import { stripOrganizerFields, visibleRoster } from '@/lib/utils';
 import { auth } from '@/auth';
 import { isAdmin } from '@/lib/adminAuth';
+import { playerFieldsError } from '@/lib/playerFields';
+import { withinRateLimit, clientIp, RATE_LIMITED } from '@/lib/rateLimit';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const BATTING_TYPES = ['Right-Hand Bat', 'Left-Hand Bat'];
-const BOWLING_TYPES = [
-  'Right-Arm Fast', 'Right-Arm Medium', 'Right-Arm Off-Spin', 'Right-Arm Leg-Spin',
-  'Left-Arm Fast', 'Left-Arm Medium', 'Left-Arm Spin', 'N/A',
-];
-const ROLES = ['Batter', 'Bowler', 'All-Rounder', 'Wicket-Keeper Batter'];
 
 export async function GET(
   _request: NextRequest,
@@ -55,6 +51,12 @@ export async function POST(
     if (league.registrationClosed && !isOrganizer) {
       return NextResponse.json({ error: 'Registration is closed for this league' }, { status: 403 });
     }
+    // Self-registration needs no account, so a script could flood a roster.
+    // Organizers adding cards are exempt; everyone else is limited per IP,
+    // loosely enough for a registration drive behind one mobile-carrier IP.
+    if (!isOrganizer && !(await withinRateLimit('register', clientIp(request), 60, 10 * 60))) {
+      return NextResponse.json(RATE_LIMITED, { status: 429 });
+    }
 
     const body = await request.json();
     const { name, photo, battingType, bowlingType, role, isWicketKeeper, contactNumber, paymentProofUrl, creatorToken, email, sourcePlayerId, confirmDuplicate } = body;
@@ -62,17 +64,12 @@ export async function POST(
     if (!name || !battingType || !bowlingType || !role || !creatorToken) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
-    if (typeof name !== 'string' || !name.trim() || name.trim().length > 80) {
-      return NextResponse.json({ error: 'Name must be 1–80 characters' }, { status: 400 });
-    }
-    if (!BATTING_TYPES.includes(battingType) || !BOWLING_TYPES.includes(bowlingType) || !ROLES.includes(role)) {
-      return NextResponse.json({ error: 'Invalid player details' }, { status: 400 });
+    const fieldsError = playerFieldsError({ name, battingType, bowlingType, role, photo, contactNumber, paymentProofUrl });
+    if (fieldsError) {
+      return NextResponse.json({ error: fieldsError }, { status: 400 });
     }
     if (typeof creatorToken !== 'string' || creatorToken.length < 8 || creatorToken.length > 128) {
       return NextResponse.json({ error: 'Invalid creator token' }, { status: 400 });
-    }
-    if (photo != null && (typeof photo !== 'string' || photo.length > 1000)) {
-      return NextResponse.json({ error: 'Invalid photo URL' }, { status: 400 });
     }
     // No card without a photo — a player joining and an organizer adding one
     // alike, so the form, Join and Add from Accounts all answer to it here.
@@ -82,12 +79,6 @@ export async function POST(
         { error: 'A player photo is required. Add a photo, then try again.' },
         { status: 400 }
       );
-    }
-    if (contactNumber != null && (typeof contactNumber !== 'string' || contactNumber.length > 40)) {
-      return NextResponse.json({ error: 'Invalid contact number' }, { status: 400 });
-    }
-    if (paymentProofUrl != null && (typeof paymentProofUrl !== 'string' || paymentProofUrl.length > 1000)) {
-      return NextResponse.json({ error: 'Invalid payment proof URL' }, { status: 400 });
     }
     const paymentProof = (typeof paymentProofUrl === 'string' && paymentProofUrl.trim()) || null;
 
@@ -118,7 +109,7 @@ export async function POST(
       }
       playerUserId = await findOrCreateUserIdByEmail(email.trim());
     } else {
-      playerUserId = session?.user?.id ?? null;;
+      playerUserId = session?.user?.id ?? null;
     }
     // Leagues that require identity proof only hold *self-registration* to it:
     // the player signs in, so their profile is the one being checked. An
@@ -170,6 +161,10 @@ export async function POST(
       contactNumber: (typeof contactNumber === 'string' && contactNumber.trim()) || null,
       paymentProofUrl: paymentProof,
       creatorToken,
+      // The account's ID proof reaches this league's register only when its
+      // owner registered the card. An organizer who typed someone's email has
+      // linked their account, not been shown their government ID.
+      idProofShared: !!playerUserId && playerUserId === session?.user?.id,
     });
 
     return NextResponse.json(player, { status: 201 });

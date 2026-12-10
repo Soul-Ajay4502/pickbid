@@ -1,7 +1,11 @@
 <!-- BEGIN:nextjs-agent-rules -->
-# This is NOT the Next.js you know
 
-This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
 <!-- END:nextjs-agent-rules -->
 
 # Pickbid
@@ -98,7 +102,18 @@ queries — search reaches them only as the bound `:q`.
 a per-card `creatorToken`, so anyone holding a join link can add a card without
 signing in. Do not add session gating to
 [api/leagues/[id]/players](src/app/api/leagues/[id]/players/route.ts) or
-[api/upload](src/app/api/upload/route.ts).
+[api/upload](src/app/api/upload/route.ts). Both are limited per IP instead
+(`withinRateLimit`, [rateLimit.ts](src/lib/rateLimit.ts)); organizers adding
+cards are exempt from the registration limit.
+
+**A `creatorToken` never leaves the browser that made it.** It is the only
+thing an anonymous card holder needs to edit or delete a card, and rosters go to
+everyone in the league and the `/watch` crowd. So `toPlayer` maps only its
+SHA-256, `creatorTokenHash` (`cardTokenHash` in store.ts), and a browser
+recognises its own cards by hashing the tokens it kept (`hashCardToken` in
+utils.ts). Never put the raw token on `Player` or any response. The player PUT
+re-checks a card holder's fields with `playerFieldsError`
+([playerFields.ts](src/lib/playerFields.ts)), the same rules the POST applies.
 
 **A card can't be created without a photo.** The players POST refuses an empty
 `photo` for everyone — a player joining and an organizer adding on someone's
@@ -179,6 +194,14 @@ here is ever shared with players or spectators. **Never put `idProofUrl` or
 `paymentProofUrl` on a player card, poster, PDF or any spectator surface**;
 `PlayerCard` renders on the public `/watch` screen, so anything added to it is
 world-readable.
+
+**An account's ID proof reaches a league only through a card its owner
+registered.** Organizers can link a card to any account (by email, the sheet
+import, *Add from Accounts*), so linking alone must not show them that
+account's government ID. `players.idProofShared` is set by the players POST
+only when the card's account is the signed-in caller, and
+`getLeagueDocuments` reads `users.idProofUrl` for those cards alone. A clone
+copies the flag, which is safe because cloning is organizer-only.
 
 `paymentProofUrl` rides on `Player`, so every handler returning players to a
 non-manager must blank it exactly like `contactNumber`. Use
@@ -532,6 +555,15 @@ Cards rendered for a PDF live in a container parked off-screen, so **never put
 `loading="lazy"` on an image inside `PlayerCard`** — a lazy image there never
 loads and rasterises into a blank card.
 
+**The server fetches stored images only through `fetchImageDataUri`**
+([remoteImage.ts](src/lib/remoteImage.ts)). Image URLs are written by anonymous
+card holders, so a renderer that fetched them raw could be pointed at any
+address. The helper accepts only `isTrustedImageUrl` hosts
+([imageUrl.ts](src/lib/imageUrl.ts): our Cloudinary and Google avatars, the
+same pair as `next.config.ts`), refuses redirects, and caps time and bytes.
+A new image field is validated with `isTrustedImageUrl` where it is written,
+too.
+
 ## Database changes
 
 Schema changes are Sequelize migrations in [migrations/](migrations/), named
@@ -567,3 +599,11 @@ it happens again; add any new model to its list.
   the host rules in [vercel.json](vercel.json) back it up. Never print a domain as a
   literal — use `SITE_URL` / `SITE_HOST` from [seo.ts](src/lib/seo.ts), which
   production resolves from `NEXT_PUBLIC_SITE_URL`.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

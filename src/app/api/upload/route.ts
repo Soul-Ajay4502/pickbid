@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { uploadToCloudinary } from '@/lib/cloudinary';
 import { MAX_UPLOAD_BYTES, MAX_UPLOAD_LABEL } from '@/lib/utils';
+import { withinRateLimit, clientIp, RATE_LIMITED } from '@/lib/rateLimit';
 
 // Anonymous card creation is a supported flow, so this endpoint can't require
 // a session — instead it strictly limits what can be uploaded and where.
@@ -21,6 +22,12 @@ function sanitizeFolder(raw: string): string {
 
 export async function POST(request: NextRequest) {
   try {
+    // Anonymous by design, so the limit is per IP. Generous, because a bulk
+    // photo upload and a registration drive behind one mobile-carrier IP are
+    // both real, but a script can't fill the Cloudinary account
+    if (!(await withinRateLimit('upload', clientIp(request), 300, 10 * 60))) {
+      return NextResponse.json(RATE_LIMITED, { status: 429 });
+    }
     const form = await request.formData();
     const file = form.get('file') as File | null;
     const folder = sanitizeFolder((form.get('folder') as string | null) ?? 'uploads');

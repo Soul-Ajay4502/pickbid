@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from './db';
@@ -51,6 +52,15 @@ function toLeague(row: LeagueModel): League {
   };
 }
 
+/**
+ * The hash a `Player` carries in place of its `creatorToken`. The raw token is
+ * never mapped onto a domain object, so no response can leak it. Same digest as
+ * `hashCardToken` in utils.ts, which browsers use to recognise their own cards.
+ */
+export function cardTokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
+}
+
 function toPlayer(row: PlayerModel): Player {
   return {
     id:             row.id,
@@ -62,7 +72,7 @@ function toPlayer(row: PlayerModel): Player {
     bowlingType:    row.bowlingType as Player['bowlingType'],
     role:           row.role as Player['role'],
     isWicketKeeper: row.isWicketKeeper ?? false,
-    creatorToken:   row.creatorToken,
+    creatorTokenHash: cardTokenHash(row.creatorToken),
     contactNumber:  row.contactNumber ?? null,
     paymentProofUrl: row.paymentProofUrl ?? null,
     teamId:         row.teamId ?? null,
@@ -614,6 +624,9 @@ export async function cloneLeague(
             // player's receipt and the organizer's confirmation of it
             paymentProofUrl: null,
             paymentReceived: false,
+            // Only the source's organizers may clone it, and they already see
+            // these players' ID proofs there
+            idProofShared:  p.idProofShared,
             isIcon:         p.isIcon,
             teamId:         keepTeam,
             soldPrice:      preserveAuctionResults ? p.soldPrice : null,
@@ -1228,7 +1241,9 @@ export async function searchPlayersByCreator(
  * creator's. Never returns the creator's own id.
  */
 export async function findOrCreateUserIdByEmail(email: string): Promise<string> {
-  const trimmed = email.trim();
+  // Lowercased like Google's sign-in emails and the sheet import's, so typing
+  // `Name@Gmail.com` finds the real account instead of minting a second one
+  const trimmed = email.trim().toLowerCase();
   const [user] = await UserModel.findOrCreate({ where: { email: trimmed }, defaults: { id: uuidv4(), email: trimmed } });
   return user.id;
 }
@@ -1276,9 +1291,16 @@ export async function findDuplicatePlayer(
   return sameName ? { reason: 'name', name: sameName.name } : null;
 }
 
-export async function createPlayer(data: Omit<Player, 'id' | 'createdAt'>): Promise<Player> {
+export async function createPlayer(
+  data: Omit<Player, 'id' | 'createdAt' | 'creatorTokenHash'> & {
+    creatorToken: string;
+    /** True only when the player registered this card themselves; see `getLeagueDocuments`. */
+    idProofShared: boolean;
+  }
+): Promise<Player> {
   const row = await PlayerModel.create({
     id:             uuidv4(),
+    idProofShared:  data.idProofShared,
     leagueId:       data.leagueId,
     userId:         data.userId ?? null,
     name:           data.name,
@@ -1359,7 +1381,7 @@ export async function importPlayers(
 
 export async function updatePlayer(
   id: string,
-  data: Partial<Omit<Player, 'id' | 'leagueId' | 'creatorToken' | 'createdAt'>>
+  data: Partial<Omit<Player, 'id' | 'leagueId' | 'creatorTokenHash' | 'createdAt'>>
 ): Promise<Player | null> {
   const row = await PlayerModel.findByPk(id);
   if (!row) return null;
@@ -1399,7 +1421,7 @@ export async function assignPlayerToTeam(
   playerId: string,
   teamId: string,
   soldPrice: number | null,
-  extra: Partial<Omit<Player, 'id' | 'leagueId' | 'creatorToken' | 'createdAt' | 'teamId' | 'soldPrice'>> = {},
+  extra: Partial<Omit<Player, 'id' | 'leagueId' | 'creatorTokenHash' | 'createdAt' | 'teamId' | 'soldPrice'>> = {},
   options: { enforceBasePrice?: boolean } = {}
 ): Promise<Player | null> {
   return sequelize.transaction(async (t) => {
@@ -2041,16 +2063,21 @@ export async function hasIdentityProof(userId: string | null | undefined): Promi
  * players a league has. Cards sharing an account (the same person registered
  * twice) resolve to the same ID, which is correct; their receipts stay separate,
  * which is also correct.
+ *
+ * Only a card with `idProofShared` reads its account's document: one the
+ * player registered themselves. An organizer can link a card to any account by
+ * typing its email, and that must not hand them a stranger's government ID.
  */
 export async function getLeagueDocuments(leagueId: string): Promise<PlayerDocuments[]> {
   const players = await PlayerModel.findAll({
     where: { leagueId },
-    attributes: ['id', 'name', 'photo', 'userId', 'paymentProofUrl', 'paymentReceived', 'teamId', 'contactNumber'],
+    attributes: ['id', 'name', 'photo', 'userId', 'idProofShared', 'paymentProofUrl', 'paymentReceived', 'teamId', 'contactNumber'],
     order: [['createdAt', 'ASC']],
   });
   if (players.length === 0) return [];
 
-  const userIds = [...new Set(players.map((p) => p.userId).filter((v): v is string => !!v))];
+  const sharedUserId = (p: PlayerModel) => (p.idProofShared ? p.userId : null);
+  const userIds = [...new Set(players.map(sharedUserId).filter((v): v is string => !!v))];
   const users = userIds.length
     ? await UserModel.findAll({
         where: { id: { [Op.in]: userIds } },
@@ -2060,7 +2087,8 @@ export async function getLeagueDocuments(leagueId: string): Promise<PlayerDocume
   const userById = Object.fromEntries(users.map((u) => [u.id, u]));
 
   return players.map((p) => {
-    const owner = p.userId ? userById[p.userId] : undefined;
+    const ownerId = sharedUserId(p);
+    const owner = ownerId ? userById[ownerId] : undefined;
     return {
       playerId:       p.id,
       playerName:     p.name,

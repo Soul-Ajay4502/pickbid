@@ -11,6 +11,7 @@
 import { ImageResponse } from 'next/og';
 import type { ReactElement, ReactNode } from 'react';
 import { loadFont } from '@/lib/googleFonts';
+import { fetchImageDataUri } from '@/lib/remoteImage';
 import { SITE_HOST } from '@/lib/seo';
 
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -54,19 +55,11 @@ export async function ogResponse(card: ReactElement): Promise<ImageResponse> {
  * megabytes, and satori can't draw SVG from a data URI reliably.
  */
 export async function inlineImage(url?: string | null): Promise<string | null> {
-  if (!url || !/^https?:\/\//.test(url)) return null;
-  try {
-    const sized = url.includes('/upload/') && !/\/upload\/(f_|q_|w_|h_|c_)/.test(url)
-      ? url.replace('/upload/', '/upload/f_png,w_360,h_360,c_fit/')
-      : url;
-    const res = await fetch(sized, { signal: AbortSignal.timeout(5000) });
-    if (!res.ok) return null;
-    const type = res.headers.get('content-type') || 'image/png';
-    if (!type.startsWith('image/') || type.includes('svg')) return null;
-    return `data:${type};base64,${Buffer.from(await res.arrayBuffer()).toString('base64')}`;
-  } catch {
-    return null;
-  }
+  if (!url) return null;
+  const sized = url.includes('/upload/') && !/\/upload\/(f_|q_|w_|h_|c_)/.test(url)
+    ? url.replace('/upload/', '/upload/f_png,w_360,h_360,c_fit/')
+    : url;
+  return fetchImageDataUri(sized, { allowSvg: false });
 }
 
 /** The page: green-black with one soft pavilion-green light and a gold hairline frame. */

@@ -1,9 +1,9 @@
 'use client';
 
-import { Fragment, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
-  Search, Download, ChevronDown, Globe, Lock, DoorOpen, DoorClosed, Award, RadioTower,
+  Search, Download, ChevronRight, Globe, Lock, DoorOpen, DoorClosed, Award, RadioTower,
   RotateCcw, Trash2, ExternalLink,
 } from 'lucide-react';
 import type {
@@ -13,7 +13,7 @@ import type {
 import { CARD_TEMPLATES } from '@/lib/templates';
 import { cn } from '@/lib/utils';
 import {
-  Avatar, Field, Pagination, Pill, Segmented, ago, dateTime, exportList, fullDate, inr, num, pct,
+  Avatar, Drawer, Field, Pagination, Pill, Segmented, ago, dateTime, exportList, fullDate, inr, num, pct,
   serverPager, useAdminList, useDebounced, usePageState,
 } from './ui';
 
@@ -23,13 +23,13 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
   filters: ReactNode; sort?: ReactNode; onExport?: () => void; shown: number; total: number;
 }) {
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 border-b border-border p-4">
       <div className="flex flex-col gap-2 sm:flex-row">
         <label className="relative flex-1">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder}
-            className="h-10 w-full rounded-full border border-border bg-card pl-10 pr-4 text-sm shadow-(--lp-shadow) placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
+            className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
           />
         </label>
         <div className="flex gap-2">
@@ -37,7 +37,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
           {onExport && (
             <button
               onClick={onExport}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-xs font-medium text-muted-foreground shadow-(--lp-shadow) hover:text-foreground"
+              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <Download className="h-3.5 w-3.5" /> CSV
             </button>
@@ -45,7 +45,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="-mx-1 overflow-x-auto px-1">{filters}</div>
+        <div className="-mx-1 max-w-full overflow-x-auto px-1">{filters}</div>
         <p className="text-xs text-muted-foreground">
           {shown === total ? `${num(total)} in all` : `${num(shown)} of ${num(total)} match`}
         </p>
@@ -54,13 +54,49 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
   );
 }
 
+/** One list's frame: toolbar, table and pagination in a single card. */
+function ListCard({ toolbar, table, pager }: { toolbar: ReactNode; table: ReactNode; pager: ReactNode }) {
+  return (
+    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-(--lp-shadow)">
+      {toolbar}
+      {table}
+      <div className="border-t border-border p-4 empty:hidden">{pager}</div>
+    </div>
+  );
+}
+
+/** A table row that opens its drawer by click, Enter or Space. */
+function rowProps(onOpen: () => void) {
+  return {
+    tabIndex: 0,
+    onClick: onOpen,
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen(); }
+    },
+    className: 'cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-foreground/3 focus-visible:bg-foreground/4 focus-visible:outline-none',
+  };
+}
+
+/**
+ * The row a drawer shows: the fresh copy from the current page when it is
+ * there (so a toggle shows its new state), the snapshot while a reload is in
+ * flight, and nothing once a settled page no longer has it (deleted, or
+ * filtered out by the change).
+ */
+function useOpenRow<T extends { id: string }>(rows: T[], loading: boolean) {
+  const [snapshot, setSnapshot] = useState<T | null>(null);
+  const fresh = snapshot ? rows.find((r) => r.id === snapshot.id) : undefined;
+  const row = fresh ?? (loading ? snapshot : null);
+  return { row, open: (r: T) => setSnapshot(r), close: () => setSnapshot(null) };
+}
+
 function SortSelect<T extends string>({ value, onChange, options }: {
   value: T; onChange: (v: T) => void; options: { value: T; label: string }[];
 }) {
   return (
     <select
       value={value} onChange={(e) => onChange(e.target.value as T)} aria-label="Sort"
-      className="h-10 rounded-full border border-border bg-card px-4 text-xs font-medium shadow-(--lp-shadow) focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
+      className="h-10 rounded-full border border-border bg-background px-4 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
     >
       {options.map((o) => <option key={o.value} value={o.value}>Sort: {o.label}</option>)}
     </select>
@@ -75,9 +111,9 @@ function TableShell({ minWidth, head, children, rows, loading, failed }: {
 }) {
   const note = failed ? 'Couldn’t load this page. Try Refresh.' : loading && rows === 0 ? 'Loading…' : rows === 0 ? 'Nothing matches.' : null;
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-(--lp-shadow)">
+    <div className="overflow-x-auto">
       <table className="w-full text-sm" style={{ minWidth }} aria-busy={loading}>
-        <thead className="border-b border-border">{head}</thead>
+        <thead className="border-b border-border bg-foreground/2">{head}</thead>
         {/* The previous page stays readable, dimmed, while the next one loads */}
         <tbody className={cn('transition-opacity', loading && rows > 0 && 'opacity-50')}>
           {children}
@@ -154,10 +190,12 @@ export function LeaguesTab({ busyId, onAction, revision }: {
     '/api/admin/leagues', { filter: 'all', sort: 'newest' }, revision,
   );
   const { rows: slice, pager, counts } = list;
-  const [open, setOpen] = useState<string | null>(null);
+  const drawer = useOpenRow(slice, list.loading);
+  const opened = drawer.row;
 
   return (
-    <div className="space-y-4">
+    <>
+    <ListCard pager={<Pagination pager={pager} />} toolbar={
       <Toolbar
         query={list.query} onQuery={list.setQuery} placeholder="Search league, organizer, email, slug, join code or venue…"
         shown={list.matching} total={counts?.all ?? list.matching}
@@ -171,7 +209,7 @@ export function LeaguesTab({ busyId, onAction, revision }: {
           ['auctioned', 'Auctioned'], ['matches', 'Has matches'], ['empty', 'No cards'],
         ] as [AdminLeagueFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
-
+    } table={
       <TableShell minWidth={980} rows={slice.length} loading={list.loading} failed={list.failed} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>League</th>
@@ -185,14 +223,8 @@ export function LeaguesTab({ busyId, onAction, revision }: {
           <th className={TH}><span className="sr-only">Details</span></th>
         </tr>
       }>
-        {slice.map((l) => {
-          const expanded = open === l.id;
-          return (
-            <Fragment key={l.id}>
-              <tr
-                onClick={() => setOpen(expanded ? null : l.id)}
-                className={cn('cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-foreground/3', expanded && 'bg-foreground/3')}
-              >
+        {slice.map((l) => (
+              <tr key={l.id} {...rowProps(() => drawer.open(l))} aria-label={`${l.name}: open details`}>
                 <td className={cn(TD, 'pl-5')}>
                   <div className="flex items-center gap-3">
                     <Avatar src={l.logoUrl} name={l.name} size={34} />
@@ -211,6 +243,9 @@ export function LeaguesTab({ busyId, onAction, revision }: {
                 </td>
                 <td className={cn(TD, 'text-right tabular-nums')}>
                   {num(l.playerCount)}<span className="text-muted-foreground">/{num(l.totalPlayers)}</span>
+                  <span className="ml-auto mt-1.5 block h-1 w-16 rounded-full bg-foreground/8" aria-hidden>
+                    <span className="block h-full rounded-full bg-[#1f8a5b] dark:bg-[#bf9536]" style={{ width: `${l.totalPlayers ? Math.min(100, (l.playerCount / l.totalPlayers) * 100) : 0}%` }} />
+                  </span>
                 </td>
                 <td className={cn(TD, 'text-right tabular-nums text-foreground/75')}>{l.teamCount}</td>
                 <td className={cn(TD, 'text-right tabular-nums text-foreground/75')}>{l.soldCount || '—'}</td>
@@ -220,27 +255,43 @@ export function LeaguesTab({ busyId, onAction, revision }: {
                 </td>
                 <td className={cn(TD, 'whitespace-nowrap text-xs text-muted-foreground')} title={dateTime(l.lastActivityAt)}>{ago(l.lastActivityAt)}</td>
                 <td className={cn(TD, 'pr-4')}>
-                  <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </td>
               </tr>
-              {expanded && (
-                <tr className="border-b border-border bg-foreground/2">
-                  <td colSpan={9} className="px-5 py-5">
-                    <LeagueDetail league={l} busy={busyId === l.id} onAction={(a) => onAction(l, a)} />
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
+        ))}
       </TableShell>
-      <Pagination pager={pager} />
-    </div>
+    } />
+
+    {opened && (
+      <LeagueDrawer
+        league={opened} busy={busyId === opened.id} onClose={drawer.close}
+        onAction={(a) => {
+          // A confirm dialog is its own modal; close the drawer before it opens
+          if (a.kind !== 'patch') drawer.close();
+          onAction(opened, a);
+        }}
+      />
+    )}
+    </>
   );
 }
 
-function LeagueDetail({ league: l, busy, onAction }: {
-  league: AdminLeagueRow; busy: boolean; onAction: (a: LeagueAction) => void;
+/** Four figures across the top of a drawer, before the full detail. */
+function QuickStats({ items }: { items: [string, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border sm:grid-cols-4">
+      {items.map(([label, value]) => (
+        <div key={label} className="bg-card px-3 py-3">
+          <dt className="text-[11px] text-muted-foreground">{label}</dt>
+          <dd className="mt-1 text-lg font-semibold leading-none">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function LeagueDrawer({ league: l, busy, onAction, onClose }: {
+  league: AdminLeagueRow; busy: boolean; onAction: (a: LeagueAction) => void; onClose: () => void;
 }) {
   const template = CARD_TEMPLATES.find((t) => t.id === l.templateId)?.name ?? l.templateId;
   const links: [string, string][] = [
@@ -255,8 +306,76 @@ function LeagueDetail({ league: l, busy, onAction }: {
   ];
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
+    <Drawer
+      open onClose={onClose}
+      header={
+        <div className="flex items-center gap-3">
+          <Avatar src={l.logoUrl} name={l.name} size={44} />
+          <div className="min-w-0">
+            <p className="lp-display truncate text-2xl">{l.name}</p>
+            <p className="truncate text-xs text-muted-foreground">{l.creatorName} · {l.creatorEmail}</p>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(l.live || l.liveMatches > 0) && <Pill tone="live">Live</Pill>}
+              <Pill tone={l.isPublic ? 'good' : 'muted'}>{l.isPublic ? 'Public' : 'Private'}</Pill>
+              <Pill tone="muted">{l.registrationClosed ? 'Registration closed' : 'Registration open'}</Pill>
+              {l.season && <Pill tone="muted">{l.season}</Pill>}
+            </div>
+          </div>
+        </div>
+      }
+      footer={
+        <div className="flex flex-wrap gap-1.5">
+          <ControlButton
+            on={l.isPublic} onLabel="Public" offLabel="Private" icon={l.isPublic ? Globe : Lock} busy={busy}
+            onClick={() => onAction({ kind: 'patch', body: { isPublic: !l.isPublic }, message: l.isPublic ? 'League set to private' : 'League published' })}
+          />
+          <ControlButton
+            on={!l.registrationClosed} onLabel="Registration open" offLabel="Registration closed" icon={l.registrationClosed ? DoorClosed : DoorOpen} busy={busy}
+            onClick={() => onAction({ kind: 'patch', body: { registrationClosed: !l.registrationClosed }, message: l.registrationClosed ? 'Registration reopened' : 'Registration closed' })}
+          />
+          <ControlButton
+            on={Boolean(l.certificatesReleasedAt)} onLabel="Certificates live" offLabel="Certificates held" icon={Award} busy={busy}
+            onClick={() => onAction({ kind: 'patch', body: { certificatesReleased: !l.certificatesReleasedAt }, message: l.certificatesReleasedAt ? 'Certificates withdrawn' : 'Certificates released' })}
+          />
+          {l.hasLiveAuction && (
+            <button onClick={() => onAction({ kind: 'clear-live' })} disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+              <RadioTower className="h-3.5 w-3.5" />Clear live board
+            </button>
+          )}
+          {(l.soldCount > 0 || l.unsoldCount > 0) && (
+            <button onClick={() => onAction({ kind: 'reset' })} disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+              <RotateCcw className="h-3.5 w-3.5" />Reset auction
+            </button>
+          )}
+          <button onClick={() => onAction({ kind: 'delete' })} disabled={busy}
+            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
+            <Trash2 className="h-3.5 w-3.5" />Delete
+          </button>
+        </div>
+      }
+    >
+    <div className="space-y-6">
+      <QuickStats items={[
+        ['Cards', <>{num(l.playerCount)}<span className="text-sm font-normal text-muted-foreground">/{num(l.totalPlayers)}</span></>],
+        ['Teams', num(l.teamCount)],
+        ['Sold', num(l.soldCount)],
+        ['Auction value', l.auctionValue ? inr(l.auctionValue, true) : '—'],
+      ]} />
+
+      <div className="flex flex-wrap gap-1.5">
+        {links.map(([label, href]) => (
+          <a
+            key={href} href={href} target="_blank" rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+          >
+            {label} <ExternalLink className="h-3 w-3" />
+          </a>
+        ))}
+      </div>
+
+      <div className="grid gap-6 sm:grid-cols-2">
         <DetailGroup title="Setup">
           <Field label="Conducted by">{orDash(l.conductedBy)}</Field>
           <Field label="Short name">{orDash(l.shortName)}</Field>
@@ -307,50 +426,8 @@ function LeagueDetail({ league: l, busy, onAction }: {
           <Field label="Last activity">{dateTime(l.lastActivityAt)}</Field>
         </DetailGroup>
       </div>
-
-      <div className="flex flex-col gap-4 border-t border-border pt-4 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-1.5">
-          {links.map(([label, href]) => (
-            <a
-              key={href} href={href} target="_blank" rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
-            >
-              {label} <ExternalLink className="h-3 w-3" />
-            </a>
-          ))}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          <ControlButton
-            on={l.isPublic} onLabel="Public" offLabel="Private" icon={l.isPublic ? Globe : Lock} busy={busy}
-            onClick={() => onAction({ kind: 'patch', body: { isPublic: !l.isPublic }, message: l.isPublic ? 'League set to private' : 'League published' })}
-          />
-          <ControlButton
-            on={!l.registrationClosed} onLabel="Registration open" offLabel="Registration closed" icon={l.registrationClosed ? DoorClosed : DoorOpen} busy={busy}
-            onClick={() => onAction({ kind: 'patch', body: { registrationClosed: !l.registrationClosed }, message: l.registrationClosed ? 'Registration reopened' : 'Registration closed' })}
-          />
-          <ControlButton
-            on={Boolean(l.certificatesReleasedAt)} onLabel="Certificates live" offLabel="Certificates held" icon={Award} busy={busy}
-            onClick={() => onAction({ kind: 'patch', body: { certificatesReleased: !l.certificatesReleasedAt }, message: l.certificatesReleasedAt ? 'Certificates withdrawn' : 'Certificates released' })}
-          />
-          {l.hasLiveAuction && (
-            <button onClick={() => onAction({ kind: 'clear-live' })} disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
-              <RadioTower className="h-3.5 w-3.5" />Clear live board
-            </button>
-          )}
-          {(l.soldCount > 0 || l.unsoldCount > 0) && (
-            <button onClick={() => onAction({ kind: 'reset' })} disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
-              <RotateCcw className="h-3.5 w-3.5" />Reset auction
-            </button>
-          )}
-          <button onClick={() => onAction({ kind: 'delete' })} disabled={busy}
-            className="inline-flex items-center gap-1.5 rounded-full border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
-            <Trash2 className="h-3.5 w-3.5" />Delete
-          </button>
-        </div>
-      </div>
     </div>
+    </Drawer>
   );
 }
 
@@ -360,10 +437,12 @@ export function UsersTab() {
     '/api/admin/users', { filter: 'all', sort: 'recent' },
   );
   const { rows: slice, pager, counts } = list;
-  const [open, setOpen] = useState<string | null>(null);
+  const drawer = useOpenRow(slice, list.loading);
+  const opened = drawer.row;
 
   return (
-    <div className="space-y-4">
+    <>
+    <ListCard pager={<Pagination pager={pager} />} toolbar={
       <Toolbar
         query={list.query} onQuery={list.setQuery} placeholder="Search name, email, phone or role…"
         shown={list.matching} total={counts?.all ?? list.matching}
@@ -378,7 +457,7 @@ export function UsersTab() {
           ['idProof', 'ID on file'], ['incomplete', 'Profile incomplete'], ['streak', 'Streak alive'],
         ] as [AdminUserFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
-
+    } table={
       <TableShell minWidth={960} rows={slice.length} loading={list.loading} failed={list.failed} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>Account</th>
@@ -392,14 +471,8 @@ export function UsersTab() {
           <th className={TH}><span className="sr-only">Details</span></th>
         </tr>
       }>
-        {slice.map((u) => {
-          const expanded = open === u.id;
-          return (
-            <Fragment key={u.id}>
-              <tr
-                onClick={() => setOpen(expanded ? null : u.id)}
-                className={cn('cursor-pointer border-b border-border transition-colors last:border-0 hover:bg-foreground/3', expanded && 'bg-foreground/3')}
-              >
+        {slice.map((u) => (
+              <tr key={u.id} {...rowProps(() => drawer.open(u))} aria-label={`${u.name || u.email}: open details`}>
                 <td className={cn(TD, 'pl-5')}>
                   <div className="flex items-center gap-3">
                     <Avatar src={u.photo} name={u.name || u.email} size={34} />
@@ -423,46 +496,68 @@ export function UsersTab() {
                 <td className={cn(TD, 'text-right tabular-nums text-foreground/75')}>{u.currentStreak ? `${u.currentStreak} wk` : '—'}</td>
                 <td className={cn(TD, 'whitespace-nowrap text-xs text-muted-foreground')} title={dateTime(u.updatedAt)}>{ago(u.updatedAt)}</td>
                 <td className={cn(TD, 'pr-4')}>
-                  <ChevronDown className={cn('h-4 w-4 text-muted-foreground transition-transform', expanded && 'rotate-180')} />
+                  <ChevronRight className="h-4 w-4 text-muted-foreground" />
                 </td>
               </tr>
-              {expanded && (
-                <tr className="border-b border-border bg-foreground/2">
-                  <td colSpan={9} className="px-5 py-5">
-                    <div className="grid gap-6 md:grid-cols-3">
-                      <DetailGroup title="Profile">
-                        <Field label="Phone">{orDash(u.contactNumber)}</Field>
-                        <Field label="Role">{orDash(u.role)}{u.isWicketKeeper ? ' · keeper' : ''}</Field>
-                        <Field label="Batting">{orDash(u.battingType)}</Field>
-                        <Field label="Bowling">{orDash(u.bowlingType)}</Field>
-                        <Field label="ID proof">{u.idProofType ? `${u.idProofType} on file` : 'None'}</Field>
-                        <Field label="Profile complete">{yes(u.profileCompleted)}</Field>
-                      </DetailGroup>
-                      <DetailGroup title="Across leagues">
-                        <Field label="Leagues created">{u.leaguesCreated}</Field>
-                        <Field label="Co-organizing">{u.coOrganizing}</Field>
-                        <Field label="Cards · leagues joined">{u.playerCards} · {u.leaguesJoined}</Field>
-                        <Field label="Times sold">{u.timesSold}</Field>
-                        <Field label="Total earned">{inr(u.totalEarned)}</Field>
-                        <Field label="Best price">{u.bestPrice ? inr(u.bestPrice) : '—'}</Field>
-                      </DetailGroup>
-                      <DetailGroup title="Engagement">
-                        <Field label="Badges · tiers">{u.badges} · {u.badgeTiers}</Field>
-                        <Field label="Current streak">{u.currentStreak} wk</Field>
-                        <Field label="Longest streak">{u.longestStreak} wk</Field>
-                        <Field label="Last sign-in">{dateTime(u.updatedAt)}</Field>
-                        <Field label="Account id"><span className="font-mono text-xs">{u.id}</span></Field>
-                      </DetailGroup>
-                    </div>
-                  </td>
-                </tr>
-              )}
-            </Fragment>
-          );
-        })}
+        ))}
       </TableShell>
-      <Pagination pager={pager} />
-    </div>
+    } />
+
+    {opened && (
+      <Drawer
+        open onClose={drawer.close}
+        header={
+          <div className="flex items-center gap-3">
+            <Avatar src={opened.photo} name={opened.name || opened.email} size={44} />
+            <div className="min-w-0">
+              <p className="lp-display truncate text-2xl">{opened.name || '—'}</p>
+              <p className="truncate text-xs text-muted-foreground">{opened.email}</p>
+              <div className="mt-2 flex flex-wrap gap-1">
+                {opened.leaguesCreated > 0 && <Pill tone="good">Organizer</Pill>}
+                {opened.coOrganizing > 0 && <Pill>Co-organizer</Pill>}
+                {opened.playerCards > 0 && <Pill>Player</Pill>}
+                {!opened.profileCompleted && <Pill tone="muted">Profile incomplete</Pill>}
+              </div>
+            </div>
+          </div>
+        }
+      >
+        <div className="space-y-6">
+          <QuickStats items={[
+            ['Leagues created', num(opened.leaguesCreated)],
+            ['Cards', num(opened.playerCards)],
+            ['Times sold', num(opened.timesSold)],
+            ['Earned', opened.totalEarned ? inr(opened.totalEarned, true) : '—'],
+          ]} />
+          <div className="grid gap-6 sm:grid-cols-2">
+            <DetailGroup title="Profile">
+              <Field label="Phone">{orDash(opened.contactNumber)}</Field>
+              <Field label="Role">{orDash(opened.role)}{opened.isWicketKeeper ? ' · keeper' : ''}</Field>
+              <Field label="Batting">{orDash(opened.battingType)}</Field>
+              <Field label="Bowling">{orDash(opened.bowlingType)}</Field>
+              <Field label="ID proof">{opened.idProofType ? `${opened.idProofType} on file` : 'None'}</Field>
+              <Field label="Profile complete">{yes(opened.profileCompleted)}</Field>
+            </DetailGroup>
+            <DetailGroup title="Across leagues">
+              <Field label="Leagues created">{opened.leaguesCreated}</Field>
+              <Field label="Co-organizing">{opened.coOrganizing}</Field>
+              <Field label="Cards · leagues joined">{opened.playerCards} · {opened.leaguesJoined}</Field>
+              <Field label="Times sold">{opened.timesSold}</Field>
+              <Field label="Total earned">{inr(opened.totalEarned)}</Field>
+              <Field label="Best price">{opened.bestPrice ? inr(opened.bestPrice) : '—'}</Field>
+            </DetailGroup>
+            <DetailGroup title="Engagement">
+              <Field label="Badges · tiers">{opened.badges} · {opened.badgeTiers}</Field>
+              <Field label="Current streak">{opened.currentStreak} wk</Field>
+              <Field label="Longest streak">{opened.longestStreak} wk</Field>
+              <Field label="Last sign-in">{dateTime(opened.updatedAt)}</Field>
+              <Field label="Account id"><span className="font-mono text-xs">{opened.id}</span></Field>
+            </DetailGroup>
+          </div>
+        </div>
+      </Drawer>
+    )}
+    </>
   );
 }
 
@@ -491,7 +586,7 @@ export function ActivityTab({ revision }: { revision: number }) {
   const { rows: slice, pager, counts } = list;
 
   return (
-    <div className="space-y-4">
+    <ListCard pager={<Pagination pager={pager} />} toolbar={
       <Toolbar
         query={list.query} onQuery={list.setQuery} placeholder="Search player, league, team or organizer…"
         shown={list.matching} total={counts?.all ?? list.matching}
@@ -500,7 +595,7 @@ export function ActivityTab({ revision }: { revision: number }) {
           ['all', 'All'], ['sales', 'Sales'], ['unsold', 'Unsold'], ['corrections', 'Corrections'], ['resets', 'Resets'],
         ] as [AdminActivityFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
-
+    } table={
       <TableShell minWidth={820} rows={slice.length} loading={list.loading} failed={list.failed} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>When</th>
@@ -525,7 +620,6 @@ export function ActivityTab({ revision }: { revision: number }) {
           </tr>
         ))}
       </TableShell>
-      <Pagination pager={pager} />
-    </div>
+    } />
   );
 }

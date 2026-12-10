@@ -175,6 +175,8 @@ export class PlayerModel extends Model<
   declare contactNumber: CreationOptional<string | null>;
   declare paymentProofUrl: CreationOptional<string | null>;
   declare paymentReceived: CreationOptional<boolean>;
+  /** The linked account's ID proof shows on this league's register: self-registered cards only. */
+  declare idProofShared: CreationOptional<boolean>;
   // Auction
   declare teamId: CreationOptional<string | null>;
   declare soldPrice: CreationOptional<number | null>;
@@ -204,7 +206,8 @@ PlayerModel.init(
     contactNumber:  { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
     paymentProofUrl:{ type: DataTypes.TEXT,    allowNull: true,  defaultValue: null },
     paymentReceived:{ type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
-    teamId:         { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
+    idProofShared:  { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    teamId:        { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
     soldPrice:      { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     isUnsold:       { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     isIcon:         { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },

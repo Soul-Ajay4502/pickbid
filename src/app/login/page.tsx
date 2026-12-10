@@ -39,7 +39,9 @@ function GoogleIcon() {
  */
 function readCallbackUrl(): string {
   const raw = new URLSearchParams(window.location.search).get('callbackUrl') ?? '/';
-  return raw.startsWith('/') ? raw : '/';
+  // A same-site path only: `//host` and `/\host` are protocol-relative URLs
+  // that browsers resolve to another site
+  return raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\') ? raw : '/';
 }
 
 /** Auth.js redirects here with ?error=…; the only part of the page that needs the query. */

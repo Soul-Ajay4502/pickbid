@@ -176,7 +176,13 @@ export interface Player {
     | 'N/A';
   role: PlayerRole;
   isWicketKeeper: boolean;
-  creatorToken: string;
+  /**
+   * SHA-256 (hex) of the card's `creatorToken`, the anonymous proof of
+   * ownership. Only the hash leaves the server: the token itself unlocks
+   * editing the card, and rosters go to everyone in the league. A browser
+   * proves ownership by hashing the token it kept (`hashCardToken`).
+   */
+  creatorTokenHash: string;
   /** Personal contact number — records only; never shown on cards/posters or exposed to non-creators */
   contactNumber?: string | null;
   /**

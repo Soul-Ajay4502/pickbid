@@ -9,6 +9,18 @@ export function generateToken(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * SHA-256 (hex) of a card's `creatorToken`, which is what `Player` carries as
+ * `creatorTokenHash`. A browser hashes the token it kept and compares, so it
+ * can tell its own cards apart without the server ever handing a token out.
+ * Must stay in step with `cardTokenHash` in store.ts (the same digest, computed
+ * synchronously with node:crypto).
+ */
+export async function hashCardToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function getOrCreateToken(key: string): string {
   if (typeof window === 'undefined') return '';
   const existing = localStorage.getItem(key);

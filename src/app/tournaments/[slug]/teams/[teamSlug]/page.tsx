@@ -48,7 +48,7 @@ function toCard(p: PublicPlayer, team: HubTeam, leagueId: string): Player {
     bowlingType: p.bowlingType,
     role: p.role,
     isWicketKeeper: p.isWicketKeeper,
-    creatorToken: '',
+    creatorTokenHash: '',
     createdAt: p.createdAt,
     teamId: team.id,
     soldPrice: p.soldPrice,

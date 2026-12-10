@@ -24,7 +24,7 @@ const PREVIEW_PLAYER: Player = {
   bowlingType: 'Right-Arm Fast',
   role: 'All-Rounder',
   isWicketKeeper: false,
-  creatorToken: '',
+  creatorTokenHash: '',
   createdAt: new Date().toISOString(),
 };
 

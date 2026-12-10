@@ -3,17 +3,39 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { LogOut, RefreshCw, Sun, Moon } from 'lucide-react';
+import { LogOut, RefreshCw, Sun, Moon, LayoutDashboard, Trophy, Users, History } from 'lucide-react';
 import type { AdminOverview, AdminLeagueRow } from '@/lib/types';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { useTheme } from '@/components/ThemeProvider';
 import { cn } from '@/lib/utils';
 import OverviewTab from './OverviewTab';
 import { LeaguesTab, UsersTab, ActivityTab, type LeagueAction } from './ListTabs';
-import { dateTime } from './ui';
+import { ago, dateTime, num } from './ui';
 
 type Tab = 'overview' | 'leagues' | 'users' | 'activity';
 const TABS: Tab[] = ['overview', 'leagues', 'users', 'activity'];
+
+const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutDashboard }> = {
+  overview: { label: 'Overview', blurb: 'The whole platform at a glance, computed live.', icon: LayoutDashboard },
+  leagues: { label: 'Leagues', blurb: 'Every league with its settings, and the owner controls for each.', icon: Trophy },
+  users: { label: 'Users', blurb: 'Every account and what it has done across leagues.', icon: Users },
+  activity: { label: 'Activity', blurb: 'The auction log from every league, newest first.', icon: History },
+};
+
+/** The console's mark: the gold-ringed P and its name. */
+function Crest({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--lp-gold)/50 bg-card shadow-(--lp-shadow)">
+        <span className="lp-display text-lg text-(--lp-gold)">P</span>
+      </div>
+      <div className="min-w-0">
+        <p className="lp-display truncate text-[1.25rem] leading-none">Owner Console</p>
+        {!compact && <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Pickbid</p>}
+      </div>
+    </div>
+  );
+}
 
 /** A destructive owner action awaiting confirmation. */
 type Pending = { league: AdminLeagueRow; kind: 'reset' | 'clear-live' | 'delete' };
@@ -139,7 +161,7 @@ export default function AdminDashboard() {
   if (loading) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center gap-3">
-        <p className="lp-display text-3xl">Owner Console</p>
+        <Crest />
         <p className="animate-pulse text-sm text-muted-foreground">Reading the whole platform…</p>
       </div>
     );
@@ -155,86 +177,111 @@ export default function AdminDashboard() {
 
   const overview = data;
   const t = overview.totals;
-  const tabLabel: Record<Tab, string> = {
-    overview: 'Overview',
-    leagues: `Leagues ${t.leagues.toLocaleString('en-IN')}`,
-    users: `Users ${t.users.toLocaleString('en-IN')}`,
-    activity: `Activity ${t.changes.toLocaleString('en-IN')}`,
-  };
-  const headline: Record<Tab, [string, string]> = {
-    overview: ['The platform,', 'at a glance'],
-    leagues: ['Every league,', 'every setting'],
-    users: ['Every account,', 'every footprint'],
-    activity: ['The auction log,', 'platform-wide'],
-  };
+  const count: Record<Tab, number | null> = { overview: null, leagues: t.leagues, users: t.users, activity: t.changes };
+  const current = SECTIONS[tab];
+
+  const themeButton = (
+    <button
+      onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground"
+    >
+      {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+    </button>
+  );
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 pt-4 pb-3">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-(--lp-gold)/50 bg-card shadow-(--lp-shadow)">
-              <span className="lp-display text-xl text-(--lp-gold)">P</span>
-            </div>
-            <div className="min-w-0">
-              <p className="lp-display truncate text-[1.35rem] leading-none">Owner Console</p>
-              <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-muted-foreground">Pickbid · platform oversight</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="mr-2 hidden text-xs text-muted-foreground md:inline">Updated {dateTime(overview.generatedAt)}</span>
-            <button
-              onClick={refresh} disabled={refreshing} aria-label="Refresh"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
-            >
-              <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-            <button
-              onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground"
-            >
-              {theme === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-            </button>
+    <div className="min-h-screen lg:grid lg:grid-cols-[16rem_minmax(0,1fr)]">
+      {/* Desktop: a quiet rail with the sections and the session */}
+      <aside className="sticky top-0 hidden h-screen flex-col border-r border-border bg-card/60 px-4 py-6 lg:flex">
+        <div className="px-2"><Crest /></div>
+        <nav className="mt-8 space-y-1" aria-label="Console sections">
+          {TABS.map((key) => {
+            const { label, icon: Icon } = SECTIONS[key];
+            const active = tab === key;
+            return (
+              <button
+                key={key} onClick={() => setTab(key)} aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm transition-colors',
+                  active ? 'bg-(--lp-cta) font-semibold text-(--lp-cta-fg)' : 'text-foreground/70 hover:bg-foreground/5 hover:text-foreground',
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="flex-1 text-left">{label}</span>
+                {count[key] !== null && (
+                  <span className={cn('text-xs tabular-nums', active ? 'opacity-80' : 'text-muted-foreground')}>{num(count[key]!)}</span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+        <div className="mt-auto space-y-3 border-t border-border px-2 pt-4">
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            {num(t.leagues)} leagues · {num(t.users)} accounts · {num(t.players)} cards
+          </p>
+          <div className="flex items-center gap-2">
+            {themeButton}
             <button
               onClick={logout}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-(--lp-cta) px-3.5 text-xs font-medium text-(--lp-cta-fg) hover:opacity-90"
+              className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full border border-border text-xs font-medium text-muted-foreground hover:text-foreground"
             >
-              <LogOut className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Sign out</span>
+              <LogOut className="h-3.5 w-3.5" /> Sign out
             </button>
           </div>
         </div>
-        <nav className="mx-auto flex max-w-7xl gap-5 overflow-x-auto px-5" aria-label="Console sections">
-          {TABS.map((key) => (
-            <button
-              key={key} onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
-              className={cn(
-                '-mb-px whitespace-nowrap border-b-2 pb-2.5 pt-1 text-sm transition-colors',
-                tab === key ? 'border-(--lp-gold) font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {tabLabel[key]}
-            </button>
-          ))}
-        </nav>
-      </header>
+      </aside>
 
-      <main className="mx-auto max-w-7xl space-y-6 px-5 py-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <h1 className="lp-display text-4xl sm:text-5xl">
-            {headline[tab][0]} <em>{headline[tab][1]}</em>
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t.leagues} leagues · {t.users} accounts · {t.players.toLocaleString('en-IN')} cards
-          </p>
-        </div>
+      <div className="min-w-0">
+        {/* Mobile: the same sections as a scrolling tab row under a compact bar */}
+        <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl lg:hidden">
+          <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
+            <Crest compact />
+            <div className="flex items-center gap-1.5">
+              {themeButton}
+              <button onClick={logout} aria-label="Sign out" className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--lp-cta) text-(--lp-cta-fg)">
+                <LogOut className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+          <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Console sections">
+            {TABS.map((key) => (
+              <button
+                key={key} onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
+                className={cn(
+                  'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap',
+                  tab === key ? 'bg-(--lp-cta) text-(--lp-cta-fg)' : 'text-muted-foreground',
+                )}
+              >
+                {SECTIONS[key].label}{count[key] !== null && <span className="ml-1 tabular-nums opacity-70">{num(count[key]!)}</span>}
+              </button>
+            ))}
+          </nav>
+        </header>
 
-        {tab === 'overview' && <OverviewTab overview={overview} />}
-        {tab === 'leagues' && <LeaguesTab busyId={busyId} onAction={onAction} revision={revision} />}
-        {tab === 'users' && <UsersTab />}
-        {tab === 'activity' && <ActivityTab revision={revision} />}
-      </main>
+        <main className="mx-auto max-w-[88rem] space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-(--lp-gold)">Owner console</p>
+              <h1 className="lp-display mt-1.5 text-4xl">{current.label}</h1>
+              <p className="mt-1.5 text-sm text-muted-foreground">{current.blurb}</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs text-muted-foreground" title={dateTime(overview.generatedAt)}>Updated {ago(overview.generatedAt)}</span>
+              <button
+                onClick={refresh} disabled={refreshing}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border bg-card px-3.5 text-xs font-medium text-muted-foreground shadow-(--lp-shadow) hover:text-foreground disabled:opacity-60"
+              >
+                <RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} /> Refresh
+              </button>
+            </div>
+          </div>
+
+          {tab === 'overview' && <OverviewTab overview={overview} />}
+          {tab === 'leagues' && <LeaguesTab busyId={busyId} onAction={onAction} revision={revision} />}
+          {tab === 'users' && <UsersTab />}
+          {tab === 'activity' && <ActivityTab revision={revision} />}
+        </main>
+      </div>
 
       <ConfirmDialog
         open={!!pending}

@@ -2,8 +2,9 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import {
   getLeague, getPlayer, updatePlayer, deletePlayer, cleanupImages,
   assignPlayerToTeam, AuctionRuleError, canManageLeague, getTeams, getOfficials,
-  recordAuctionChange, getUserDisplayName,
+  recordAuctionChange, getUserDisplayName, cardTokenHash,
 } from '@/lib/store';
+import { playerFieldsError } from '@/lib/playerFields';
 import { notifyPlayerSold } from '@/lib/whatsapp';
 import { isAdmin } from '@/lib/adminAuth';
 import { auth } from '@/auth';
@@ -36,7 +37,7 @@ async function resolveCardAccess(
   const [session, platformAdmin] = await Promise.all([auth(), isAdmin()]);
   const viewerUserId = session?.user?.id ?? null;
   return {
-    isCardOwner: !!creatorToken && creatorToken === player.creatorToken,
+    isCardOwner: !!creatorToken && cardTokenHash(creatorToken) === player.creatorTokenHash,
     isOrganizer: platformAdmin || (await canManageLeague(viewerUserId, league)),
     viewerUserId,
   };
@@ -131,6 +132,12 @@ export async function PUT(
         (access.isOrganizer || !(AUCTION_FIELDS as readonly string[]).includes(k))
       )
     ) as Partial<Player>;
+    // A card's holder can be anyone with its token, so the patch answers to the
+    // same field rules as creating a card
+    const fieldsError = playerFieldsError(patch as Record<string, unknown>);
+    if (fieldsError) {
+      return NextResponse.json({ error: fieldsError }, { status: 400 });
+    }
 
     let updated: Player | null;
     let isSale = false;

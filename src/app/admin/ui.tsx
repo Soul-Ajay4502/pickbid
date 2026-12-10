@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import type { AdminPage, AdminTrendPoint } from '@/lib/types';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Minus, X } from 'lucide-react';
+import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { cn, cloudinaryImage } from '@/lib/utils';
 
 /**
@@ -64,8 +65,11 @@ export function downloadCsv<T extends object>(filename: string, items: T[]) {
   const rows = items as Record<string, unknown>[];
   const cols = Object.keys(rows[0]);
   const cell = (v: unknown) => {
-    const s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
-    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    let s = v === null || v === undefined ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    // Names and emails are typed by users, and a spreadsheet runs a cell that
+    // starts like a formula (`=HYPERLINK(…)`). A leading quote keeps it text.
+    if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+    return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   const csv = [cols.join(','), ...rows.map((r) => cols.map((c) => cell(r[c])).join(','))].join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -87,7 +91,7 @@ export function Panel({ title, eyebrow, action, children, className }: {
   title?: ReactNode; eyebrow?: string; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={cn('rounded-2xl border border-border bg-card p-5 shadow-(--lp-shadow)', className)}>
+    <section className={cn('min-w-0 rounded-2xl border border-border bg-card p-5 shadow-(--lp-shadow)', className)}>
       {(title || eyebrow || action) && (
         <header className="mb-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -385,81 +389,210 @@ export function Pagination({ pager: { page, pages, size, total, setPage, setSize
   );
 }
 
-// ── Growth facet ────────────────────────────────────────────────────────────
-// One series per facet with its own y-scale. Leagues, cards and sales differ
-// by an order of magnitude, so they are small multiples rather than series
+// ── Headline figures ────────────────────────────────────────────────────────
+
+/** Sums the last `weeks × 7` daily values into weekly buckets, oldest first. */
+export function weeklyTotals(values: number[], weeks = 12): number[] {
+  const days = values.slice(-weeks * 7);
+  const out: number[] = [];
+  for (let i = days.length; i > 0; i -= 7) out.unshift(days.slice(Math.max(0, i - 7), i).reduce((s, v) => s + v, 0));
+  return out;
+}
+
+/** The last 7 days against the 7 before them. */
+export function weekOverWeek(values: number[]): { current: number; previous: number } {
+  const sum = (a: number[]) => a.reduce((s, v) => s + v, 0);
+  return { current: sum(values.slice(-7)), previous: sum(values.slice(-14, -7)) };
+}
+
+/**
+ * A 12-week column sparkline: past weeks in the de-emphasis ink, this week in
+ * the series colour. Decorative beside its tile's figures, so hidden from
+ * assistive tech; the tile's text carries the same numbers.
+ */
+function Sparkline({ values }: { values: number[] }) {
+  const max = Math.max(...values, 1);
+  const W = 96, H = 32, GAP = 2;
+  const slot = W / values.length;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} aria-hidden className="shrink-0">
+      {values.map((v, i) => {
+        const h = v === 0 ? 1 : Math.max(2, (v / max) * H);
+        const last = i === values.length - 1;
+        return (
+          <path
+            key={i} d={barPath(i * slot, H - h, slot - GAP, h, 2)}
+            className={last ? SERIES_FILL : 'fill-foreground/15'}
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
+/**
+ * A headline tile: label, figure, and optionally this week against last week
+ * plus a 12-week sparkline. The figure keeps proportional digits; the change
+ * carries an arrow and words, so its direction never rests on colour alone.
+ */
+export function KpiTile({ label, value, change, spark, sub, icon: Icon }: {
+  label: string; value: ReactNode; sub?: ReactNode; icon?: typeof ChevronLeft;
+  change?: { current: number; previous: number; unit: string };
+  spark?: number[];
+}) {
+  const diff = change ? change.current - change.previous : 0;
+  const Arrow = diff > 0 ? ArrowUpRight : diff < 0 ? ArrowDownRight : Minus;
+  return (
+    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-(--lp-shadow)">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-sm text-muted-foreground">{label}</p>
+        {Icon && (
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground/5 text-(--lp-gold)">
+            <Icon className="h-4 w-4" />
+          </span>
+        )}
+      </div>
+      <div>
+        <div className="flex items-end justify-between gap-3">
+          <p className="text-[2rem] font-semibold leading-none tracking-tight">{value}</p>
+          {spark && <Sparkline values={spark} />}
+        </div>
+        {change ? (
+          <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            <span className={cn(
+              'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold',
+              diff > 0 ? 'bg-(--lp-accent)/12 text-foreground' : diff < 0 ? 'bg-(--lp-ball)/10 text-foreground' : 'bg-foreground/5',
+            )}>
+              <Arrow className={cn('h-3 w-3', diff > 0 ? 'text-(--lp-accent)' : diff < 0 ? 'text-(--lp-ball)' : '')} />
+              {num(change.current)}
+            </span>
+            <span>{change.unit} this week</span>
+            <span aria-hidden>·</span>
+            <span>{num(change.previous)} the week before</span>
+          </p>
+        ) : sub ? (
+          <p className="mt-3 text-xs text-muted-foreground">{sub}</p>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+// ── Activity chart ──────────────────────────────────────────────────────────
+// One series at a time with its own y-scale. Leagues, cards and sales differ
+// by an order of magnitude, so the panel switches between them rather than
 // sharing an axis — a second y-scale on one chart would make the slopes lie.
 function barPath(x: number, y: number, w: number, h: number, r = 3): string {
   const rr = Math.max(0, Math.min(r, w / 2, h));
   return `M${x},${y + h} L${x},${y + rr} Q${x},${y} ${x + rr},${y} L${x + w - rr},${y} Q${x + w},${y} ${x + w},${y + rr} L${x + w},${y + h} Z`;
 }
 
-export function GrowthFacet({ title, points, values, unit }: {
-  title: string; points: AdminTrendPoint[]; values: number[]; unit: string;
+/** Round, readable gridline values for a max: 0 and two steps above it. */
+function ticks(max: number): number[] {
+  const raw = max / 2;
+  const mag = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw) ?? raw;
+  return [0, step, step * 2];
+}
+
+export function ActivityChart({ title, points, values, unit, height = 200 }: {
+  title: string; points: AdminTrendPoint[]; values: number[]; unit: string; height?: number;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const W = 900, H = 96, AXIS = 18, GAP = 2;
+  const W = 900, H = height, GAP = 2;
   const slot = W / values.length;
-  const barW = Math.max(1, slot - GAP);
-  const max = Math.max(...values, 1);
+  const barW = Math.max(1, Math.min(24, slot - GAP));
+  const [, , top] = ticks(Math.max(...values, 1));
   const total = values.reduce((s, v) => s + v, 0);
-  const peak = values.indexOf(Math.max(...values));
 
   return (
     <div>
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h4 className="text-sm font-medium text-foreground/80">{title}</h4>
-        <p className="text-sm text-muted-foreground">
-          <span className="text-base font-semibold text-foreground">{num(total)}</span> in {values.length} days
-        </p>
-      </div>
       <div className="relative">
+        {/* Gridlines and their values in HTML, so a stretched viewBox can't distort the text */}
+        <div className="pointer-events-none absolute inset-x-0 top-0" style={{ height: H }} aria-hidden>
+          {ticks(top).map((t) => (
+            <div key={t} className="absolute inset-x-0 flex -translate-y-1/2 items-center gap-2" style={{ top: H - (t / top) * H }}>
+              <span className={cn('w-full border-t', t === 0 ? 'border-foreground/15' : 'border-foreground/8')} />
+              <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">{num(t)}</span>
+            </div>
+          ))}
+        </div>
         <svg
-          viewBox={`0 0 ${W} ${H + AXIS}`} width="100%" height={H + AXIS} preserveAspectRatio="none"
-          role="img" aria-label={`${title}: ${total} over the last ${values.length} days`}
-          className="overflow-visible" onMouseLeave={() => setHover(null)}
+          viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none"
+          role="img" aria-label={`${title}: ${num(total)} ${unit} over the last ${values.length} days`}
+          className="relative overflow-visible pr-12" onMouseLeave={() => setHover(null)}
         >
-          <line x1={0} y1={H} x2={W} y2={H} stroke="currentColor" strokeWidth={1} className="text-foreground/15" vectorEffect="non-scaling-stroke" />
           {values.map((v, i) => {
-            const h = v === 0 ? 0 : Math.max(3, (v / max) * (H - 14));
-            const x = i * slot;
+            const h = v === 0 ? 0 : Math.max(3, (v / top) * H);
+            const x = i * slot + (slot - barW) / 2;
             return (
               <g key={points[i].date}>
                 {h > 0 && (
                   <path d={barPath(x, H - h, barW, h)} className={SERIES_FILL} opacity={hover === null || hover === i ? 1 : 0.35} />
                 )}
-                <rect x={x} y={0} width={slot} height={H + AXIS} fill="transparent" onMouseEnter={() => setHover(i)} />
+                <rect x={i * slot} y={0} width={slot} height={H} fill="transparent" onMouseEnter={() => setHover(i)} />
               </g>
             );
           })}
         </svg>
-        {/* Axis text in HTML so a stretched viewBox can't distort it */}
-        <div className="pointer-events-none -mt-3.5 flex justify-between text-[11px] text-muted-foreground">
-          <span>{shortDay(points[0].date)}</span>
-          <span>{shortDay(points[points.length - 1].date)}</span>
-        </div>
-        {total > 0 && (
-          <span
-            className="pointer-events-none absolute -top-1 -translate-x-1/2 text-[11px] font-semibold text-foreground/60"
-            style={{ left: `${Math.min(97, Math.max(3, ((peak + 0.5) / values.length) * 100))}%` }}
-          >
-            {max}
-          </span>
-        )}
         {hover !== null && (() => {
           const at = ((hover + 0.5) / values.length) * 100;
-          const anchor = at < 15 ? 'left-0' : at > 85 ? 'right-0' : '-translate-x-1/2';
+          const anchor = at < 15 ? 'left-0' : at > 85 ? 'right-12' : '-translate-x-1/2';
           return (
             <div
-              className={cn('pointer-events-none absolute top-3 z-10 whitespace-nowrap rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-lg', anchor)}
-              style={anchor === '-translate-x-1/2' ? { left: `${at}%` } : undefined}
+              className={cn('pointer-events-none absolute top-2 z-10 whitespace-nowrap rounded-lg border border-border bg-popover px-2.5 py-1.5 shadow-lg', anchor)}
+              // The bars stop short of the tick gutter, so place against their width
+              style={anchor === '-translate-x-1/2' ? { left: `calc((100% - 3rem) * ${at / 100})` } : undefined}
             >
+              <p className="text-sm font-semibold tabular-nums">{num(values[hover])} {unit}</p>
               <p className="text-[11px] text-muted-foreground">{shortDay(points[hover].date)}</p>
-              <p className="text-sm font-semibold tabular-nums">{values[hover]} {unit}</p>
             </div>
           );
         })()}
       </div>
+      <div className="mt-2 flex justify-between pr-12 text-[11px] text-muted-foreground" aria-hidden>
+        <span>{shortDay(points[0].date)}</span>
+        <span>{shortDay(points[Math.floor(points.length / 2)].date)}</span>
+        <span>{shortDay(points[points.length - 1].date)}</span>
+      </div>
+      {/* The table view: every bar's value without needing to hover */}
+      <table className="sr-only">
+        <caption>{title}, per day</caption>
+        <thead><tr><th>Day</th><th>{unit}</th></tr></thead>
+        <tbody>{values.map((v, i) => <tr key={points[i].date}><td>{shortDay(points[i].date)}</td><td>{v}</td></tr>)}</tbody>
+      </table>
     </div>
+  );
+}
+
+// ── Detail drawer ───────────────────────────────────────────────────────────
+
+/**
+ * A panel that slides in from the right for one row's details and controls.
+ * Its own Base UI dialog root, so it traps focus and closes on Escape. Open
+ * one confirm dialog at a time over it: callers close the drawer first.
+ */
+export function Drawer({ open, onClose, header, footer, children }: {
+  open: boolean; onClose: () => void; header: ReactNode; footer?: ReactNode; children: ReactNode;
+}) {
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/25 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+        <DialogPrimitive.Popup className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right">
+          <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
+            <DialogPrimitive.Title render={<div className="min-w-0 flex-1" />}>{header}</DialogPrimitive.Title>
+            <DialogPrimitive.Close
+              aria-label="Close details"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-4 w-4" />
+            </DialogPrimitive.Close>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+          {footer && <div className="border-t border-border bg-card px-6 py-4">{footer}</div>}
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   );
 }

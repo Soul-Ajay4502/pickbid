@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import PlayerForm, { type PlayerFormData } from '@/components/PlayerForm';
 import { ArrowLeft, PencilLine } from 'lucide-react';
-import { sanitizeFolder, uploadFile } from '@/lib/utils';
+import { sanitizeFolder, uploadFile, hashCardToken } from '@/lib/utils';
 import type { Player, LeagueWithPlayers } from '@/lib/types';
 import { toast } from 'sonner';
 
@@ -47,7 +47,7 @@ export default function EditPlayerPage() {
             ? localStorage.getItem(`creator_player_${playerId}`)
             : null;
           const isLeagueCreator = lg.canManage;
-          const isPlayerCreator = !!playerToken && playerToken === p.creatorToken;
+          const isPlayerCreator = !!playerToken && (await hashCardToken(playerToken)) === p.creatorTokenHash;
 
           if (!isLeagueCreator && !isPlayerCreator) {
             toast.error('You do not have permission to edit this card');
