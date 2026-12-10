@@ -24,15 +24,16 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
 }) {
   return (
     <div className="space-y-3 border-b border-border p-4">
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <label className="relative flex-1">
+      {/* With a sort menu the controls take their own row on a phone; without one, CSV sits beside the search */}
+      <div className={cn('flex gap-2', sort ? 'flex-col sm:flex-row' : 'flex-row')}>
+        <label className="relative min-w-0 flex-1">
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder}
             className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
           />
         </label>
-        <div className="flex gap-2">
+        <div className="flex gap-2 [&>select]:min-w-0 [&>select]:flex-1 sm:[&>select]:flex-none">
           {sort}
           {onExport && (
             <button
@@ -45,7 +46,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="-mx-1 max-w-full overflow-x-auto px-1">{filters}</div>
+        <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 sm:mx-0 sm:max-w-full sm:px-0 [scrollbar-width:none]">{filters}</div>
         <p className="text-xs text-muted-foreground">
           {shown === total ? `${num(total)} in all` : `${num(shown)} of ${num(total)} match`}
         </p>
@@ -106,12 +107,21 @@ function SortSelect<T extends string>({ value, onChange, options }: {
 const TH = 'px-3 py-3 text-left text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground';
 const TD = 'px-3 py-3 align-middle';
 
-function TableShell({ minWidth, head, children, rows, loading, failed }: {
-  minWidth: number; head: ReactNode; children: ReactNode; rows: number; loading: boolean; failed: boolean;
+/**
+ * A list's body: the table from `lg` up, and below it `cards` — the same
+ * rows as tappable cards, because a phone can't show a table's columns.
+ */
+function TableShell({ minWidth, head, children, cards, rows, loading, failed }: {
+  minWidth: number; head: ReactNode; children: ReactNode; cards: ReactNode; rows: number; loading: boolean; failed: boolean;
 }) {
   const note = failed ? 'Couldn’t load this page. Try Refresh.' : loading && rows === 0 ? 'Loading…' : rows === 0 ? 'Nothing matches.' : null;
   return (
-    <div className="overflow-x-auto">
+    <>
+    <div className="lg:hidden" aria-busy={loading}>
+      <ul className={cn('divide-y divide-border transition-opacity', loading && rows > 0 && 'opacity-50')}>{cards}</ul>
+      {note && <p className={cn('px-4 py-10 text-center text-sm text-muted-foreground', loading && 'animate-pulse')}>{note}</p>}
+    </div>
+    <div className="hidden overflow-x-auto lg:block">
       <table className="w-full text-sm" style={{ minWidth }} aria-busy={loading}>
         <thead className="border-b border-border bg-foreground/2">{head}</thead>
         {/* The previous page stays readable, dimmed, while the next one loads */}
@@ -121,8 +131,31 @@ function TableShell({ minWidth, head, children, rows, loading, failed }: {
         </tbody>
       </table>
     </div>
+    </>
   );
 }
+
+/** One phone card: a whole-width button that opens the row's details. */
+function CardRow({ onOpen, label, children }: { onOpen: () => void; label: string; children: ReactNode }) {
+  return (
+    <li>
+      <button onClick={onOpen} aria-label={label} className="flex w-full items-start gap-3 px-4 py-3.5 text-left active:bg-foreground/5">
+        {children}
+        <ChevronRight className="mt-2.5 h-4 w-4 shrink-0 text-muted-foreground" />
+      </button>
+    </li>
+  );
+}
+
+/** "value label" pairs under a card's title — the figures a table would put in columns. */
+function Facts({ items }: { items: (ReactNode | false | null)[] }) {
+  return (
+    <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+      {items.filter(Boolean).map((item, i) => <span key={i}>{item}</span>)}
+    </p>
+  );
+}
+const strong = (v: ReactNode) => <b className="font-semibold text-foreground tabular-nums">{v}</b>;
 
 /**
  * Search, filter, sort and page for one console list, all answered by the
@@ -210,7 +243,26 @@ export function LeaguesTab({ busyId, onAction, revision }: {
         ] as [AdminLeagueFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
     } table={
-      <TableShell minWidth={980} rows={slice.length} loading={list.loading} failed={list.failed} head={
+      <TableShell minWidth={980} rows={slice.length} loading={list.loading} failed={list.failed} cards={slice.map((l) => (
+        <CardRow key={l.id} onOpen={() => drawer.open(l)} label={`${l.name}: open details`}>
+          <Avatar src={l.logoUrl} name={l.name} size={40} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="truncate font-semibold">{l.name}</p>
+              {(l.live || l.liveMatches > 0) && <Pill tone="live">Live</Pill>}
+            </div>
+            <p className="truncate text-xs text-muted-foreground">{l.creatorName}{l.season ? ` · ${l.season}` : ''}</p>
+            <Facts items={[
+              <>{strong(num(l.playerCount))}/{num(l.totalPlayers)} cards</>,
+              <>{strong(l.teamCount)} teams</>,
+              l.auctionValue > 0 && strong(inr(l.auctionValue, true)),
+              l.matchCount > 0 && <>{strong(l.matchesPlayed)}/{l.matchCount} played</>,
+              <>{l.isPublic ? 'Public' : 'Private'}{l.registrationClosed ? ' · closed' : ''}</>,
+              l.lastActivityAt && ago(l.lastActivityAt),
+            ]} />
+          </div>
+        </CardRow>
+      ))} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>League</th>
           <th className={TH}>Status</th>
@@ -458,7 +510,22 @@ export function UsersTab({ onMessage }: { onMessage: (userId: string) => void })
         ] as [AdminUserFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
     } table={
-      <TableShell minWidth={960} rows={slice.length} loading={list.loading} failed={list.failed} head={
+      <TableShell minWidth={960} rows={slice.length} loading={list.loading} failed={list.failed} cards={slice.map((u) => (
+        <CardRow key={u.id} onOpen={() => drawer.open(u)} label={`${u.name || u.email}: open details`}>
+          <Avatar src={u.photo} name={u.name || u.email} size={40} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-semibold">{u.name || '—'}</p>
+            <p className="truncate text-xs text-muted-foreground">{u.email}</p>
+            <Facts items={[
+              u.leaguesCreated > 0 && <>{strong(u.leaguesCreated)} leagues</>,
+              u.playerCards > 0 && <>{strong(u.playerCards)} cards</>,
+              u.timesSold > 0 && <>sold {strong(u.timesSold)}× · {inr(u.totalEarned, true)}</>,
+              !u.profileCompleted && 'Profile incomplete',
+              ago(u.updatedAt),
+            ]} />
+          </div>
+        </CardRow>
+      ))} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>Account</th>
           <th className={TH}>Plays as</th>
@@ -604,7 +671,21 @@ export function ActivityTab({ revision }: { revision: number }) {
         ] as [AdminActivityFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
       />
     } table={
-      <TableShell minWidth={820} rows={slice.length} loading={list.loading} failed={list.failed} head={
+      <TableShell minWidth={820} rows={slice.length} loading={list.loading} failed={list.failed} cards={slice.map((c) => (
+        <li key={c.id} className="px-4 py-3">
+          <div className="flex items-start justify-between gap-3">
+            <p className="min-w-0 text-sm">
+              {c.action !== 'reset' && <span className="font-semibold">{c.playerName} </span>}
+              <span className="text-foreground/75">{describe(c)}</span>
+            </p>
+            <Pill tone="muted" className="shrink-0">{c.source}</Pill>
+          </div>
+          <p className="mt-1 truncate text-xs text-muted-foreground">
+            <a href={`/leagues/${c.leagueId}`} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">{c.leagueName}</a>
+            {c.actorName ? ` · ${c.actorName}` : ''} · <span title={dateTime(c.createdAt)}>{ago(c.createdAt)}</span>
+          </p>
+        </li>
+      ))} head={
         <tr>
           <th className={cn(TH, 'pl-5')}>When</th>
           <th className={TH}>League</th>

@@ -443,19 +443,19 @@ export function KpiTile({ label, value, change, spark, sub, icon: Icon }: {
   const diff = change ? change.current - change.previous : 0;
   const Arrow = diff > 0 ? ArrowUpRight : diff < 0 ? ArrowDownRight : Minus;
   return (
-    <div className="flex flex-col justify-between gap-4 rounded-2xl border border-border bg-card p-5 shadow-(--lp-shadow)">
+    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-(--lp-shadow) sm:gap-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">{label}</p>
+        <p className="truncate text-xs text-muted-foreground sm:text-sm">{label}</p>
         {Icon && (
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-foreground/5 text-(--lp-gold)">
+          <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-foreground/5 text-(--lp-gold) sm:flex">
             <Icon className="h-4 w-4" />
           </span>
         )}
       </div>
       <div>
         <div className="flex items-end justify-between gap-3">
-          <p className="text-[2rem] font-semibold leading-none tracking-tight">{value}</p>
-          {spark && <Sparkline values={spark} />}
+          <p className="text-[1.6rem] font-semibold leading-none tracking-tight sm:text-[2rem]">{value}</p>
+          {spark && <span className="hidden sm:block"><Sparkline values={spark} /></span>}
         </div>
         {change ? (
           <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
@@ -467,8 +467,8 @@ export function KpiTile({ label, value, change, spark, sub, icon: Icon }: {
               {num(change.current)}
             </span>
             <span>{change.unit} this week</span>
-            <span aria-hidden>·</span>
-            <span>{num(change.previous)} the week before</span>
+            <span aria-hidden className="hidden sm:inline">·</span>
+            <span className="hidden sm:inline">{num(change.previous)} the week before</span>
           </p>
         ) : sub ? (
           <p className="mt-3 text-xs text-muted-foreground">{sub}</p>
@@ -579,8 +579,10 @@ export function Drawer({ open, onClose, header, footer, children }: {
     <DialogPrimitive.Root open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/25 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
-        <DialogPrimitive.Popup className="fixed inset-y-0 right-0 z-50 flex w-full max-w-xl flex-col border-l border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-right data-closed:animate-out data-closed:slide-out-to-right">
-          <div className="flex items-start justify-between gap-3 border-b border-border px-6 py-5">
+        {/* A bottom sheet on a phone, a side panel from `sm` up */}
+        <DialogPrimitive.Popup className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col rounded-t-3xl border-t border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom sm:inset-y-0 sm:left-auto sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-t-0 sm:border-l sm:data-open:slide-in-from-right sm:data-open:slide-in-from-top-0 sm:data-closed:slide-out-to-right sm:data-closed:slide-out-to-top-0">
+          <span aria-hidden className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-foreground/20 sm:hidden" />
+          <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6 sm:py-5">
             <DialogPrimitive.Title render={<div className="min-w-0 flex-1" />}>{header}</DialogPrimitive.Title>
             <DialogPrimitive.Close
               aria-label="Close details"
@@ -589,8 +591,8 @@ export function Drawer({ open, onClose, header, footer, children }: {
               <X className="h-4 w-4" />
             </DialogPrimitive.Close>
           </div>
-          <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-          {footer && <div className="border-t border-border bg-card px-6 py-4">{footer}</div>}
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">{children}</div>
+          {footer && <div className="border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:py-4">{footer}</div>}
         </DialogPrimitive.Popup>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

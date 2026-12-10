@@ -21,10 +21,10 @@ const SPLITS: { key: AdminSplitKey; title: string }[] = [
 ];
 
 type Series = 'leagues' | 'players' | 'sales';
-const SERIES: { key: Series; label: string; unit: string }[] = [
-  { key: 'leagues', label: 'Leagues created', unit: 'leagues' },
-  { key: 'players', label: 'Player cards added', unit: 'cards' },
-  { key: 'sales', label: 'Live-auction sales', unit: 'sales' },
+const SERIES: { key: Series; label: string; short: string; unit: string }[] = [
+  { key: 'leagues', label: 'Leagues created', short: 'Leagues', unit: 'leagues' },
+  { key: 'players', label: 'Player cards added', short: 'Cards', unit: 'cards' },
+  { key: 'sales', label: 'Live-auction sales', short: 'Sales', unit: 'sales' },
 ];
 
 type Group = 'leagues' | 'cards' | 'accounts' | 'auction' | 'matches' | 'community';
@@ -150,7 +150,7 @@ export default function OverviewTab({ overview }: { overview: AdminOverview }) {
       )}
 
       {/* Headline figures: this week against last, and twelve weeks of shape */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <KpiTile
           label="Leagues" value={num(t.leagues)} icon={Trophy}
           change={{ ...weekOverWeek(daily('leagues')), unit: 'new' }} spark={weeklyTotals(daily('leagues'))}
@@ -187,7 +187,9 @@ export default function OverviewTab({ overview }: { overview: AdminOverview }) {
                     active ? 'border-(--lp-gold)/50 bg-foreground/4' : 'border-border hover:bg-foreground/3',
                   )}
                 >
-                  <span className="block truncate text-xs text-muted-foreground">{s.label}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    <span className="sm:hidden">{s.short}</span><span className="hidden sm:inline">{s.label}</span>
+                  </span>
                   <span className="mt-1 block text-xl font-semibold">{num(total)}</span>
                 </button>
               );

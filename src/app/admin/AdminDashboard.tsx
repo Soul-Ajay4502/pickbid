@@ -24,11 +24,15 @@ const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutD
   support: { label: 'Support', blurb: 'Conversations with users. You reply as Pickbid Support.', icon: MessagesSquare },
 };
 
+// Phone chrome heights: the top bar and the bottom tab bar. Support sizes its
+// chat to the space between them, so keep these in step with that height.
+const MOBILE_ICON_BUTTON = 'inline-flex h-9 w-9 items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/5 hover:text-foreground disabled:opacity-60';
+
 // The help desk's unread badge. The open inbox and thread poll faster themselves.
 const SUPPORT_SYNC_MS = 20_000;
 
 /** The console's mark: the gold-ringed P and its name. */
-function Crest({ compact = false }: { compact?: boolean }) {
+function Crest() {
   return (
     <div className="flex items-center gap-3">
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-(--lp-gold)/50 bg-card shadow-(--lp-shadow)">
@@ -36,7 +40,7 @@ function Crest({ compact = false }: { compact?: boolean }) {
       </div>
       <div className="min-w-0">
         <p className="lp-display truncate text-[1.25rem] leading-none">Owner Console</p>
-        {!compact && <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Pickbid</p>}
+        <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-muted-foreground">Pickbid</p>
       </div>
     </div>
   );
@@ -272,37 +276,61 @@ export default function AdminDashboard() {
       </aside>
 
       <div className="min-w-0">
-        {/* Mobile: the same sections as a scrolling tab row under a compact bar */}
-        <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl lg:hidden">
-          <div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
-            <Crest compact />
-            <div className="flex items-center gap-1.5">
-              {themeButton}
-              <button onClick={logout} aria-label="Sign out" className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-(--lp-cta) text-(--lp-cta-fg)">
-                <LogOut className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-          <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="Console sections">
-            {TABS.map((key) => (
-              <button
-                key={key} onClick={() => setTab(key)} aria-current={tab === key ? 'page' : undefined}
-                className={cn(
-                  'shrink-0 rounded-full px-3 py-1.5 text-xs font-medium whitespace-nowrap',
-                  tab === key ? 'bg-(--lp-cta) text-(--lp-cta-fg)' : 'text-muted-foreground',
-                )}
-              >
-                {SECTIONS[key].label}{count[key] !== null && <span className="ml-1 tabular-nums opacity-70">{num(count[key]!)}</span>}
-              </button>
-            ))}
-          </nav>
+        {/* Phone: an app bar with the section's name and the session actions… */}
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2.5 border-b border-border bg-background/90 pr-2 pl-4 backdrop-blur-xl lg:hidden">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-(--lp-gold)/50 bg-card">
+            <span className="lp-display text-base text-(--lp-gold)">P</span>
+          </span>
+          <h1 className="lp-display min-w-0 flex-1 truncate text-[1.45rem] leading-none">{current.label}</h1>
+          <button onClick={refresh} disabled={refreshing} aria-label="Refresh" title={`Updated ${ago(overview.generatedAt)}`} className={MOBILE_ICON_BUTTON}>
+            <RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />
+          </button>
+          <button onClick={toggle} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} className={MOBILE_ICON_BUTTON}>
+            {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+          </button>
+          <button onClick={logout} aria-label="Sign out" className={MOBILE_ICON_BUTTON}>
+            <LogOut className="h-4 w-4" />
+          </button>
         </header>
 
-        <main className="mx-auto max-w-[88rem] space-y-6 px-4 py-6 sm:px-6 lg:px-10 lg:py-9">
-          <div className="flex flex-wrap items-end justify-between gap-4">
+        {/* …and the sections as a bottom tab bar, within the thumb's reach */}
+        <nav
+          aria-label="Console sections"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+        >
+          {TABS.map((key) => {
+            const { label, icon: Icon } = SECTIONS[key];
+            const active = tab === key;
+            const badge = key === 'support' && supportUnread > 0 ? supportUnread : 0;
+            return (
+              <button
+                key={key} onClick={() => setTab(key)} aria-current={active ? 'page' : undefined}
+                aria-label={badge ? `${label}, ${badge} unread` : label}
+                className={cn('flex h-16 flex-col items-center justify-center gap-1 text-[10.5px] font-medium', active ? 'text-foreground' : 'text-muted-foreground')}
+              >
+                <span className={cn('relative flex h-7 w-12 items-center justify-center rounded-full transition-colors', active && 'bg-(--lp-cta) text-(--lp-cta-fg)')}>
+                  <Icon className="h-4.5 w-4.5" />
+                  {badge > 0 && (
+                    <span className="absolute -top-1 right-1 min-w-4.5 rounded-full bg-(--lp-ball) px-1 text-center text-[10px] font-bold leading-4.5 text-white">
+                      {badge > 99 ? '99+' : badge}
+                    </span>
+                  )}
+                </span>
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <main className={cn(
+          'mx-auto max-w-[88rem] space-y-6 sm:px-6 lg:px-10 lg:py-9 lg:pb-9',
+          // Clear the bottom tab bar on a phone; Support's chat fills the screen edge to edge
+          tab === 'support' ? 'px-0 py-0 sm:py-4' : 'px-3 pt-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:py-6',
+        )}>
+          <div className="hidden flex-wrap items-end justify-between gap-4 lg:flex">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-(--lp-gold)">Owner console</p>
-              <h1 className="lp-display mt-1.5 text-4xl">{current.label}</h1>
+              <h2 className="lp-display mt-1.5 text-4xl">{current.label}</h2>
               <p className="mt-1.5 text-sm text-muted-foreground">{current.blurb}</p>
             </div>
             <div className="flex items-center gap-3">
