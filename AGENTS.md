@@ -84,6 +84,14 @@ the real creator, and the console has its own delete at
 path that checks `canManageLeague` inline, `await isAdmin()` alongside it (see
 the league and ledger GETs) or the owner sees the stranger's view.
 
+The console installs as its **own PWA** beside the main app: `/admin` pages
+link `/admin.webmanifest` (manifest `id` and scope `/admin`) and the gold
+`/admin-icon` in place of the site's manifest and icons
+([consoleApp.ts](src/lib/consoleApp.ts)). Both files live *outside* `/admin/`
+on purpose — the proxy bounces every cookieless `/admin/*` request to the
+login page, and browsers fetch manifests without cookies — so don't move them
+under it.
+
 Never reuse an admin store function (`getAdminOverview`, `getAdminLeagues`,
 `getAdminUsers`, `getAdminActivity`) in a user-facing route: they cross every
 league boundary and return creator emails, contact numbers and private leagues
