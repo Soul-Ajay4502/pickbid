@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.16.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.15.0...v0.16.0) (2026-12-10)
+
+
+### Features
+
+* add card rights management and enhance photo handling in PlayerCard component ([2787808](https://github.com/Soul-Ajay4502/pickbid/commit/278780811958181dc4582f2de123c168980c8114))
+* add code quality standards to AGENTS.md for improved development practices ([2ea73af](https://github.com/Soul-Ajay4502/pickbid/commit/2ea73af8869177ba8583210dfa9f16f22b578de3))
+* **admin:** enhance mobile UI and improve component structure for better responsiveness ([9fa33e3](https://github.com/Soul-Ajay4502/pickbid/commit/9fa33e303037f1703caa6692ca9274382cb755b5))
+* **chat:** implement chat functionality with support for direct and group conversations ([0b21050](https://github.com/Soul-Ajay4502/pickbid/commit/0b210500b67423230c5674de14ca8ad9151f54e9))
+* **console:** implement separate console app with its own manifest and icon ([8b1965f](https://github.com/Soul-Ajay4502/pickbid/commit/8b1965f2b4c51669355c8924b2c0529ee15ff4a8))
+* enhance Admin types with additional properties for leagues, users, and analytics ([c5bab90](https://github.com/Soul-Ajay4502/pickbid/commit/c5bab90cf05d326cf64c5ec614116ff8f3b983d7))
+* refactor player token handling to use hashed tokens ([d4e22e6](https://github.com/Soul-Ajay4502/pickbid/commit/d4e22e6d44cd2e603dcb88679d0b7d120ba5b246))
+
+
+### Bug Fixes
+
+* set modelName explicitly for all Sequelize models to prevent association conflicts ([83ef3bd](https://github.com/Soul-Ajay4502/pickbid/commit/83ef3bd48e51d0c264b1d07d9133a342f5f9eb06))
+* update DialogContent layout to use grid for better responsiveness ([4cd869a](https://github.com/Soul-Ajay4502/pickbid/commit/4cd869ab75eb2d164f6a7ed6b313b219a9402c91))
+* update Image component structure for improved rendering and maintainability ([27ed752](https://github.com/Soul-Ajay4502/pickbid/commit/27ed752c6564a2e74d7f8fc7c34550cc26545d9e))
+
 ## [0.15.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.14.0...v0.15.0) (2026-11-30)
 
 
