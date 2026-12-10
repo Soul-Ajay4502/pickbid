@@ -24,6 +24,7 @@ export default function robots(): MetadataRoute.Robots {
         '/dashboard',
         '/profile',
         '/rewards',
+        '/messages',
         '/login',
 
         // League creation and management.

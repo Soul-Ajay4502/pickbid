@@ -1454,3 +1454,59 @@ export interface AdminPage<T, F extends string> {
   /** Per-filter totals, ignoring the search box */
   counts: Record<F, number>;
 }
+
+// ── Chat ────────────────────────────────────────────────────────────────────
+// One shape for every conversation kind. The help desk ('support': a user and
+// the platform owner) ships first; 'direct' and 'group' share every table, API
+// and screen, so adding them is a create flow, not a new system.
+
+export type ConversationKind = 'support' | 'direct' | 'group';
+export type ConversationStatus = 'open' | 'resolved';
+
+/** Who sent a message, as the viewer should see them. */
+export interface ChatSender {
+  /** 'platform' is the owner, shown to users as Pickbid Support */
+  kind: 'user' | 'platform';
+  userId: string | null;
+  name: string;
+  photo: string | null;
+}
+
+export interface ChatMessage {
+  /** A bigserial, as a string: the cursor polls and receipts compare by */
+  id: string;
+  body: string;
+  attachmentUrl: string | null;
+  createdAt: string;
+  sender: ChatSender;
+  /** Sent by whoever is viewing (the platform, in the owner console) */
+  mine: boolean;
+  /** Echoed so a sending browser can swap its pending bubble for this one */
+  clientId: string;
+}
+
+/** A row in an inbox: what the conversation is called from the viewer's side. */
+export interface ConversationSummary {
+  id: string;
+  kind: ConversationKind;
+  status: ConversationStatus;
+  title: string;
+  photo: string | null;
+  /** The account on the other side of a support or direct chat */
+  peer: { userId: string; name: string; email: string; photo: string | null } | null;
+  lastMessage: { body: string; hasAttachment: boolean; mine: boolean; at: string } | null;
+  unread: number;
+}
+
+/** One page of a thread, plus the receipts that colour the viewer's ticks. */
+export interface ChatThreadPage {
+  messages: ChatMessage[];
+  /** Older messages exist before the first one returned */
+  hasMore: boolean;
+  /** Highest message id every other member has read / received */
+  readUpTo: string;
+  deliveredUpTo: string;
+  status: ConversationStatus;
+}
+
+export const CHAT_MESSAGE_MAX = 4000;

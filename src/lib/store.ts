@@ -11,7 +11,7 @@ import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from 
 import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
 import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
-import type { HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
+import type { ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -3266,4 +3266,345 @@ SELECT COUNT(*) OVER () AS total,
       createdAt:    isoOrNull(r.created_at as string | null) ?? new Date().toISOString(),
     }),
   });
+}
+
+// ── Chat ────────────────────────────────────────────────────────────────────
+// Every function takes the viewer and enforces membership itself, so a route
+// can't forget to: a conversation the viewer isn't in reads as missing. The
+// platform (the owner console) is a member of support conversations only — it
+// can never read a direct or group chat between users.
+
+export type ChatViewer = { kind: 'user'; userId: string } | { kind: 'platform' };
+
+const SUPPORT_NAME = 'Pickbid Support';
+const CHAT_PAGE = 50;
+const CHAT_POLL_MAX = 200;
+
+/** SQL matching the viewer's own `conversation_members` row, aliased `alias`. */
+function viewerMemberSql(alias: string, viewer: ChatViewer): string {
+  // COALESCE: the platform's row has no user_id, and NOT (NULL) would drop it from receipts
+  return viewer.kind === 'platform' ? `${alias}.is_platform` : `COALESCE(${alias}.user_id = :viewerId, false)`;
+}
+/** SQL for "this message was sent by the viewer", over messages aliased `alias`. */
+function viewerSentSql(alias: string, viewer: ChatViewer): string {
+  // COALESCE: a platform message has no sender_user_id, and NOT (NULL) would drop it from unread counts
+  return viewer.kind === 'platform' ? `${alias}.sender_is_platform` : `COALESCE(${alias}.sender_user_id = :viewerId, false)`;
+}
+const viewerReplacements = (viewer: ChatViewer) => (viewer.kind === 'user' ? { viewerId: viewer.userId } : {});
+
+function toChatMessage(r: Record<string, unknown>, viewer: ChatViewer): ChatMessage {
+  const platform = Boolean(r.sender_is_platform);
+  const senderUserId = (r.sender_user_id as string | null) ?? null;
+  return {
+    id: String(r.id),
+    body: (r.body as string) ?? '',
+    attachmentUrl: (r.attachment_url as string | null) ?? null,
+    createdAt: isoOrNull(r.created_at as string) ?? new Date().toISOString(),
+    clientId: (r.client_id as string) ?? '',
+    sender: platform
+      ? { kind: 'platform', userId: null, name: SUPPORT_NAME, photo: null }
+      : { kind: 'user', userId: senderUserId, name: (r.sender_name as string) || 'Deleted account', photo: textOrNull(r.sender_photo) },
+    mine: viewer.kind === 'platform' ? platform : !platform && senderUserId === viewer.userId,
+  };
+}
+
+const MESSAGE_COLUMNS = `m.id, m.body, m.attachment_url, m.created_at, m.client_id,
+  m.sender_user_id, m.sender_is_platform, su.name AS sender_name, su.photo AS sender_photo`;
+
+/**
+ * Inbox rows from the viewer's side. A user sees every conversation they're
+ * in; the platform sees support conversations, optionally filtered — `where`
+ * is fixed SQL from the callers below, and search reaches it only as `:q`.
+ */
+async function conversationSummaries(
+  viewer: ChatViewer, where = '', extra: Record<string, unknown> = {}, tail = '',
+): Promise<ConversationSummary[]> {
+  const platform = viewer.kind === 'platform';
+  const rows = await sequelize.query<Record<string, unknown>>(
+    `SELECT c.id, c.kind, c.status, c.title, c.photo, c.created_at,
+            pu.id AS peer_id, pu.name AS peer_name, pu.email AS peer_email, pu.photo AS peer_photo,
+            lm.body AS last_body, lm.attachment_url IS NOT NULL AS last_attachment,
+            (${viewerSentSql('lm', viewer)}) AS last_mine, lm.created_at AS last_at,
+            (SELECT count(*)::int FROM messages x
+              WHERE x.conversation_id = c.id AND x.id > me.last_read_id
+                AND NOT (${viewerSentSql('x', viewer)})) AS unread
+       FROM conversations c
+       JOIN conversation_members me ON me.conversation_id = c.id AND ${viewerMemberSql('me', viewer)}
+       LEFT JOIN messages lm ON lm.id = c.last_message_id
+       LEFT JOIN LATERAL (
+         SELECT u.id, u.name, u.email, u.photo FROM conversation_members o JOIN users u ON u.id = o.user_id
+          WHERE o.conversation_id = c.id ${platform ? '' : 'AND o.user_id <> :viewerId'}
+          ORDER BY o.joined_at LIMIT 1
+       ) pu ON ${platform ? "c.kind = 'support'" : "c.kind = 'direct'"}
+      ${platform ? "WHERE c.kind = 'support'" : 'WHERE TRUE'} ${where}
+      ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id
+      ${tail}`,
+    { type: QueryTypes.SELECT, replacements: { ...viewerReplacements(viewer), ...extra } },
+  );
+  return rows.map((r) => {
+    const kind = r.kind as ConversationKind;
+    const peer = r.peer_id
+      ? { userId: r.peer_id as string, name: (r.peer_name as string) || (r.peer_email as string), email: r.peer_email as string, photo: textOrNull(r.peer_photo) }
+      : null;
+    const title = kind === 'group' ? ((r.title as string) || 'Group')
+      : kind === 'support' && !platform ? SUPPORT_NAME
+      : peer?.name ?? 'Deleted account';
+    return {
+      id: r.id as string,
+      kind,
+      status: r.status as ConversationStatus,
+      title,
+      photo: kind === 'group' ? textOrNull(r.photo) : peer?.photo ?? null,
+      peer,
+      lastMessage: r.last_at
+        ? { body: (r.last_body as string) ?? '', hasAttachment: Boolean(r.last_attachment), mine: Boolean(r.last_mine), at: isoOrNull(r.last_at as string)! }
+        : null,
+      unread: num(r.unread),
+    };
+  });
+}
+
+/** Every conversation a user is in, most recent first. */
+export function listUserConversations(userId: string): Promise<ConversationSummary[]> {
+  return conversationSummaries({ kind: 'user', userId });
+}
+
+/** One conversation's inbox row from the viewer's side, or null if they aren't in it. */
+export async function getConversationSummary(conversationId: string, viewer: ChatViewer): Promise<ConversationSummary | null> {
+  const [row] = await conversationSummaries(viewer, 'AND c.id = :conversationId', { conversationId });
+  return row ?? null;
+}
+
+export const SUPPORT_INBOX_FILTERS = {
+  open: "c.status = 'open'",
+  unread: 'c.last_message_id > me.last_read_id AND NOT lm.sender_is_platform',
+  resolved: "c.status = 'resolved'",
+  all: 'TRUE',
+} as const;
+export type SupportInboxFilter = keyof typeof SUPPORT_INBOX_FILTERS;
+
+/**
+ * The owner's help desk: support conversations that have at least one
+ * message, a page at a time. Search matches the user's name or email.
+ */
+export async function listSupportInbox(opts: { filter: SupportInboxFilter; q: string; page: number; size: number }): Promise<{
+  rows: ConversationSummary[]; hasMore: boolean;
+}> {
+  const search = opts.q ? 'AND EXISTS (SELECT 1 FROM users su WHERE su.id = c.created_by_id AND (su.name ILIKE :q OR su.email ILIKE :q))' : '';
+  const rows = await conversationSummaries(
+    { kind: 'platform' },
+    `AND c.last_message_id > 0 AND ${SUPPORT_INBOX_FILTERS[opts.filter]} ${search}`,
+    { q: likeParam(opts.q), limit: opts.size + 1, offset: (opts.page - 1) * opts.size },
+    'LIMIT :limit OFFSET :offset',
+  );
+  return { rows: rows.slice(0, opts.size), hasMore: rows.length > opts.size };
+}
+
+/**
+ * Unread messages across everything the viewer is in — the nav badge. Also
+ * the delivered receipt: whoever asks has now received every message so far,
+ * which is what turns the sender's tick grey-double. Usually updates nothing.
+ */
+export async function syncChat(viewer: ChatViewer): Promise<{ unread: number }> {
+  const scope = viewer.kind === 'platform' ? "AND c.kind = 'support'" : '';
+  await sequelize.query(
+    `UPDATE conversation_members me SET last_delivered_id = c.last_message_id
+       FROM conversations c
+      WHERE c.id = me.conversation_id AND ${viewerMemberSql('me', viewer)} ${scope}
+        AND c.last_message_id > me.last_delivered_id`,
+    { replacements: viewerReplacements(viewer) },
+  );
+  const [row] = await sequelize.query<{ unread: number }>(
+    `SELECT count(*)::int AS unread
+       FROM conversation_members me
+       JOIN conversations c ON c.id = me.conversation_id ${scope}
+       JOIN messages x ON x.conversation_id = me.conversation_id AND x.id > me.last_read_id
+      WHERE ${viewerMemberSql('me', viewer)} AND c.last_message_id > me.last_read_id
+        AND NOT (${viewerSentSql('x', viewer)})`,
+    { type: QueryTypes.SELECT, replacements: viewerReplacements(viewer) },
+  );
+  return { unread: num(row?.unread) };
+}
+
+/**
+ * A user's one support conversation, created with both members on first use.
+ * Null if there's no such account. Get-or-create is race-safe: the partial
+ * unique index makes a concurrent second insert a no-op, and its select then
+ * sees the first one's committed row.
+ */
+export async function getOrCreateSupportConversation(userId: string): Promise<string | null> {
+  return sequelize.transaction(async (transaction) => {
+    const user = await UserModel.findByPk(userId, { attributes: ['id'], transaction });
+    if (!user) return null;
+    const id = uuidv4();
+    const created = await sequelize.query<{ id: string }>(
+      `INSERT INTO conversations (id, kind, created_by_id, status, created_at, updated_at)
+       VALUES (:id, 'support', :userId, 'open', now(), now())
+       ON CONFLICT (created_by_id) WHERE kind = 'support' DO NOTHING
+       RETURNING id`,
+      { type: QueryTypes.SELECT, replacements: { id, userId }, transaction },
+    );
+    if (created.length) {
+      await sequelize.query(
+        `INSERT INTO conversation_members (id, conversation_id, user_id, is_platform, role, joined_at)
+         VALUES (:userMember, :id, :userId, false, 'member', now()),
+                (:platformMember, :id, NULL, true, 'admin', now())`,
+        { replacements: { id, userId, userMember: uuidv4(), platformMember: uuidv4() }, transaction },
+      );
+      return id;
+    }
+    const [existing] = await sequelize.query<{ id: string }>(
+      `SELECT id FROM conversations WHERE kind = 'support' AND created_by_id = :userId`,
+      { type: QueryTypes.SELECT, replacements: { userId }, transaction },
+    );
+    return existing?.id ?? null;
+  });
+}
+
+/** The viewer's membership of a conversation, or null if they aren't in it. */
+async function chatMember(conversationId: string, viewer: ChatViewer, transaction?: Transaction) {
+  const [row] = await sequelize.query<{ id: string; kind: ConversationKind; status: ConversationStatus }>(
+    `SELECT me.id, c.kind, c.status
+       FROM conversation_members me JOIN conversations c ON c.id = me.conversation_id
+      WHERE me.conversation_id = :conversationId AND ${viewerMemberSql('me', viewer)}
+        ${viewer.kind === 'platform' ? "AND c.kind = 'support'" : ''}`,
+    { type: QueryTypes.SELECT, replacements: { conversationId, ...viewerReplacements(viewer) }, transaction },
+  );
+  return row ?? null;
+}
+
+/**
+ * A page of a thread. With `after`, the messages newer than that id, oldest
+ * first (what a poll asks for). Otherwise the newest page, or the page before
+ * `before` when scrolling back. Null if the viewer isn't in the conversation.
+ */
+export async function getChatThread(
+  conversationId: string, viewer: ChatViewer, cursor: { after?: string; before?: string },
+): Promise<ChatThreadPage | null> {
+  const member = await chatMember(conversationId, viewer);
+  if (!member) return null;
+
+  const polling = cursor.after !== undefined;
+  const bound = polling ? 'AND m.id > :after' : cursor.before !== undefined ? 'AND m.id < :before' : '';
+  const limit = polling ? CHAT_POLL_MAX : CHAT_PAGE + 1;
+  const rows = await sequelize.query<Record<string, unknown>>(
+    `SELECT ${MESSAGE_COLUMNS}
+       FROM messages m LEFT JOIN users su ON su.id = m.sender_user_id
+      WHERE m.conversation_id = :conversationId ${bound}
+      ORDER BY m.id ${polling ? 'ASC' : 'DESC'} LIMIT :limit`,
+    { type: QueryTypes.SELECT, replacements: { conversationId, after: cursor.after, before: cursor.before, limit } },
+  );
+  const hasMore = !polling && rows.length > CHAT_PAGE;
+  const page = polling ? rows : rows.slice(0, CHAT_PAGE).reverse();
+
+  // The slowest other member decides the tick: read by everyone, or not yet
+  const [receipts] = await sequelize.query<{ read: string | null; delivered: string | null }>(
+    `SELECT min(last_read_id)::text AS read, min(last_delivered_id)::text AS delivered
+       FROM conversation_members me
+      WHERE me.conversation_id = :conversationId AND NOT (${viewerMemberSql('me', viewer)})`,
+    { type: QueryTypes.SELECT, replacements: { conversationId, ...viewerReplacements(viewer) } },
+  );
+  return {
+    messages: page.map((r) => toChatMessage(r, viewer)),
+    hasMore,
+    readUpTo: receipts?.read ?? '0',
+    deliveredUpTo: receipts?.delivered ?? '0',
+    status: member.status,
+  };
+}
+
+/**
+ * Post a message. Returns null if the viewer isn't in the conversation, and
+ * 'conflict' if `clientId` already names someone else's message. A retry of
+ * the viewer's own send returns the stored message instead of posting twice.
+ *
+ * The conversation row is locked before the insert, so messages in one
+ * conversation take their ids in commit order — what lets a poll by id never
+ * miss one. A user writing to support reopens a resolved conversation.
+ */
+export async function sendChatMessage(
+  conversationId: string, viewer: ChatViewer,
+  message: { body: string; attachmentUrl: string | null; clientId: string },
+): Promise<ChatMessage | 'conflict' | null> {
+  const id = await sequelize.transaction(async (transaction) => {
+    const member = await chatMember(conversationId, viewer, transaction);
+    if (!member) return null;
+    await sequelize.query('SELECT id FROM conversations WHERE id = :conversationId FOR UPDATE',
+      { replacements: { conversationId }, transaction });
+
+    const platform = viewer.kind === 'platform';
+    const inserted = await sequelize.query<{ id: string }>(
+      `INSERT INTO messages (conversation_id, sender_user_id, sender_is_platform, body, attachment_url, client_id, created_at)
+       VALUES (:conversationId, :senderUserId, :platform, :body, :attachmentUrl, :clientId, now())
+       ON CONFLICT (conversation_id, client_id) DO NOTHING
+       RETURNING id::text`,
+      {
+        type: QueryTypes.SELECT, transaction,
+        replacements: {
+          conversationId, platform, clientId: message.clientId, body: message.body,
+          attachmentUrl: message.attachmentUrl, senderUserId: viewer.kind === 'user' ? viewer.userId : null,
+        },
+      },
+    );
+    if (!inserted.length) {
+      const [existing] = await sequelize.query<{ id: string; mine: boolean }>(
+        `SELECT m.id::text, (${viewerSentSql('m', viewer)}) AS mine FROM messages m
+          WHERE m.conversation_id = :conversationId AND m.client_id = :clientId`,
+        { type: QueryTypes.SELECT, replacements: { conversationId, clientId: message.clientId, ...viewerReplacements(viewer) }, transaction },
+      );
+      return existing?.mine ? existing.id : 'conflict';
+    }
+
+    const messageId = inserted[0].id;
+    await sequelize.query(
+      `UPDATE conversations
+          SET last_message_id = :messageId, last_message_at = now(), updated_at = now(),
+              status = CASE WHEN kind = 'support' AND NOT :platform THEN 'open' ELSE status END
+        WHERE id = :conversationId`,
+      { replacements: { conversationId, messageId, platform }, transaction },
+    );
+    // Your own message is one you've read and received
+    await sequelize.query(
+      `UPDATE conversation_members me
+          SET last_read_id = GREATEST(me.last_read_id, :messageId), last_delivered_id = GREATEST(me.last_delivered_id, :messageId)
+        WHERE me.conversation_id = :conversationId AND ${viewerMemberSql('me', viewer)}`,
+      { replacements: { conversationId, messageId, ...viewerReplacements(viewer) }, transaction },
+    );
+    return messageId;
+  });
+  if (id === null || id === 'conflict') return id;
+
+  const [row] = await sequelize.query<Record<string, unknown>>(
+    `SELECT ${MESSAGE_COLUMNS} FROM messages m LEFT JOIN users su ON su.id = m.sender_user_id WHERE m.id = :id`,
+    { type: QueryTypes.SELECT, replacements: { id } },
+  );
+  return toChatMessage(row, viewer);
+}
+
+/**
+ * Mark the viewer's side read up to `upTo` — never past the conversation's
+ * newest message, and never backwards. False if they aren't in it.
+ */
+export async function markChatRead(conversationId: string, viewer: ChatViewer, upTo: string): Promise<boolean> {
+  const updated = await sequelize.query(
+    `UPDATE conversation_members me
+        SET last_read_id = GREATEST(me.last_read_id, LEAST(CAST(:upTo AS bigint), c.last_message_id)),
+            last_delivered_id = GREATEST(me.last_delivered_id, LEAST(CAST(:upTo AS bigint), c.last_message_id))
+       FROM conversations c
+      WHERE c.id = me.conversation_id AND me.conversation_id = :conversationId
+        AND ${viewerMemberSql('me', viewer)} ${viewer.kind === 'platform' ? "AND c.kind = 'support'" : ''}
+      RETURNING me.id`,
+    { type: QueryTypes.SELECT, replacements: { conversationId, upTo, ...viewerReplacements(viewer) } },
+  );
+  return updated.length > 0;
+}
+
+/** Open or resolve a support conversation (the owner's call). False if it isn't one. */
+export async function setSupportStatus(conversationId: string, status: ConversationStatus): Promise<boolean> {
+  const updated = await sequelize.query(
+    `UPDATE conversations SET status = :status, updated_at = now()
+      WHERE id = :conversationId AND kind = 'support' RETURNING id`,
+    { type: QueryTypes.SELECT, replacements: { conversationId, status } },
+  );
+  return updated.length > 0;
 }

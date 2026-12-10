@@ -520,6 +520,99 @@ UserStreakModel.init(
   { sequelize, modelName: 'UserStreakModel', tableName: 'user_streaks', timestamps: false, underscored: true }
 );
 
+// ── Chat ──────────────────────────────────────────────────────────────────────
+// Support, direct and group conversations share these three tables; see the
+// chat migration for the model. Reads and sends are raw SQL in store.ts (the
+// send's ordering depends on its row lock), so these declare the schema only.
+export class ConversationModel extends Model<
+  InferAttributes<ConversationModel>,
+  InferCreationAttributes<ConversationModel>
+> {
+  declare id: string;
+  declare kind: string;
+  declare title: CreationOptional<string | null>;
+  declare photo: CreationOptional<string | null>;
+  declare createdById: CreationOptional<string | null>;
+  declare status: CreationOptional<string>;
+  // BIGINT arrives from pg as a string
+  declare lastMessageId: CreationOptional<string>;
+  declare lastMessageAt: CreationOptional<Date | null>;
+  declare createdAt: CreationOptional<Date>;
+  declare updatedAt: CreationOptional<Date>;
+}
+
+ConversationModel.init(
+  {
+    id:            { type: DataTypes.STRING,     primaryKey: true },
+    kind:          { type: DataTypes.STRING(16), allowNull: false },
+    title:         { type: DataTypes.STRING(80), allowNull: true,  defaultValue: null },
+    photo:         { type: DataTypes.TEXT,       allowNull: true,  defaultValue: null },
+    createdById:   { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    status:        { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'open' },
+    lastMessageId: { type: DataTypes.BIGINT,     allowNull: false, defaultValue: 0 },
+    lastMessageAt: { type: DataTypes.DATE,       allowNull: true,  defaultValue: null },
+    createdAt:     { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+    updatedAt:     { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'ConversationModel', tableName: 'conversations', underscored: true }
+);
+
+export class ConversationMemberModel extends Model<
+  InferAttributes<ConversationMemberModel>,
+  InferCreationAttributes<ConversationMemberModel>
+> {
+  declare id: string;
+  declare conversationId: string;
+  declare userId: CreationOptional<string | null>;
+  declare isPlatform: CreationOptional<boolean>;
+  declare role: CreationOptional<string>;
+  declare lastReadId: CreationOptional<string>;
+  declare lastDeliveredId: CreationOptional<string>;
+  declare joinedAt: CreationOptional<Date>;
+}
+
+ConversationMemberModel.init(
+  {
+    id:              { type: DataTypes.STRING,     primaryKey: true },
+    conversationId:  { type: DataTypes.STRING,     allowNull: false },
+    userId:          { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    isPlatform:      { type: DataTypes.BOOLEAN,    allowNull: false, defaultValue: false },
+    role:            { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'member' },
+    lastReadId:      { type: DataTypes.BIGINT,     allowNull: false, defaultValue: 0 },
+    lastDeliveredId: { type: DataTypes.BIGINT,     allowNull: false, defaultValue: 0 },
+    joinedAt:        { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'ConversationMemberModel', tableName: 'conversation_members', timestamps: false, underscored: true }
+);
+
+export class MessageModel extends Model<
+  InferAttributes<MessageModel>,
+  InferCreationAttributes<MessageModel>
+> {
+  declare id: CreationOptional<string>;
+  declare conversationId: string;
+  declare senderUserId: CreationOptional<string | null>;
+  declare senderIsPlatform: CreationOptional<boolean>;
+  declare body: CreationOptional<string>;
+  declare attachmentUrl: CreationOptional<string | null>;
+  declare clientId: string;
+  declare createdAt: CreationOptional<Date>;
+}
+
+MessageModel.init(
+  {
+    id:               { type: DataTypes.BIGINT,     primaryKey: true, autoIncrement: true },
+    conversationId:   { type: DataTypes.STRING,     allowNull: false },
+    senderUserId:     { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    senderIsPlatform: { type: DataTypes.BOOLEAN,    allowNull: false, defaultValue: false },
+    body:             { type: DataTypes.TEXT,       allowNull: false, defaultValue: '' },
+    attachmentUrl:    { type: DataTypes.TEXT,       allowNull: true,  defaultValue: null },
+    clientId:         { type: DataTypes.STRING(64), allowNull: false },
+    createdAt:        { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'MessageModel', tableName: 'messages', timestamps: false, underscored: true }
+);
+
 // ── Associations ──────────────────────────────────────────────────────────────
 // Every model above sets `modelName` explicitly, and it must. Without it
 // Sequelize names a model after its class — which the production minifier
@@ -595,4 +688,5 @@ assertNoShadowedMethods([
   UserModel, LeagueModel, TeamModel, PlayerModel, MatchModel, TeamOfficialModel, SponsorModel,
   LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
   MatchScorecardModel, UserBadgeModel, UserStreakModel,
+  ConversationModel, ConversationMemberModel, MessageModel,
 ]);

@@ -1676,3 +1676,38 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   .scorer-flash { display: none; }
   .scorer-flash-word, .animate-ball-pop { animation: none; }
 }
+
+/* ── Chat ──────────────────────────────────────────────────────────────────
+   The messaging canvas keeps its own palette, the familiar one: a warm paper
+   wallpaper with green outgoing bubbles by day, deep teal by night. Scoped
+   to `.chat-scope` so the user screens and the owner console share it. */
+.chat-scope {
+  --chat-wall: #efeae2;
+  --chat-wall-ink: oklch(0.45 0.02 80 / 0.07);
+  --chat-in: #ffffff;
+  --chat-out: #d9fdd3;
+  --chat-text: #111b21;
+  --chat-meta: #667781;
+  --chat-read: #027eb5;
+  --chat-chip: #ffffff;
+  --chat-accent: #1f8a5b;
+}
+.dark .chat-scope {
+  --chat-wall: #0b141a;
+  --chat-wall-ink: oklch(1 0 0 / 0.035);
+  --chat-in: #202c33;
+  --chat-out: #005c4b;
+  --chat-text: #e9edef;
+  --chat-meta: #8696a0;
+  --chat-read: #53bdeb;
+  --chat-chip: #182229;
+  --chat-accent: #21c063;
+}
+.chat-wallpaper {
+  background-color: var(--chat-wall);
+  background-image:
+    radial-gradient(circle at 25% 30%, var(--chat-wall-ink) 0 2px, transparent 2.5px),
+    radial-gradient(circle at 75% 70%, var(--chat-wall-ink) 0 1.5px, transparent 2px),
+    radial-gradient(circle at 60% 15%, var(--chat-wall-ink) 0 1px, transparent 1.5px);
+  background-size: 48px 48px, 64px 64px, 36px 36px;
+}

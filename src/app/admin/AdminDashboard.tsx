@@ -3,24 +3,29 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { LogOut, RefreshCw, Sun, Moon, LayoutDashboard, Trophy, Users, History } from 'lucide-react';
+import { LogOut, RefreshCw, Sun, Moon, LayoutDashboard, Trophy, Users, History, MessagesSquare } from 'lucide-react';
 import type { AdminOverview, AdminLeagueRow } from '@/lib/types';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { useTheme } from '@/components/ThemeProvider';
 import { cn } from '@/lib/utils';
 import OverviewTab from './OverviewTab';
 import { LeaguesTab, UsersTab, ActivityTab, type LeagueAction } from './ListTabs';
+import SupportTab from './SupportTab';
 import { ago, dateTime, num } from './ui';
 
-type Tab = 'overview' | 'leagues' | 'users' | 'activity';
-const TABS: Tab[] = ['overview', 'leagues', 'users', 'activity'];
+type Tab = 'overview' | 'leagues' | 'users' | 'activity' | 'support';
+const TABS: Tab[] = ['overview', 'leagues', 'users', 'activity', 'support'];
 
 const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutDashboard }> = {
   overview: { label: 'Overview', blurb: 'The whole platform at a glance, computed live.', icon: LayoutDashboard },
   leagues: { label: 'Leagues', blurb: 'Every league with its settings, and the owner controls for each.', icon: Trophy },
   users: { label: 'Users', blurb: 'Every account and what it has done across leagues.', icon: Users },
   activity: { label: 'Activity', blurb: 'The auction log from every league, newest first.', icon: History },
+  support: { label: 'Support', blurb: 'Conversations with users. You reply as Pickbid Support.', icon: MessagesSquare },
 };
+
+// The help desk's unread badge. The open inbox and thread poll faster themselves.
+const SUPPORT_SYNC_MS = 20_000;
 
 /** The console's mark: the gold-ringed P and its name. */
 function Crest({ compact = false }: { compact?: boolean }) {
@@ -77,6 +82,8 @@ export default function AdminDashboard() {
   const [tab, setTabState] = useState<Tab>('overview');
   const [busyId, setBusyId] = useState('');
   const [pending, setPending] = useState<Pending | null>(null);
+  const [supportUnread, setSupportUnread] = useState(0);
+  const [supportOpenId, setSupportOpenId] = useState<string | null>(null);
 
   // The tab lives in the hash, so a refresh or a shared link keeps the view.
   useEffect(() => {
@@ -106,6 +113,37 @@ export default function AdminDashboard() {
   // Every setState in `load` runs after its fetch resolves, not during the effect.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
+
+  const syncSupport = useCallback(async () => {
+    try {
+      const res = await fetch('/api/admin/chat/sync', { method: 'POST' });
+      if (res.ok) setSupportUnread(((await res.json()) as { unread: number }).unread);
+    } catch { /* offline — the next beat retries */ }
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = async () => {
+      if (document.visibilityState === 'visible') await syncSupport();
+      timer = setTimeout(tick, SUPPORT_SYNC_MS);
+    };
+    tick();
+    return () => clearTimeout(timer);
+  }, [syncSupport]);
+
+  /** "Message" on an account: open (or start) their support conversation. */
+  async function messageUser(userId: string) {
+    try {
+      const res = await fetch('/api/admin/chat', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }),
+      });
+      if (!res.ok) throw new Error();
+      setSupportOpenId(((await res.json()) as { id: string }).id);
+      setTab('support');
+    } catch {
+      toast.error('Couldn’t open a conversation with that account');
+    }
+  }
 
   async function refresh() {
     setRefreshing(true);
@@ -177,7 +215,9 @@ export default function AdminDashboard() {
 
   const overview = data;
   const t = overview.totals;
-  const count: Record<Tab, number | null> = { overview: null, leagues: t.leagues, users: t.users, activity: t.changes };
+  const count: Record<Tab, number | null> = {
+    overview: null, leagues: t.leagues, users: t.users, activity: t.changes, support: supportUnread || null,
+  };
   const current = SECTIONS[tab];
 
   const themeButton = (
@@ -278,8 +318,9 @@ export default function AdminDashboard() {
 
           {tab === 'overview' && <OverviewTab overview={overview} />}
           {tab === 'leagues' && <LeaguesTab busyId={busyId} onAction={onAction} revision={revision} />}
-          {tab === 'users' && <UsersTab />}
+          {tab === 'users' && <UsersTab onMessage={messageUser} />}
           {tab === 'activity' && <ActivityTab revision={revision} />}
+          {tab === 'support' && <SupportTab openId={supportOpenId} onChanged={syncSupport} />}
         </main>
       </div>
 

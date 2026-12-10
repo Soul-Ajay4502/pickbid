@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import {
   Search, Download, ChevronRight, Globe, Lock, DoorOpen, DoorClosed, Award, RadioTower,
-  RotateCcw, Trash2, ExternalLink,
+  RotateCcw, Trash2, ExternalLink, MessageCircle,
 } from 'lucide-react';
 import type {
   AdminLeagueRow, AdminUserRow, AdminActivityRow, AdminLeagueFilter, AdminLeagueSort,
@@ -432,7 +432,7 @@ function LeagueDrawer({ league: l, busy, onAction, onClose }: {
 }
 
 // ── Users ───────────────────────────────────────────────────────────────────
-export function UsersTab() {
+export function UsersTab({ onMessage }: { onMessage: (userId: string) => void }) {
   const list = useConsoleList<AdminUserRow, AdminUserFilter, AdminUserSort>(
     '/api/admin/users', { filter: 'all', sort: 'recent' },
   );
@@ -520,6 +520,14 @@ export function UsersTab() {
               </div>
             </div>
           </div>
+        }
+        footer={
+          <button
+            onClick={() => { drawer.close(); onMessage(opened.id); }}
+            className="inline-flex items-center gap-1.5 rounded-full bg-(--lp-cta) px-4 py-2 text-xs font-semibold text-(--lp-cta-fg)"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />Message as Pickbid Support
+          </button>
         }
       >
         <div className="space-y-6">

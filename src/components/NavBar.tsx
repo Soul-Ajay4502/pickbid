@@ -7,11 +7,12 @@ import { usePathname } from 'next/navigation';
 import { useSession, signIn, signOut } from 'next-auth/react';
 import type { Session } from 'next-auth';
 import {
-  Award, ChevronDown, Compass, Gavel, LayoutGrid, LogOut, Menu, Moon, Plus, Sun, Trophy, UserRound, X,
+  Award, ChevronDown, Compass, Gavel, Headset, LayoutGrid, LogOut, Menu, MessageCircle, Moon, Plus, Sun, Trophy, UserRound, X,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import RewardsWatcher from './rewards/RewardsWatcher';
 import StreakChip from './rewards/StreakChip';
+import ChatBadge from './chat/ChatBadge';
 import { isImmersiveLeaguePath } from '@/lib/leagueChrome';
 
 type NavItem = {
@@ -40,6 +41,15 @@ const PROFILE: NavItem = {
 
 const REWARDS: NavItem = {
   href: '/rewards', label: 'Rewards', icon: Award, isActive: (p) => p === '/rewards',
+};
+
+const MESSAGES: NavItem = {
+  href: '/messages', label: 'Messages', icon: MessageCircle, isActive: (p) => p === '/messages',
+};
+
+// Opens the help-desk thread with the platform team directly
+const SUPPORT: NavItem = {
+  href: '/messages?c=support', label: 'Help & support', icon: Headset, isActive: () => false,
 };
 
 // Whether the page has scrolled under the header. The snapshot is a boolean,
@@ -181,6 +191,7 @@ function SiteHeader({ pathname }: { pathname: string }) {
                 screens — so is the check-in. */}
             {user && <RewardsWatcher userId={user.id} />}
             {user && <StreakChip active={REWARDS.isActive(pathname)} />}
+            {user && <ChatBadge active={MESSAGES.isActive(pathname)} />}
 
             {/* Both icons are rendered and CSS picks one off the `dark` class,
                 which the inline script in the root layout sets before paint —
@@ -273,6 +284,8 @@ function SiteHeader({ pathname }: { pathname: string }) {
                         {panelLink(MY_LEAGUES)}
                         {panelLink(PROFILE)}
                         {panelLink(REWARDS)}
+                        {panelLink(MESSAGES)}
+                        {panelLink(SUPPORT)}
                       </>
                     )}
 

@@ -342,6 +342,39 @@ off `/watch`, which a whole hall loads at once. `isStandaloneLeaguePath` is
 the smaller list of screens that keep `NavBar` but drop the rail, for visitors
 who aren't in the league yet — today only the public registration form.
 
+**Chat is one model for every kind of conversation.** `conversations.kind` is
+`support` (a user and the platform owner — the help desk, which is what ships),
+`direct` or `group`; all three share `conversation_members` and `messages`,
+the store functions in the "Chat" section of `store.ts`, and the components in
+[src/components/chat/](src/components/chat/ChatThread.tsx). Adding direct or
+group chats is a create flow plus UI, not a new system — don't fork a second
+message table or thread component. A member is a user (`user_id`) or the
+platform (`is_platform`, no user row); the owner answers as *Pickbid Support*.
+
+Every chat store function takes a `ChatViewer` and checks membership itself,
+so a route can't forget to: not being in a conversation reads as missing (404).
+The platform is a member of **support** conversations only, and the store
+refuses it any other kind — the owner console must never read a chat between
+users. Keep `api/chat/*` (Auth.js session) and `api/admin/chat/*`
+(`requireAdmin`) separate so a browser holding both sessions can't speak as the
+wrong side.
+
+`messages.id` (a bigserial) is the cursor: polls ask for ids above the last
+seen, and receipts are the highest id each member has read
+(`last_read_id`) or received (`last_delivered_id`). `sendChatMessage` locks
+the conversation row before inserting so ids within a conversation commit in
+order — keep that lock, or a poll can skip a message that commits late. Sends
+are idempotent on `(conversation_id, client_id)`. When matching the viewer in
+SQL, use `viewerMemberSql`/`viewerSentSql`: the platform's rows have a NULL
+`user_id`, and a bare `NOT (user_id = :id)` silently drops them.
+
+The transport is polling, because Vercel functions can't hold a socket: the
+open thread every 3s (8s once quiet), the inbox every 10s, the nav badge every
+45s — all only while the tab is visible. Chat endpoints are per-viewer, so they
+stay `private, no-store`, never edge-cached like the auction board. Swapping in
+a realtime service later means changing `useChatThread` alone. The nav badge
+rides on `NavBar`, so it stays off the immersive screens like the check-in.
+
 **Badges are derived lazily, never awarded from write paths.**
 `evaluateRewards` ([rewards.ts](src/lib/rewards.ts)) recomputes a user's
 metrics in one query on their own requests — the nav's throttled check-in and
