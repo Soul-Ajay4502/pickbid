@@ -36,6 +36,8 @@ export async function GET(
       coOrganizers: [],
       hasJoined: false,
       ledgerPublished: false,
+      recentAwards: [],
+      awardCount: 0,
       liveAuction: null,
     });
     if (stats.soldPlayers.length === 0) {

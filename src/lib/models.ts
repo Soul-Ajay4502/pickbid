@@ -310,6 +310,41 @@ SponsorModel.init(
   { sequelize, modelName: 'SponsorModel', tableName: 'sponsors', timestamps: false, underscored: true }
 );
 
+// ── League Award ──────────────────────────────────────────────────────────────
+// Organizer-named honours (Winners, MVP, …). `recipientName` is a snapshot that
+// outlives the optional team/card links, which go null when those are deleted.
+export class LeagueAwardModel extends Model<
+  InferAttributes<LeagueAwardModel>,
+  InferCreationAttributes<LeagueAwardModel, { omit: 'createdAt' | 'updatedAt' }>
+> {
+  declare id: string;
+  declare leagueId: ForeignKey<LeagueModel['id']>;
+  declare title: string;
+  declare recipientName: CreationOptional<string>;
+  declare teamId: CreationOptional<string | null>;
+  declare playerId: CreationOptional<string | null>;
+  declare details: CreationOptional<string | null>;
+  declare position: CreationOptional<number>;
+  declare createdAt: CreationOptional<Date>;
+  declare updatedAt: CreationOptional<Date>;
+}
+
+LeagueAwardModel.init(
+  {
+    id:            { type: DataTypes.STRING,  primaryKey: true },
+    leagueId:      { type: DataTypes.STRING,  allowNull: false },
+    title:         { type: DataTypes.STRING,  allowNull: false },
+    recipientName: { type: DataTypes.STRING,  allowNull: false, defaultValue: '' },
+    teamId:        { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
+    playerId:      { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
+    details:       { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
+    position:      { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    createdAt:     { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
+    updatedAt:     { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'LeagueAwardModel', tableName: 'league_awards', timestamps: false, underscored: true }
+);
+
 // ── League Ledger ─────────────────────────────────────────────────────────────
 // At most one per league: the optional markdown income/expense sheet. No row
 // means the organizers never started one, which is the normal case.
@@ -653,6 +688,9 @@ AuctionChangeModel.belongsTo(LeagueModel, { foreignKey: 'leagueId' });
 LeagueModel.hasMany(SponsorModel,   { foreignKey: 'leagueId', onDelete: 'CASCADE' });
 SponsorModel.belongsTo(LeagueModel, { foreignKey: 'leagueId' });
 
+LeagueModel.hasMany(LeagueAwardModel,   { foreignKey: 'leagueId', onDelete: 'CASCADE' });
+LeagueAwardModel.belongsTo(LeagueModel, { foreignKey: 'leagueId' });
+
 LeagueModel.hasMany(LeagueCoOrganizerModel,   { foreignKey: 'leagueId', onDelete: 'CASCADE' });
 LeagueCoOrganizerModel.belongsTo(LeagueModel, { foreignKey: 'leagueId' });
 
@@ -686,7 +724,7 @@ function assertNoShadowedMethods(models: { name: string; associations: Record<st
 
 assertNoShadowedMethods([
   UserModel, LeagueModel, TeamModel, PlayerModel, MatchModel, TeamOfficialModel, SponsorModel,
-  LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
+  LeagueAwardModel, LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
   MatchScorecardModel, UserBadgeModel, UserStreakModel,
   ConversationModel, ConversationMemberModel, MessageModel,
 ]);

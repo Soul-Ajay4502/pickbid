@@ -1,4 +1,4 @@
-import { getLeague, getPlayers, getTeams, getOfficials, getCoOrganizers, hasPublishedLedger, getAuctionLiveSummary } from './store';
+import { getLeague, getPlayers, getTeams, getOfficials, getCoOrganizers, hasPublishedLedger, getAuctionLiveSummary, getRecentAwards } from './store';
 import { stripOrganizerFields, visibleRoster } from './utils';
 import type { LeagueWithPlayers } from './types';
 
@@ -22,9 +22,9 @@ export async function getLeagueView(
   const league = await getLeague(id);
   if (!league) return null;
 
-  const [players, teams, officials, coOrganizers, ledgerPublished, liveAuction] = await Promise.all([
+  const [players, teams, officials, coOrganizers, ledgerPublished, liveAuction, awards] = await Promise.all([
     getPlayers(id), getTeams(id, league), getOfficials(id), getCoOrganizers(id), hasPublishedLedger(id),
-    getAuctionLiveSummary(id),
+    getAuctionLiveSummary(id), getRecentAwards(id, 3),
   ]);
   const isCreator = !!userId && userId === league.creatorId;
   // Creator or co-organizer — either can manage the league and run its
@@ -53,6 +53,10 @@ export async function getLeagueView(
   // Contact numbers and payment receipts are for the organisers' records only
   // — never expose them to anyone who isn't running this league
   const safePlayers = canManage ? roster : roster.map(stripOrganizerFields);
+  // The awards API's rule: anyone on a public league, members on a private one.
+  // Every kind of member is covered — the creator and co-organizers by
+  // `canManage`, card holders by `hasJoined`.
+  const awardsVisible = league.isPublic || canManage || hasJoined;
   const safeOfficials = canManage ? officials : officials.map((o) => ({ ...o, contactNumber: null }));
   // Co-organizer names/photos are public (they're shown as badges), but their
   // emails are only the creator's business — they power the manage list
@@ -70,6 +74,7 @@ export async function getLeagueView(
   // trimmed — the slots-filled meter reads it rather than `players.length`.
   return {
     ...safeLeague, isCreator, canManage, hasJoined, ledgerPublished, liveAuction,
+    recentAwards: awardsVisible ? awards.awards : [], awardCount: awardsVisible ? awards.total : 0,
     registeredPlayers: players.length, rosterHidden, coOrganizers: safeCoOrganizers,
     players: safePlayers, teams, officials: safeOfficials,
   };

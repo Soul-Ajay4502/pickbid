@@ -254,6 +254,43 @@ export interface Sponsor {
 }
 
 /**
+ * An honour the organizers hand out — Winners, Runners-up, MVP, Best Bowler or
+ * any title they choose. Organizers write them; everyone who can see the
+ * league reads them.
+ */
+export interface LeagueAward {
+  id: string;
+  leagueId: string;
+  title: string;
+  /**
+   * Who received it, as written when the award was saved. Kept even after a
+   * linked team or card is deleted; empty means not announced yet. Prefer
+   * `player.name` / `team.name` when present — they track renames.
+   */
+  recipientName: string;
+  teamId: string | null;
+  playerId: string | null;
+  /** The linked team as it is now, or null when unlinked or since deleted. */
+  team: { name: string; colorHex: string } | null;
+  /**
+   * The linked card as it is now, or null when unlinked or since deleted —
+   * with the team it plays for, when it has one.
+   */
+  player: { name: string; photo: string; teamName: string | null; teamColor: string | null } | null;
+  /** A short line such as "412 runs in 9 matches" or "₹25,000 + trophy". */
+  details: string | null;
+  position: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Shape returned by GET /api/leagues/[id]/awards */
+export interface LeagueAwardsResponse {
+  canManage: boolean;
+  awards: LeagueAward[];
+}
+
+/**
  * A league's optional income & expense sheet, written as markdown by the
  * organizers (registration fees collected, sponsorship received, ground rent,
  * trophies, …). Entirely opt-in: most leagues never create one, and one that
@@ -583,6 +620,14 @@ export interface LeagueWithPlayers extends Omit<League, 'creatorId'> {
    * create one), so this is only consulted for everyone else.
    */
   ledgerPublished: boolean;
+  /**
+   * The three most recently added awards, newest first, for the overview's
+   * preview. Empty when there are none or this viewer may not see them (a
+   * private league's awards are for its members, as on the awards API).
+   */
+  recentAwards: LeagueAward[];
+  /** How many awards the league has in all — the preview's "View all" count. */
+  awardCount: number;
   /**
    * Set only while an auction is actually being run right now. It drives the
    * LIVE banner and its resume/watch links — without it the running auction is

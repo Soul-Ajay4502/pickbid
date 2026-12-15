@@ -263,6 +263,17 @@ everyone who can't manage the league — the platform owner included in "can
 manage", since the owner console is an organizer-grade view. Any new endpoint
 returning players must do the same.
 
+**League awards are organizer-written and league-readable.** `league_awards`
+holds honours with a free-text title (Winners, MVP, anything). Writes go
+through `requireLeagueManager`; the GET is open on a public league and
+members-only on a private one, and the sidebar offers the link on the same
+rule. An award may link a team or a card of *this* league (the store checks)
+but always stores `recipientName` too — the links are `SET NULL` on delete,
+and the honour must still name its winner after that. They are hand-written,
+unlike the derived match awards and MVP table in `scoring/awards.ts`; don't
+compute one from the other. A clone doesn't copy them — a new season has its
+own.
+
 **Ledger visibility is membership-based, not `isPublic`-based.** Organizers read
 and write drafts, league members read once published, everyone else gets 403 —
 even on a public league. A league with no ledger answers `200 { exists: false }`,

@@ -85,6 +85,9 @@ shared with a single link. It runs in any modern browser with no app install.
   match (the best performer from the side that didn't win), all from impact
   points that price each run, wicket and catch against that match's own
   scoring rate; the same points add up to a season MVP table.
+- **League awards** — organizers record winners, runners-up, semi-finalists,
+  MVP, best batter, best bowler or any honour they name, for a team, a player
+  or anyone else; everyone in the league sees the list.
 - **League ledger** — an optional income and expense sheet for organizers.
 - **Identity and payment proof** — players can add a photo of an ID to their
   profile once, and attach an entry-fee receipt when they register. Organizers

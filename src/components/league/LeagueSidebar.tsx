@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import {
   LayoutGrid, UserPlus, Users, BarChart2, Activity, Trophy, Handshake, ShieldCheck,
   ReceiptText, Palette, Globe, Lock, CopyPlus, RotateCcw, Award, Eye, EyeOff, Trash2,
-  ChevronDown, Settings2, UserRoundPlus, BarChart3, FileSpreadsheet, Images, Radio,
+  ChevronDown, Settings2, UserRoundPlus, BarChart3, FileSpreadsheet, Images, Radio, Medal,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
@@ -106,6 +106,10 @@ export default function LeagueSidebar({
             href: `${base}/stats`, label: 'Player Stats', Icon: BarChart3,
             title: 'Batting, bowling and fielding boards from matches scored ball by ball',
           },
+          {
+            href: `${base}/awards`, label: 'Awards', Icon: Medal,
+            title: 'Winners, runners-up, MVP and any other honours you hand out',
+          },
         ],
       },
       {
@@ -138,9 +142,15 @@ export default function LeagueSidebar({
             { href: `${base}/analytics`, label: 'Analytics', Icon: Activity },
             { href: `${base}/leaderboard`, label: 'Leaderboard', Icon: Trophy },
             { href: `${base}/stats`, label: 'Player Stats', Icon: BarChart3 },
+            { href: `${base}/awards`, label: 'Awards', Icon: Medal },
             { href: `${base}/sponsors`, label: 'Sponsors', Icon: Handshake },
           ],
         }]
+        : []),
+      // A private league's awards are for its members — the awards API's rule.
+      // On a public one they're already under Explore.
+      ...(nav.isMember && !nav.isPublic
+        ? [{ items: [{ href: `${base}/awards`, label: 'Awards', Icon: Medal }] }]
         : []),
       // Members only, and only once the organizers published something — the
       // same rule the ledger API enforces, so this never offers a 403.

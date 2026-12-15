@@ -56,7 +56,7 @@ Platform-wide analytics and moderation, plus the support inbox.
 Private bronze, silver and gold badges and a weekly streak.
 
 **📄 Exports & extras**<br/>
-Squad PDFs and posters, participation certificates, a league ledger, ID and fee-receipt checks, WhatsApp sharing, PWA, and light and dark themes.
+Squad PDFs and posters, participation certificates, league awards (winners, MVP or any honour you name), a league ledger, ID and fee-receipt checks, WhatsApp sharing, PWA, and light and dark themes.
 
 </td>
 </tr>

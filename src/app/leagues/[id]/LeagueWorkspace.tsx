@@ -12,6 +12,7 @@ import CertificateDownloadButtons from '@/components/CertificateDownloadButtons'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import LiveAuctionBanner from '@/components/league/LiveAuctionBanner';
 import SquadPosterDialog from '@/components/league/SquadPosterDialog';
+import RecentAwards from '@/components/league/RecentAwards';
 import { useLeagueRevision, useLeagueScroller } from '@/components/league/LeagueChrome';
 import type { LeagueWithPlayers, UserProfile, Player, LiveAuctionSummary } from '@/lib/types';
 import { generateToken, copyToClipboard, hashCardToken } from '@/lib/utils';
@@ -666,6 +667,15 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   // A trimmed roster can look "all resolved" off a single card, so the
   // completed-auction banner is only offered to viewers seeing everyone
   const auctionCompleted = !rosterHidden && data.teams.length > 0 && hasAuctionData && allResolved;
+  // Every team at its maximum: no one can buy, even if some cards were never
+  // put up. `maxPlayers` is the effective league-wide limit `getTeams` maps.
+  const squadsFull = !rosterHidden && data.teams.length > 0 && data.teams.every(
+    (t) => data.players.filter((p) => p.teamId === t.id).length >= t.maxPlayers,
+  );
+  // Either way the auction is over, so joining and starting one are offered no
+  // more. A live broadcast still gets its Resume button, so a running auction
+  // is never stranded.
+  const auctionOver = auctionCompleted || squadsFull;
   // Hide the card grid behind the "completed" banner until the viewer asks to see it
   const playersHidden = auctionCompleted && !showPlayers;
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -777,7 +787,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           {/* Primary actions — on phones, stacked full-width and thumb-sized,
               so no label ever wraps inside a half-width button */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0 empty:hidden *:whitespace-nowrap max-sm:flex-col max-sm:items-stretch max-sm:*:h-12 max-sm:*:justify-center">
-            {showAddCard && (
+            {showAddCard && !auctionOver && (
               hasJoined ? null : profile ? (
                 <button
                   onClick={joinNeedsForm ? () => router.push(selfRegisterUrl) : handleJoin}
@@ -804,7 +814,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                 </button>
               ) : null
             )}
-            {canManage && data.players.length > 0 && (
+            {canManage && data.players.length > 0 && (!auctionOver || liveAuction) && (
               <button
                 onClick={() => router.push(`/leagues/${id}/auction`)}
                 // Same radius as `.clay .btn-premium`, its neighbour
@@ -936,6 +946,9 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
       </div>
 
       <Separator className="mb-6" />
+
+      {/* Latest awards — renders nothing until there is one */}
+      <RecentAwards leagueId={id} awards={data.recentAwards} total={data.awardCount} />
 
       {/* Search */}
       {data.players.length > 0 && !playersHidden && (

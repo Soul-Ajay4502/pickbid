@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from './db';
-import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueCoOrganizerModel, LeagueLedgerModel } from './models';
+import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueAwardModel, LeagueCoOrganizerModel, LeagueLedgerModel } from './models';
 import { calcStandings } from './standings';
 import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
 import { CARD_TEMPLATES } from './templates';
@@ -11,7 +11,8 @@ import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from 
 import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
 import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
-import type { ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
+import type { AwardInput } from './awardInput';
+import type { ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -981,6 +982,155 @@ export async function updateSponsor(
 export async function deleteSponsor(id: string): Promise<boolean> {
   const deleted = await SponsorModel.destroy({ where: { id } });
   return deleted > 0;
+}
+
+// ── Awards ────────────────────────────────────────────────────────────────────
+
+/** A rejected award write the caller can fix — answered as a 400/409, not a 500. */
+export class AwardError extends Error {}
+
+/** Enough for any real prize list, and a ceiling on a runaway client. */
+export const MAX_LEAGUE_AWARDS = 50;
+
+/**
+ * Maps rows to awards with their linked team and card as they are now. The
+ * lookups are scoped to the league as well as the ids, so a stale id can never
+ * surface another league's team or card.
+ */
+async function toAwards(leagueId: string, rows: LeagueAwardModel[]): Promise<LeagueAward[]> {
+  if (rows.length === 0) return [];
+  const playerIds = [...new Set(rows.map((r) => r.playerId).filter((v): v is string => !!v))];
+  // All of the league's teams in one go — a league has a handful, and a player
+  // award needs its winner's team as well as the team awards' own — so both
+  // lookups run in parallel rather than players-then-teams.
+  const [teams, players] = await Promise.all([
+    TeamModel.findAll({ where: { leagueId }, attributes: ['id', 'name', 'colorHex'] }),
+    playerIds.length
+      ? PlayerModel.findAll({ where: { id: playerIds, leagueId }, attributes: ['id', 'name', 'photo', 'teamId'] })
+      : [],
+  ]);
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+  const playerById = new Map(players.map((p) => [p.id, p]));
+  return rows.map((row) => {
+    const team = row.teamId ? teamById.get(row.teamId) : undefined;
+    const player = row.playerId ? playerById.get(row.playerId) : undefined;
+    const playerTeam = player?.teamId ? teamById.get(player.teamId) : undefined;
+    return {
+      id:            row.id,
+      leagueId:      row.leagueId!,
+      title:         row.title,
+      recipientName: row.recipientName ?? '',
+      teamId:        row.teamId ?? null,
+      playerId:      row.playerId ?? null,
+      team:          team ? { name: team.name, colorHex: team.colorHex } : null,
+      player:        player
+        ? {
+          name: player.name, photo: player.photo ?? '',
+          teamName: playerTeam?.name ?? null, teamColor: playerTeam?.colorHex ?? null,
+        }
+        : null,
+      details:       row.details ?? null,
+      position:      row.position,
+      createdAt:     row.createdAt?.toISOString() ?? new Date().toISOString(),
+      updatedAt:     row.updatedAt?.toISOString() ?? new Date().toISOString(),
+    };
+  });
+}
+
+/**
+ * Checks a linked team or card belongs to this league and snapshots its name
+ * into `recipientName`, so the award still names them if the link is later
+ * nulled by a delete.
+ */
+async function resolveAwardRecipient(
+  leagueId: string,
+  input: AwardInput,
+): Promise<Pick<LeagueAwardModel, 'recipientName' | 'teamId' | 'playerId'>> {
+  if (input.teamId) {
+    const team = await TeamModel.findOne({ where: { id: input.teamId, leagueId }, attributes: ['name'] });
+    if (!team) throw new AwardError('That team is not in this league');
+    return { recipientName: team.name, teamId: input.teamId, playerId: null };
+  }
+  if (input.playerId) {
+    const player = await PlayerModel.findOne({ where: { id: input.playerId, leagueId }, attributes: ['name'] });
+    if (!player) throw new AwardError('That player is not in this league');
+    return { recipientName: player.name, teamId: null, playerId: input.playerId };
+  }
+  return { recipientName: input.recipientName, teamId: null, playerId: null };
+}
+
+export async function getAwards(leagueId: string): Promise<LeagueAward[]> {
+  const rows = await LeagueAwardModel.findAll({
+    where: { leagueId },
+    order: [['position', 'ASC'], ['createdAt', 'ASC']],
+  });
+  return toAwards(leagueId, rows);
+}
+
+/** The most recently added awards, newest first, and how many there are in all. */
+export async function getRecentAwards(leagueId: string, limit: number): Promise<{ awards: LeagueAward[]; total: number }> {
+  const [rows, total] = await Promise.all([
+    LeagueAwardModel.findAll({ where: { leagueId }, order: [['createdAt', 'DESC']], limit }),
+    LeagueAwardModel.count({ where: { leagueId } }),
+  ]);
+  return { awards: await toAwards(leagueId, rows), total };
+}
+
+/** Adds an award at the end of the list. */
+export async function createAward(leagueId: string, input: AwardInput): Promise<LeagueAward> {
+  const recipient = await resolveAwardRecipient(leagueId, input);
+  const [count, last] = await Promise.all([
+    LeagueAwardModel.count({ where: { leagueId } }),
+    LeagueAwardModel.max<number, LeagueAwardModel>('position', { where: { leagueId } }),
+  ]);
+  if (count >= MAX_LEAGUE_AWARDS) throw new AwardError(`A league can have at most ${MAX_LEAGUE_AWARDS} awards`);
+  const row = await LeagueAwardModel.create({
+    id:       uuidv4(),
+    leagueId,
+    title:    input.title,
+    details:  input.details,
+    // Two simultaneous adds can share a position; `getAwards` breaks the tie
+    // by creation time, so the order is still stable.
+    position: (last ?? -1) + 1,
+    ...recipient,
+  });
+  const [award] = await toAwards(leagueId, [row]);
+  return award;
+}
+
+/** Replaces an award's content, keeping its place. Null when it isn't in this league. */
+export async function updateAward(leagueId: string, awardId: string, input: AwardInput): Promise<LeagueAward | null> {
+  const row = await LeagueAwardModel.findOne({ where: { id: awardId, leagueId } });
+  if (!row) return null;
+  const recipient = await resolveAwardRecipient(leagueId, input);
+  await row.update({ title: input.title, details: input.details, ...recipient, updatedAt: new Date() });
+  const [award] = await toAwards(leagueId, [row]);
+  return award;
+}
+
+export async function deleteAward(leagueId: string, awardId: string): Promise<boolean> {
+  const deleted = await LeagueAwardModel.destroy({ where: { id: awardId, leagueId } });
+  return deleted > 0;
+}
+
+/**
+ * Sets the display order. `ids` must be exactly this league's awards — a list
+ * built before another organizer added or removed one is refused, rather than
+ * leaving that award with a stale position.
+ */
+export async function reorderAwards(leagueId: string, ids: string[]): Promise<LeagueAward[]> {
+  await sequelize.transaction(async (transaction) => {
+    const rows = await LeagueAwardModel.findAll({
+      where: { leagueId }, attributes: ['id'], transaction, lock: transaction.LOCK.UPDATE,
+    });
+    const current = new Set(rows.map((r) => r.id));
+    if (ids.length !== current.size || new Set(ids).size !== ids.length || !ids.every((id) => current.has(id))) {
+      throw new AwardError('The award list changed — reload and try again');
+    }
+    await Promise.all(ids.map((id, position) =>
+      LeagueAwardModel.update({ position }, { where: { id, leagueId }, transaction })));
+  });
+  return getAwards(leagueId);
 }
 
 // ── Ledger (income & expense) ─────────────────────────────────────────────────
