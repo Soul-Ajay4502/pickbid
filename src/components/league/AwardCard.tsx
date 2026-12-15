@@ -319,14 +319,20 @@ interface AwardCardProps {
  * these cards are server-rendered above the fold, and Chrome doesn't count an
  * element towards LCP while its opacity is 0.
  */
+// The diagonal top edge of the name panel, broadcast lower-third style.
+const SLAB_CLIP = 'polygon(0 22px, 100% 0, 100% 100%, 0 100%)';
+const STRIPE_CLIP = 'polygon(0 14px, 100% -8px, 100% 100%, 0 100%)';
+
 export default function AwardCard({
   award, corner, cta, href, highlight, className, index = 0, reveal = true, layoutId,
 }: AwardCardProps) {
   const tone = awardToneStyle(award.title);
   const name = awardRecipient(award);
-  const sub = awardSubline(award);
   const photo = award.player?.photo;
-  const teamColor = award.team?.colorHex ?? null;
+  // The poster is painted in the winner's team colour; the award's own colour
+  // stands in for a winner with no team, or an award not yet announced.
+  const teamName = award.player?.teamName ?? null;
+  const paint = award.player?.teamColor ?? award.team?.colorHex ?? tone.sparks[1];
   const celebrated = CELEBRATED.has(awardTone(award.title));
   const reduceMotion = useReducedMotion();
   const tilt = useTilt(7);
@@ -347,69 +353,63 @@ export default function AwardCard({
         style={{ rotateX: tilt.rotateX, rotateY: tilt.rotateY, transformPerspective: 900 }}
         whileHover={{ y: -6 }}
         transition={{ type: 'spring', bounce: 0.3, visualDuration: 0.35 }}
-        className={cn(
-          'group relative h-full flex flex-col overflow-hidden rounded-3xl border-2 bg-card shadow-sm',
-          'transition-shadow duration-300 hover:shadow-2xl',
-          tone.border,
-        )}
+        className="group relative h-full flex flex-col overflow-hidden rounded-3xl bg-white shadow-lg ring-1 ring-black/10 transition-shadow duration-300 hover:shadow-2xl"
       >
-        {/* Hero: the winner's photo, or their team's colour, edge to edge */}
-        <div className="relative aspect-[5/4] overflow-hidden">
+        {/* Poster: team colour, diagonal light bands and a halftone, with the winner cut out on top */}
+        <div className="relative aspect-[4/3.7] overflow-hidden"
+          style={{ background: `linear-gradient(155deg, ${paint} 0%, color-mix(in oklab, ${paint} 62%, black) 100%)` }}>
+          <div aria-hidden className="absolute -left-1/4 top-[8%] h-[34%] w-[150%] -rotate-[18deg] bg-white/15" />
+          <div aria-hidden className={cn('absolute -left-1/4 top-[46%] h-[9%] w-[150%] -rotate-[18deg] bg-linear-to-r opacity-80', tone.metal)} />
+          <div aria-hidden className="absolute inset-0 opacity-40 [background-image:radial-gradient(rgb(255_255_255/0.35)_1.2px,transparent_1.6px)] [background-size:9px_9px] [mask-image:linear-gradient(135deg,black,transparent_60%)]" />
+          <motion.span aria-hidden style={{ x: tilt.markX, y: tilt.markY }}
+            className="absolute pointer-events-none -right-8 top-6 w-40 h-40">
+            <tone.Icon className="w-full h-full rotate-12 text-white opacity-[0.14]" />
+          </motion.span>
+
           {!name ? (
-            <div className={cn('absolute inset-0 bg-linear-to-br opacity-25', tone.metal)} />
+            <div className="absolute inset-0 flex items-center justify-center pb-6">
+              <span className="text-[7rem] leading-none font-black italic text-white/85 drop-shadow-[0_6px_0_rgb(0_0_0/0.18)]">?</span>
+            </div>
           ) : photo ? (
             <span
-              className="absolute inset-0 bg-cover bg-[center_20%] transition-transform duration-700 ease-out group-hover:scale-105"
-              style={{ backgroundImage: `url("${cloudinaryImage(photo, { w: 720, h: 576 })}")` }}
+              className="absolute inset-x-0 top-0 bottom-0 bg-cover bg-[center_15%] origin-bottom transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+              style={{ backgroundImage: `url("${cloudinaryImage(photo, { w: 720, h: 666 })}")` }}
             />
           ) : (
-            <div
-              className={cn('absolute inset-0 flex items-start justify-center pt-[16%]', !teamColor && 'bg-linear-to-br', !teamColor && tone.metal)}
-              style={teamColor ? { background: `radial-gradient(120% 90% at 30% 15%, ${teamColor}, color-mix(in oklab, ${teamColor} 45%, black))` } : undefined}
-            >
-              <span className="font-black text-white/90 drop-shadow-lg text-5xl sm:text-7xl tracking-tight transition-transform duration-700 group-hover:scale-110">
+            <div className="absolute inset-0 flex items-center justify-center pb-8">
+              <span className="font-black italic text-white text-7xl sm:text-8xl tracking-tighter drop-shadow-[0_6px_0_rgb(0_0_0/0.2)] transition-transform duration-700 group-hover:scale-110">
                 {initials(name)}
               </span>
             </div>
           )}
-          {!name && (
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="w-20 h-20 rounded-full border-2 border-dashed border-foreground/30 bg-background/40 backdrop-blur-sm flex items-center justify-center text-4xl font-black text-foreground/50">?</span>
-            </div>
-          )}
 
-          {/* The watermark drifts against the tilt; the glare follows the pointer */}
-          <motion.span aria-hidden style={{ x: tilt.markX, y: tilt.markY }}
-            className="absolute pointer-events-none -right-6 -bottom-6 w-36 h-36 mix-blend-overlay">
-            <tone.Icon className="w-full h-full -rotate-12 text-white opacity-30" />
-          </motion.span>
+          {/* Pointer glare, and the foil sweep: once on arrival for the headline honours, and on every hover */}
           <motion.div aria-hidden className="absolute inset-0 pointer-events-none"
             style={{ background: tilt.glare, opacity: tilt.glareOpacity }} />
-          {/* Foil sweep — once on arrival for the headline honours, and on every hover */}
           <motion.span aria-hidden
-            className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/35 to-transparent pointer-events-none"
+            className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/40 to-transparent pointer-events-none"
             initial={{ x: '-120%' }}
             whileInView={celebrated && !reduceMotion ? { x: '420%' } : undefined}
             viewport={{ once: true, amount: 0.6 }}
             transition={{ duration: 1.3, delay: 0.5, ease: [0.16, 1, 0.3, 1] }} />
           <div aria-hidden
-            className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-[400%] transition-transform duration-1000 ease-out" />
+            className="absolute inset-y-0 -left-1/2 w-1/2 -skew-x-12 bg-linear-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover:translate-x-[400%] transition-transform duration-1000 ease-out" />
 
-          {/* Fades the hero into the card, so the name below reads on any photo */}
-          <div aria-hidden className="absolute inset-x-0 bottom-0 h-2/3 bg-linear-to-t from-card via-card/60 to-transparent" />
-
-          {/* Medal and title, pinned over the photo */}
-          <div className="absolute top-2.5 left-2.5 right-20 flex items-center gap-1.5 min-w-0">
-            <motion.span
-              className={cn('w-8 h-8 shrink-0 rounded-full bg-linear-to-br flex items-center justify-center text-white shadow-lg ring-2 ring-white/30', tone.metal)}
-              initial={{ scale: 0, rotate: -60 }}
-              whileInView={{ scale: 1, rotate: 0 }}
-              viewport={{ once: true }}
-              transition={{ type: 'spring', bounce: 0.55, visualDuration: 0.5, delay: 0.25 }}
-            >
-              <tone.Icon className="w-4 h-4 drop-shadow" />
-            </motion.span>
-          </div>
+          {/* The award itself, as a broadcast tag along the foot of the poster — clear of the corner controls, so it never truncates */}
+          <motion.div
+            className="absolute bottom-11 left-3 max-w-[calc(100%-1.5rem)] flex items-stretch min-w-0 drop-shadow-lg"
+            initial={{ x: -24, skewX: -10 }}
+            whileInView={{ x: 0, skewX: -10 }}
+            viewport={{ once: true }}
+            transition={{ type: 'spring', bounce: 0.4, visualDuration: 0.5, delay: 0.2 }}
+          >
+            <span className={cn('shrink-0 flex items-center justify-center w-8 bg-linear-to-br text-white rounded-l-md', tone.metal)}>
+              <tone.Icon className="w-4 h-4 skew-x-[10deg] drop-shadow" />
+            </span>
+            <span className="min-w-0 flex items-center bg-neutral-950 text-white rounded-r-md px-2.5 py-1.5">
+              <span className="skew-x-[10deg] line-clamp-2 break-words leading-tight text-[10px] sm:text-[11px] font-black uppercase italic tracking-[0.12em]">{award.title}</span>
+            </span>
+          </motion.div>
         </div>
 
         {highlight && (
@@ -424,34 +424,29 @@ export default function AwardCard({
         )}
         {corner && <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1">{corner}</div>}
 
-        {/* Body overlaps the faded hero */}
-        <div className="relative -mt-12 flex flex-1 flex-col gap-2 px-3.5 sm:px-5 pb-4 sm:pb-5">
-          <span className={cn(
-            'self-start inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] ring-1 backdrop-blur-md',
-            tone.chip,
-          )}>
-            <span className="truncate">{award.title}</span>
-          </span>
-          <h3 className={cn('font-black tracking-tight leading-[1.1] text-lg sm:text-2xl line-clamp-2 break-words',
-            !name && 'text-muted-foreground')}>
-            {name || 'To be announced'}
-          </h3>
-          {sub && (
-            <span className="self-start inline-flex max-w-full items-center gap-1.5 rounded-full bg-muted/70 px-2.5 py-1 text-[11px] font-bold text-muted-foreground">
-              {sub.color && <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: sub.color }} />}
-              <span className="truncate">{sub.text}</span>
-            </span>
-          )}
-          {award.details && (
-            <div className="relative mt-auto overflow-hidden rounded-xl border border-border/70 bg-background/50 pl-3.5 pr-3 py-2">
-              <span aria-hidden className={cn('absolute inset-y-0 left-0 w-1 bg-linear-to-b', tone.metal)} />
-              <p className="text-xs sm:text-sm font-bold leading-snug tabular-nums line-clamp-2">{award.details}</p>
-            </div>
-          )}
-          {cta && <div className="relative z-20 mt-auto pt-1">{cta}</div>}
+        {/* Name panel: a diagonal lower third over the poster, edged in the award's metal */}
+        <div className="relative -mt-9 flex-1 flex flex-col">
+          <div aria-hidden className={cn('absolute inset-0 bg-linear-to-r', tone.metal)} style={{ clipPath: STRIPE_CLIP }} />
+          <div className="relative flex-1 flex flex-col gap-1.5 bg-white text-neutral-950 px-3.5 sm:px-5 pt-8 pb-4"
+            style={{ clipPath: SLAB_CLIP }}>
+            <h3 className={cn('font-black italic uppercase tracking-tight leading-[0.95] text-xl sm:text-[1.7rem] line-clamp-2 break-words',
+              !name && 'text-neutral-400')}>
+              {name || 'To be announced'}
+            </h3>
+            {(teamName || award.team) && (
+              <span className="inline-flex max-w-full items-center gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-neutral-500">
+                <span className="w-3 h-3 shrink-0 -skew-x-12" style={{ background: paint }} />
+                <span className="truncate">{teamName ?? 'Team award'}</span>
+              </span>
+            )}
+            {award.details && (
+              <p className="self-start max-w-full mt-1 -skew-x-6 bg-neutral-950 text-white px-2.5 py-1 rounded-md text-xs sm:text-sm font-black italic tabular-nums line-clamp-2">
+                <span className="inline-block skew-x-6">{award.details}</span>
+              </p>
+            )}
+            {cta && <div className="relative z-20 mt-auto pt-1.5">{cta}</div>}
+          </div>
         </div>
-        {/* A thin metal edge along the base, in the award's colour */}
-        <span aria-hidden className={cn('h-1 w-full bg-linear-to-r', tone.metal)} />
       </motion.article>
     </motion.div>
   );
