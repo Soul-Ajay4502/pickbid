@@ -16,7 +16,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 animate-fade-in-up">
       <h1 className="text-3xl font-black tracking-tight text-gradient-green mb-2">Privacy Policy</h1>
-      <p className="text-xs text-muted-foreground/60 mb-8">Last updated: 7 July 2026</p>
+      <p className="text-xs text-muted-foreground/60 mb-8">Last updated: 16 December 2026</p>
 
       <div className="space-y-5 text-sm text-muted-foreground leading-relaxed">
         <h2 className="text-lg font-bold text-foreground">What we collect</h2>
@@ -37,6 +37,15 @@ export default function PrivacyPage() {
             Analytics and Speed Insights to understand aggregate usage and
             performance. This data is anonymized and does not build advertising
             profiles.
+          </li>
+          <li>
+            <strong className="text-foreground">Account activity.</strong> When you
+            are signed in, we record the days you use Pickbid and the actions you
+            take, such as signing in, creating a league, adding a player or
+            recording a sale, with the time and the league involved. This is linked
+            to your account. Only the Pickbid team can see this log, and we use it
+            to understand how the app is used and to provide support. It is deleted
+            if your account is deleted.
           </li>
         </ul>
 
