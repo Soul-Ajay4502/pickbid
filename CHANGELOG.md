@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.16.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.15.0...v0.16.0) (2026-12-16)
+
+
+### Features
+
+* add awards feature to league management ([32a8fd6](https://github.com/Soul-Ajay4502/pickbid/commit/32a8fd6bf2bef54afcd70007f1aa1ca22c8342bb))
+* add card rights management and enhance photo handling in PlayerCard component ([2787808](https://github.com/Soul-Ajay4502/pickbid/commit/278780811958181dc4582f2de123c168980c8114))
+* add code quality standards to AGENTS.md for improved development practices ([2ea73af](https://github.com/Soul-Ajay4502/pickbid/commit/2ea73af8869177ba8583210dfa9f16f22b578de3))
+* add LeagueArt and LeagueFocus components for league display ([5620ecc](https://github.com/Soul-Ajay4502/pickbid/commit/5620ecceb8639d188e6b09a7e2195f2476c17d30))
+* add player card styles and components ([81601e1](https://github.com/Soul-Ajay4502/pickbid/commit/81601e18ebfb339a40accd4dbcb8d424b658848d))
+* **admin:** enhance mobile UI and improve component structure for better responsiveness ([9fa33e3](https://github.com/Soul-Ajay4502/pickbid/commit/9fa33e303037f1703caa6692ca9274382cb755b5))
+* **chat:** enhance conversation handling and introduce sold card notifications ([26b7ad6](https://github.com/Soul-Ajay4502/pickbid/commit/26b7ad6fa854e7fb66a28a2b64016ba8998060f3))
+* **chat:** implement chat functionality with support for direct and group conversations ([0b21050](https://github.com/Soul-Ajay4502/pickbid/commit/0b210500b67423230c5674de14ca8ad9151f54e9))
+* **console:** implement separate console app with its own manifest and icon ([8b1965f](https://github.com/Soul-Ajay4502/pickbid/commit/8b1965f2b4c51669355c8924b2c0529ee15ff4a8))
+* enhance Admin types with additional properties for leagues, users, and analytics ([c5bab90](https://github.com/Soul-Ajay4502/pickbid/commit/c5bab90cf05d326cf64c5ec614116ff8f3b983d7))
+* enhance AwardCard component with improved styling and layout for better visual presentation ([7e2e19e](https://github.com/Soul-Ajay4502/pickbid/commit/7e2e19e7a27f8145df5a2587538d72d09a3574dd))
+* implement activity logging for user actions across various routes ([e4769a9](https://github.com/Soul-Ajay4502/pickbid/commit/e4769a931541b4651b832b3bb5cf3245280f2650))
+* refactor player token handling to use hashed tokens ([d4e22e6](https://github.com/Soul-Ajay4502/pickbid/commit/d4e22e6d44cd2e603dcb88679d0b7d120ba5b246))
+
+
+### Bug Fixes
+
+* **admin:** stop the chart's hidden table stretching the page ([5ed4a7e](https://github.com/Soul-Ajay4502/pickbid/commit/5ed4a7e04141a4a11863cacf469cd586bae76940))
+* set modelName explicitly for all Sequelize models to prevent association conflicts ([83ef3bd](https://github.com/Soul-Ajay4502/pickbid/commit/83ef3bd48e51d0c264b1d07d9133a342f5f9eb06))
+* update DialogContent layout to use grid for better responsiveness ([4cd869a](https://github.com/Soul-Ajay4502/pickbid/commit/4cd869ab75eb2d164f6a7ed6b313b219a9402c91))
+* update Image component structure for improved rendering and maintainability ([27ed752](https://github.com/Soul-Ajay4502/pickbid/commit/27ed752c6564a2e74d7f8fc7c34550cc26545d9e))
+
+
+### Documentation
+
+* **privacy:** describe the per-account activity log ([dba6aba](https://github.com/Soul-Ajay4502/pickbid/commit/dba6aba68ecc3bbdff61a89689bed32c6384650d))
+
 ## [0.15.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.14.0...v0.15.0) (2026-11-30)
 
 
