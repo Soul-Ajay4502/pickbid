@@ -557,12 +557,16 @@ export function ActivityChart({ title, points, values, unit, height = 200, summa
         <span>{shortDay(points[Math.floor(points.length / 2)].date)}</span>
         <span>{shortDay(points[points.length - 1].date)}</span>
       </div>
-      {/* The table view: every bar's value without needing to hover */}
-      <table className="sr-only">
-        <caption>{title}, per day</caption>
-        <thead><tr><th>Day</th><th>{unit}</th></tr></thead>
-        <tbody>{values.map((v, i) => <tr key={points[i].date}><td>{shortDay(points[i].date)}</td><td>{v}</td></tr>)}</tbody>
-      </table>
+      {/* The table view: every bar's value without needing to hover. Hidden by a
+          wrapper, because a table ignores sr-only's 1px height and its rows
+          would stretch the page */}
+      <div className="sr-only">
+        <table>
+          <caption>{title}, per day</caption>
+          <thead><tr><th>Day</th><th>{unit}</th></tr></thead>
+          <tbody>{values.map((v, i) => <tr key={points[i].date}><td>{shortDay(points[i].date)}</td><td>{v}</td></tr>)}</tbody>
+        </table>
+      </div>
     </div>
   );
 }
