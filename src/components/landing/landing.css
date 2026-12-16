@@ -468,67 +468,43 @@
 
   /* ── Card rail: full-bleed, starting on the page's own margin ── */
   .ld-rail {
-    --rail: 0.7;
     --edge: 1rem;
+    --gap: 1rem;
     display: flex;
-    gap: 1.75rem;
+    gap: var(--gap);
     overflow-x: auto;
-    padding: 2.5rem var(--edge) 1.5rem;
+    padding: 2.25rem var(--edge) 1.5rem;
     scroll-padding-inline: var(--edge);
     scroll-snap-type: x proximity;
     scrollbar-width: thin;
     scrollbar-color: var(--ld-line) transparent;
-    background: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--ld-blue) 22%, transparent), transparent);
   }
-  @media (min-width: 40rem) { .ld-rail { --edge: 1.5rem; } }
-  @media (min-width: 64rem) { .ld-rail { --rail: 0.8; --edge: max(2rem, calc((100vw - 80rem) / 2 + 2rem)); } }
+  .ld-rail > li { flex: 0 0 17rem; scroll-snap-align: start; }
+  @media (min-width: 40rem) { .ld-rail { --edge: 1.5rem; --gap: 1.5rem; } }
+  @media (min-width: 64rem) {
+    /* In % rather than vw, which counts the scrollbar and drifts off the heading. */
+    .ld-rail { --edge: max(2rem, calc((100% - 80rem) / 2 + 2rem)); }
+    /* Four to a row, flush with both edges of the heading above. */
+    .ld-rail > li { flex-basis: calc((100% - 3 * var(--gap)) / 4); }
+  }
 
-  /* ── Collector's cards: foil that catches the light, on a lit stand ── */
-  .ld-collect { position: relative; display: block; width: calc(340px * var(--rail)); border-radius: 1rem; }
-  .ld-foil {
-    --px: 0.5;
-    --py: 0.5;
-    position: relative;
-    z-index: 1;
-    border-radius: calc(18px * var(--rail));
-    transform: perspective(900px) rotateY(calc((var(--px) - 0.5) * 20deg)) rotateX(calc((0.5 - var(--py)) * 14deg));
-    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
-    box-shadow: 0 0 0 1px rgba(var(--lot-rgb), 0.5), 0 0 46px -10px rgba(var(--lot-rgb), 0.7), 0 34px 40px -24px var(--ld-shade);
+  /* ── Player profiles: the photo does the work, the sale sits under it ── */
+  .ld-profile {
+    display: block;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+    box-shadow: 0 18px 30px -24px var(--ld-shade);
+    transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
   }
-  .ld-collect:hover .ld-foil { box-shadow: 0 0 0 1px rgba(var(--lot-rgb), 0.9), 0 0 80px -8px rgba(var(--lot-rgb), 0.9), 0 40px 46px -22px var(--ld-shade); }
-  .ld-foil::before,
-  .ld-foil::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; }
-  /* Rainbow foil. It drifts on its own, and slides with the tilt. */
-  .ld-foil::before {
-    background: linear-gradient(115deg, transparent 22%, #ff5f7a 34%, #ffd95a 42%, #6dffa0 50%, #5ac8ff 58%, #c87aff 66%, transparent 78%) calc(var(--px) * 100%) calc(var(--py) * 100%) / 300% 300%;
-    mix-blend-mode: color-dodge;
-    /* Thin over the photo: at full strength it turns faces green. */
-    mask: radial-gradient(62% 42% at 50% 37%, rgb(0 0 0 / 0.12) 62%, #000);
-    opacity: 0.3;
-    transition: opacity 0.35s ease;
-    animation: ldFoil 7s ease-in-out infinite alternate;
-  }
-  .ld-collect:hover .ld-foil::before { opacity: 0.42; animation: none; }
-  /* The floodlight's reflection. */
-  .ld-foil::after {
-    background: radial-gradient(circle at calc(var(--px) * 100%) calc(var(--py) * 100%), rgb(255 255 255 / 0.5), transparent 55%);
-    mix-blend-mode: overlay;
-    opacity: 0.5;
-  }
-  .ld-collect:hover .ld-foil::after { opacity: 1; }
-  .ld-plaque {
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    margin-top: 1.25rem;
-    padding: 0.75rem 1rem;
-    border-radius: 0.625rem;
-    border: 1px solid rgba(var(--lot-rgb), 0.4);
-    border-top: 2px solid rgb(var(--lot-rgb));
-    background: linear-gradient(to bottom, rgba(var(--lot-rgb), 0.22), var(--card) 70%);
-  }
+  .ld-profile:hover { transform: translateY(-4px); border-color: var(--ld-accent); box-shadow: 0 28px 36px -24px var(--ld-shade); }
+  .ld-profile-photo { position: relative; aspect-ratio: 4 / 5; overflow: hidden; background: var(--muted); }
+  .ld-profile-photo img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; transition: transform 0.5s ease; }
+  .ld-profile:hover .ld-profile-photo img { transform: scale(1.03); }
+  .ld-profile-photo::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(to top, rgb(5 9 28 / 0.94), rgb(5 9 28 / 0.62) 45%, transparent); }
+  .ld-profile-photo > div { z-index: 1; }
 
   /* ── FAQ ── */
   .ld-faq { border-bottom: 1px solid var(--border); }
@@ -569,5 +545,4 @@
     }
   }
 }
-@keyframes ldFoil { from { background-position: 10% 20%; } to { background-position: 90% 80%; } }
 @keyframes ldDrift { to { transform: translateY(14%) scale(1.06); } }

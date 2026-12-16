@@ -1,6 +1,5 @@
 import Link from 'next/link';
-import { Check, Eye, Link2, Trophy } from 'lucide-react';
-import { getTemplate } from '@/lib/templates';
+import { ArrowUpRight, Check, Eye, Link2, Trophy } from 'lucide-react';
 import { cloudinaryImage } from '@/lib/utils';
 import type {
   ShowcaseAuction,
@@ -8,8 +7,6 @@ import type {
   ShowcaseRoster,
   ShowcaseStandings,
 } from '@/lib/landingShowcase';
-import ScaledCard from './ScaledCard';
-import TiltCard from './TiltCard';
 import { ROLE_LABEL, rupees } from './format';
 import { SAMPLE_LEAGUE } from './samples';
 
@@ -19,35 +16,45 @@ import { SAMPLE_LEAGUE } from './samples';
    an empty frame. Samples say so, and real names are never mixed with invented
    figures. */
 
-/* ── Card rail: more real cards, each linking to its league ───────────────── */
+/* ── Card rail: more real players, each linking to their league ───────────── */
 
 /**
- * Collector's editions: every card in the metallic Foil style, whatever its
- * league picked, in the league's own colours. The plaque carries the sale.
+ * One plain profile design for everyone rather than each league's own card
+ * style: side by side, the mixed frames and colours fought each other. The hero
+ * is where the real card styles are shown.
  */
 export function CardRail({ cards }: { cards: ShowcaseCard[] }) {
   return (
     <ul className="ld-rail">
-      {cards.map((c) => {
-        const sold = c.soldPrice && c.teamName;
+      {cards.map(({ player, leagueId, leagueName, teamName, soldPrice }) => {
+        const sold = soldPrice && teamName;
         return (
-          <li key={c.player.id} className="shrink-0 snap-start">
-            <Link
-              href={`/leagues/${c.leagueId}`}
-              className="ld-collect"
-              style={{ '--lot-rgb': getTemplate(c.templateId).accentRgb } as React.CSSProperties}
-            >
-              <TiltCard className="ld-foil">
-                <ScaledCard card={{ ...c, cardStyle: 'foil' }} scaleVar="--rail" />
-              </TiltCard>
-              <div className="ld-plaque">
-                <div className="min-w-0">
-                  <p className="truncate text-[15px] font-semibold">{sold ? c.teamName : ROLE_LABEL[c.player.role]}</p>
-                  <p className="truncate text-[13px] text-muted-foreground">{c.leagueName}</p>
+          <li key={player.id}>
+            <Link href={`/leagues/${leagueId}`} className="ld-profile group">
+              <div className="ld-profile-photo">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={cloudinaryImage(player.photo, { w: 640, h: 800 })} alt="" loading="lazy" decoding="async" />
+                <div className="absolute inset-x-0 bottom-0 p-5 text-white">
+                  <p className="ld-display line-clamp-2 uppercase text-[1.75rem] leading-[1.05]">{player.name}</p>
+                  <p className="mt-1.5 text-sm text-white/85">
+                    {ROLE_LABEL[player.role]}
+                    {player.isWicketKeeper && player.role !== 'Wicket-Keeper Batter' && ', wicket-keeper'}
+                  </p>
                 </div>
-                {sold && (
-                  <p className="ld-display shrink-0 text-2xl tabular-nums text-(--ld-accent)">{rupees(c.soldPrice!)}</p>
-                )}
+              </div>
+              <div className="flex items-end justify-between gap-3 px-5 py-4">
+                <div className="min-w-0">
+                  <p className="text-[13px] text-muted-foreground">{sold ? 'Sold to' : 'Batting'}</p>
+                  <p className="mt-0.5 truncate font-semibold">{sold ? teamName : player.battingType}</p>
+                </div>
+                {sold && <p className="ld-display shrink-0 text-[1.75rem] leading-none tabular-nums">{rupees(soldPrice)}</p>}
+              </div>
+              <div className="mx-5 flex items-center gap-2.5 border-t border-border py-3.5 text-sm text-muted-foreground">
+                <span className="truncate">{leagueName}</span>
+                <ArrowUpRight
+                  className="ml-auto h-4 w-4 shrink-0 transition-colors group-hover:text-(--ld-accent)"
+                  aria-hidden="true"
+                />
               </div>
             </Link>
           </li>
