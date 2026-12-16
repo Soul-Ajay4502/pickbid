@@ -469,6 +469,22 @@ gets stored. A new format is a new way of setting targets in `plan.ts`, not a
 new generator. The folder uses relative imports only (no `@/`), because
 `npm test` compiles it with plain `tsc`; keep it free of React and server code.
 
+**An undecided knockout side is a *slot*, stored where its team id would be.**
+`@winner:{matchId}`, `@loser:{matchId}` and `@rank:{n}` in `matches.team1Id` /
+`team2Id` ([fixtures/slots.ts](src/lib/fixtures/slots.ts)) are what "Winner of
+M7" and "1st place" are made of. `getMatches` and `getMatch` resolve them on
+every read through [bracket.ts](src/lib/bracket.ts), so an undone result undoes
+the bracket; never write a resolved team back when a result lands. The row gets
+real ids only when scoring is set up (`saveScorecard`) or an organizer names the
+teams (`setMatchTeams`). Table places resolve only once every league match is
+played, and never between teams level on everything. A side may therefore not be
+a team: name it with `openSlotLabel`, number it with `matchNumbers`, and don't
+offer scoring while `hasOpenSlot`. Knockout rounds themselves come from
+`buildKnockout` ([fixtures/knockout.ts](src/lib/fixtures/knockout.ts)): one
+config, one bracket, so the save endpoint takes the config and rebuilds it. A
+fixture written by hand ([fixtures/manual.ts](src/lib/fixtures/manual.ts)) is the
+exception: it is posted as `manual` and checked by `manualFixtureError`.
+
 **Live scoring is an event log that every screen replays — never a stored
 score.** [src/lib/scoring/](src/lib/scoring/index.ts) is a pure engine (relative
 imports, no React or server code, tested by `npm test`) whose

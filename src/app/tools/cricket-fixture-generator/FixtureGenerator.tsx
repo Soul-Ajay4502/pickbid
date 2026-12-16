@@ -3,8 +3,9 @@
 import { useMemo, useState } from 'react';
 import { Copy, Check, Shuffle } from 'lucide-react';
 import { copyToClipboard } from '@/lib/utils';
-import { generateFixtures, randomSeed, type FixtureMatch } from '@/lib/fixtures';
-import FixtureOptions, { DEFAULT_FIXTURE_FORM, toFixtureConfig, type FixtureFormState } from '@/components/fixtures/FixtureOptions';
+import { buildManualFixture, generateTournament, listNumber, randomSeed, slotTeams, type FixtureMatch } from '@/lib/fixtures';
+import { MATCH_STAGE_LABEL } from '@/lib/tournament';
+import FixtureOptions, { DEFAULT_FIXTURE_FORM, toFixtureConfig, toKnockoutConfig, type FixtureFormState } from '@/components/fixtures/FixtureOptions';
 import FixturePreview from '@/components/fixtures/FixturePreview';
 import FixturePosterDialog from '@/components/fixtures/FixturePosterDialog';
 
@@ -31,17 +32,23 @@ function parseTeams(raw: string): string[] {
 }
 
 function asPlainText(matches: FixtureMatch[], teams: string[]): string {
-  const rounds: string[][] = [];
-  const playing: Set<string>[] = [];
+  const slots = new Map(slotTeams(matches, listNumber).map((s) => [s.id, s.name]));
+  const name = (id: string) => slots.get(id) ?? id;
+  const rounds = new Map<string, { lines: string[]; playing: Set<string>; knockout: boolean }>();
   matches.forEach((m, i) => {
-    (rounds[m.round - 1] ??= []).push(`  ${i + 1}. ${m.teamAId} v ${m.teamBId}`);
-    (playing[m.round - 1] ??= new Set()).add(m.teamAId).add(m.teamBId);
+    // By round and stage: a final and a third-place play-off share a round
+    const key = `${m.round}:${m.stage ?? ''}`;
+    const heading = m.stage ? MATCH_STAGE_LABEL[m.stage] : `Round ${m.round}`;
+    const round = rounds.get(key) ?? { lines: [heading], playing: new Set(), knockout: !!m.stage };
+    round.lines.push(`  ${i + 1}. ${name(m.teamAId)} v ${name(m.teamBId)}`);
+    round.playing.add(m.teamAId).add(m.teamBId);
+    rounds.set(key, round);
   });
-  return rounds
-    .map((lines, r) => {
-      const resting = teams.filter((t) => !playing[r].has(t));
+  return [...rounds.values()]
+    .map(({ lines, playing, knockout }) => {
+      const resting = knockout ? [] : teams.filter((t) => !playing.has(t));
       if (resting.length > 0 && resting.length <= 3) lines.push(`  Resting: ${resting.join(', ')}`);
-      return `Round ${r + 1}\n${lines.join('\n')}`;
+      return lines.join('\n');
     })
     .join('\n\n');
 }
@@ -60,7 +67,15 @@ export default function FixtureGenerator() {
   const names = useMemo(() => parseTeams(raw), [raw]);
   const teams = useMemo(() => names.map((name) => ({ id: name, name })), [names]);
   const result = useMemo(
-    () => (names.length < 2 ? null : generateFixtures(names, toFixtureConfig(form, names), { randomize: seed !== null, seed: seed ?? undefined })),
+    () => {
+      if (names.length < 2) return null;
+      if (form.mode === 'manual') return buildManualFixture(form.manual, names);
+      return generateTournament(
+        names,
+        { league: toFixtureConfig(form, names), knockout: toKnockoutConfig(form, names, seed) },
+        { randomize: seed !== null, seed: seed ?? undefined },
+      );
+    },
     [names, form, seed],
   );
 
@@ -74,7 +89,7 @@ export default function FixtureGenerator() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl border border-border/60 bg-card/30 p-5 sm:p-6 space-y-5">
+      <div className="rounded-2xl border border-border/60 bg-card/30 p-4 sm:p-6 space-y-5">
         <div>
           <label htmlFor="fixture-teams" className="block text-sm font-semibold text-foreground">
             Team names
@@ -108,14 +123,14 @@ export default function FixtureGenerator() {
                 defaultTitle="Tournament Fixtures"
                 className="inline-flex items-center gap-1.5 rounded-xl border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-colors duration-200 hover:bg-primary/15"
               />
-              <button
+              {form.mode !== 'manual' && <button
                 type="button"
                 onClick={() => setSeed(randomSeed())}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-border/60 bg-card/60 px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors duration-200 hover:text-foreground hover:border-primary/30"
               >
                 <Shuffle className="h-3.5 w-3.5" />
                 Shuffle
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={handleCopy}

@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 import MatchSetupForm from '@/components/scoring/MatchSetupForm';
 import ScorerConsole from '@/components/scoring/ScorerConsole';
+import { isSlot } from '@/lib/fixtures';
 import type { LeagueWithPlayers, MatchCentre, MatchScorecard } from '@/lib/types';
 
 /**
@@ -40,6 +41,10 @@ export default function ScoreMatchPage() {
         if (!sr.ok) { setFailed(sr.status === 404 ? 'This match no longer exists.' : 'Could not load the match.'); return; }
         const c = (await sr.json()) as MatchCentre;
         if (!active) return;
+        if (isSlot(c.match.team1.id) || isSlot(c.match.team2.id)) {
+          setFailed(`${c.match.team1.name} vs ${c.match.team2.name}: scoring opens once both teams are decided.`);
+          return;
+        }
         setLeague(l);
         setCentre(c);
       } catch {

@@ -12,7 +12,7 @@ const PAGE_TITLE = 'Cricket Fixture Generator';
 const PAGE_DESCRIPTION =
   'Free cricket fixture generator — paste your team names and get a round-robin ' +
   'schedule, single or home-and-away, or a shorter league where every team plays a ' +
-  'set number of matches, with each team playing at most once per round.';
+  'set number of matches, then add semi-finals, quarter-finals and a final.';
 
 export const metadata = buildPageMetadata({
   title: PAGE_TITLE,
@@ -56,10 +56,10 @@ const FAQS = [
   {
     question: 'Can I use this for a knockout tournament?',
     answer:
-      'This generator produces round-robin schedules. For a knockout, the match count ' +
-      'is simply N−1 for N teams, and the usual approach for a one-day event is two ' +
-      'round-robin groups feeding semi-finals — generate a schedule per group and add ' +
-      'the semi-finals and final yourself.',
+      'Yes. Choose Knockout Only to draw up to sixteen teams straight into a bracket, ' +
+      'with byes when the numbers are uneven, or keep a league stage and add a final, ' +
+      'semi-finals, quarter-finals or playoffs after it. Teams that are not known yet ' +
+      'appear as places such as “1st place” or “Winner of M7”.',
   },
   {
     question: 'Does it handle an odd number of teams?',

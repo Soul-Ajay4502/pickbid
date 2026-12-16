@@ -55,8 +55,8 @@ export default async function TournamentMatchPage({ params }: Params) {
   if (!matchesVisible(hub)) notFound();
   const match = findMatch(hub, matchSlug);
   if (!match) {
-    const byId = hub.matches.find((m) => m.id === matchSlug);
-    if (byId) redirect(tournamentPath(hub.league.slug, 'matches', byId.slug));
+    const other = hub.matches.find((m) => m.id === matchSlug || m.stageSlug === matchSlug.toLowerCase());
+    if (other) redirect(tournamentPath(hub.league.slug, 'matches', other.slug));
     notFound();
   }
   const centre = await getMatchCentre(hub.league.id, match.id);

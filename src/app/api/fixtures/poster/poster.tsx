@@ -275,7 +275,7 @@ function Block({ block, input, t, narrow, display, condensed, columnWidth }: {
       <div style={{ height: roundHeader, display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', paddingBottom: 10 }}>
         <div style={{ height: 32, display: 'flex', alignItems: 'center', gap: 14 }}>
           <div style={{ display: 'flex', fontFamily: display, fontSize: condensed ? 30 : t.display.charWidth > 0.7 ? 19 : 22, fontWeight: 800, letterSpacing: condensed ? 3 : 4, color: t.accent, lineHeight: 1 }}>
-            {`ROUND ${block.round}${block.continued ? ' · CONT.' : ''}`}
+            {`${block.label?.toUpperCase() ?? `ROUND ${block.round}`}${block.continued ? ' · CONT.' : ''}`}
           </div>
           <div style={{ display: 'flex', flex: 1, height: 1, backgroundColor: t.rowBorder }} />
           {block.date && (
@@ -340,8 +340,10 @@ export async function renderFixturePoster(input: FixturePosterInput, pages: Post
   const narrow = page.twoColumn;
   const columnWidth = narrow ? (innerWidth - columnGap) / 2 : innerWidth;
 
+  // None when every side is still a placeholder — semi-finals by table place
+  const teamCount = input.teams.filter((team) => !team.placeholder).length;
   const chips = [
-    `${input.teams.length} TEAMS`,
+    ...(teamCount > 0 ? [`${teamCount} TEAMS`] : []),
     `${input.matches.length} ${input.matches.length === 1 ? 'MATCH' : 'MATCHES'}`,
     `${rounds} ${rounds === 1 ? 'ROUND' : 'ROUNDS'}`,
   ];

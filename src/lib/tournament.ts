@@ -9,6 +9,7 @@
  * nothing is guessed — a champion comes from a decided final, never from the
  * table, and a status of "completed" needs that final.
  */
+import { isSlot } from './fixtures/slots';
 import { SITE_URL } from './seo';
 import {
   HUB_SECTIONS,
@@ -106,6 +107,7 @@ export function visibleSections(hidden: readonly string[] | null | undefined): H
 export const MATCH_STAGE_LABEL: Record<MatchStage, string> = {
   qualifier: 'Qualifier',
   eliminator: 'Eliminator',
+  'round-of-16': 'Round of 16',
   'quarter-final': 'Quarter-final',
   'semi-final': 'Semi-final',
   'third-place': 'Third-place play-off',
@@ -116,6 +118,7 @@ export const MATCH_STAGE_LABEL: Record<MatchStage, string> = {
 export const MATCH_STAGE_SHORT: Record<MatchStage, string> = {
   qualifier: 'Qual',
   eliminator: 'Elim',
+  'round-of-16': 'R16',
   'quarter-final': 'QF',
   'semi-final': 'SF',
   'third-place': '3rd',
@@ -200,8 +203,10 @@ export function matchState(m: Pick<PublicMatch, 'played' | 'scoring'>): HubMatch
   return m.played ? 'completed' : 'upcoming';
 }
 
+type Dated = Pick<PublicMatch, 'id' | 'matchDate' | 'createdAt'>;
+
 /** Soonest first, undated last, then the order added (round order for a generated list). */
-export function fixtureOrder(a: PublicMatch, b: PublicMatch): number {
+export function fixtureOrder(a: Dated, b: Dated): number {
   if (a.matchDate !== b.matchDate) {
     if (!a.matchDate) return 1;
     if (!b.matchDate) return -1;
@@ -271,10 +276,17 @@ export function buildTournamentHub(view: PublicLeagueView): TournamentHub {
     (m) => `${teamSlug.get(m.team1Id) ?? m.team1Name} vs ${teamSlug.get(m.team2Id) ?? m.team2Name}`,
     'match',
   );
-  const slugOf = new Map(byCreation.map((m, i) => [m.id, matchSlugs[i]]));
+  const knockouts = byCreation.filter((m) => m.stage);
+  const stageSlugs = uniqueSlugs(knockouts, (m) => m.stage!, 'match');
+  const stageSlugOf = new Map(knockouts.map((m, i) => [m.id, stageSlugs[i]]));
+  const slugOf = new Map(byCreation.map((m, i) => {
+    const undecided = isSlot(m.team1Id) || isSlot(m.team2Id);
+    return [m.id, (undecided && stageSlugOf.get(m.id)) || matchSlugs[i]];
+  }));
   const matches: HubMatch[] = [...view.matches].sort(fixtureOrder).map((m, i) => ({
     ...m,
     slug: slugOf.get(m.id)!,
+    stageSlug: stageSlugOf.get(m.id) ?? null,
     number: i + 1,
     status: matchState(m),
   }));

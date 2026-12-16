@@ -10,12 +10,16 @@ import {
   POSTER_MOODS,
   POSTER_TEMPLATES,
   getPosterTemplate,
+  listNumber,
   paginatePoster,
+  slotTeams,
   type PosterFormat,
   type PosterMatch,
   type PosterMood,
   type PosterTemplateId,
 } from '@/lib/fixtures';
+import { MATCH_STAGE_LABEL } from '@/lib/tournament';
+import type { MatchStage } from '@/lib/types';
 
 /**
  * "Download PNG" for a fixture: pick a template and size, see the real poster,
@@ -28,6 +32,9 @@ export interface PosterSourceMatch {
   teamBId: string;
   round: number;
   date?: string | null;
+  stage?: MatchStage | null;
+  /** The number it's listed under elsewhere; its position in the list when absent. */
+  number?: number;
 }
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'fixtures';
@@ -49,11 +56,13 @@ function sharingFilesSupported(): boolean {
   }
 }
 
-export default function FixturePosterDialog({ teams, matches, defaultTitle, defaultSubtitle = '', className }: {
+export default function FixturePosterDialog({ teams, matches, defaultTitle, defaultSubtitle = '', matchNumber = listNumber, className }: {
   teams: { id: string; name: string; color?: string | null }[];
   matches: PosterSourceMatch[];
   defaultTitle: string;
   defaultSubtitle?: string;
+  /** The number of the match a "Winner of M7" side points at. Defaults to a generated list's positions. */
+  matchNumber?: (match: string) => number | undefined;
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -78,17 +87,23 @@ export default function FixturePosterDialog({ teams, matches, defaultTitle, defa
   // Only teams that actually play, indexed — the request carries indices, not ids.
   const { posterTeams, posterMatches } = useMemo(() => {
     const index = new Map<string, number>();
-    for (const t of teams) {
+    const placeholders = slotTeams(matches, matchNumber);
+    const isPlaceholder = new Set(placeholders.map((t) => t.id));
+    const named: typeof teams = [...teams, ...placeholders];
+    for (const t of named) {
       if (matches.some((m) => m.teamAId === t.id || m.teamBId === t.id)) index.set(t.id, index.size);
     }
-    const byId = new Map(teams.map((t) => [t.id, t]));
+    const byId = new Map(named.map((t) => [t.id, t]));
     return {
-      posterTeams: [...index.keys()].map((id) => ({ name: byId.get(id)!.name, color: byId.get(id)!.color ?? null })),
+      posterTeams: [...index.keys()].map((id) => ({ name: byId.get(id)!.name, color: byId.get(id)!.color ?? null, placeholder: isPlaceholder.has(id) })),
       posterMatches: matches
         .filter((m) => index.has(m.teamAId) && index.has(m.teamBId))
-        .map<PosterMatch>((m) => ({ a: index.get(m.teamAId)!, b: index.get(m.teamBId)!, round: m.round, date: m.date ?? null })),
+        .map<PosterMatch>((m) => ({
+          a: index.get(m.teamAId)!, b: index.get(m.teamBId)!, round: m.round, date: m.date ?? null,
+          label: m.stage ? MATCH_STAGE_LABEL[m.stage] : null, number: m.number ?? null,
+        })),
     };
-  }, [teams, matches]);
+  }, [teams, matches, matchNumber]);
 
   const pages = useMemo(() => paginatePoster(posterMatches, format).length, [posterMatches, format]);
   const currentPage = Math.min(page, pages);

@@ -8,6 +8,8 @@
  * preview, on the server for the save, and under `npm test` as plain Node.
  */
 
+import type { MatchStage } from '../types';
+
 export type FixtureMode =
   /** Every pair meets `legs` times. */
   | 'full_round_robin'
@@ -55,9 +57,16 @@ export interface PossibleMatch {
   teamBId: string;
 }
 
-/** A generated match. `teamAId` is the nominal home side; `round` is 1-based. */
+/**
+ * A generated match. `teamAId` is the nominal home side; `round` is 1-based.
+ * A knockout match carries its `stage`, and either side may be a slot
+ * (`slots.ts`) instead of a team.
+ */
 export interface FixtureMatch extends PossibleMatch {
   round: number;
+  stage?: MatchStage;
+  /** Set only on a hand-written fixture, whose matches are dated one by one. */
+  date?: string | null;
 }
 
 export type FixtureErrorCode =

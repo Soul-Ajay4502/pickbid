@@ -399,6 +399,8 @@ export interface PosterTeam {
   name: string;
   /** `#rrggbb`; the template's accent stands in when absent. */
   color?: string | null;
+  /** "Winner of M7" rather than a team, so it isn't counted as one. */
+  placeholder?: boolean;
 }
 
 /** A match by team index, in play order. */
@@ -407,6 +409,10 @@ export interface PosterMatch {
   b: number;
   round: number;
   date?: string | null;
+  /** Heads the round in place of "Round 4" — "Semi-final". */
+  label?: string | null;
+  /** The number printed beside it; its position in the list when absent. */
+  number?: number | null;
 }
 
 export interface FixturePosterInput {
@@ -420,7 +426,7 @@ export interface FixturePosterInput {
   page: number;
 }
 
-export const POSTER_LIMITS = { title: 60, subtitle: 90, teamName: 40, teams: 64, matches: 500 };
+export const POSTER_LIMITS = { title: 60, subtitle: 90, teamName: 40, label: 24, teams: 96, matches: 500 };
 
 const clean = (value: unknown, max: number) =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -440,7 +446,7 @@ export function parsePosterInput(raw: unknown): { ok: true; input: FixturePoster
     const name = clean((t as Record<string, unknown>)?.name, POSTER_LIMITS.teamName);
     if (!name) return { ok: false, message: 'Every team needs a name.' };
     const color = (t as Record<string, unknown>)?.color;
-    teams.push({ name, color: typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null });
+    teams.push({ name, color: typeof color === 'string' && /^#[0-9a-fA-F]{6}$/.test(color) ? color : null, placeholder: (t as Record<string, unknown>)?.placeholder === true });
   }
 
   if (!Array.isArray(r.matches) || r.matches.length === 0 || r.matches.length > POSTER_LIMITS.matches) {
@@ -455,7 +461,11 @@ export function parsePosterInput(raw: unknown): { ok: true; input: FixturePoster
       return { ok: false, message: 'A match has an invalid round.' };
     }
     if (x.date != null && !isIsoDate(x.date)) return { ok: false, message: 'A match has an invalid date.' };
-    matches.push({ a: x.a as number, b: x.b as number, round: x.round, date: (x.date as string | null | undefined) ?? null });
+    const number = typeof x.number === 'number' && Number.isInteger(x.number) && x.number >= 1 && x.number <= 9999 ? x.number : null;
+    matches.push({
+      a: x.a as number, b: x.b as number, round: x.round, date: (x.date as string | null | undefined) ?? null,
+      label: clean(x.label, POSTER_LIMITS.label) || null, number,
+    });
   }
 
   const page = typeof r.page === 'number' && Number.isInteger(r.page) && r.page >= 1 ? r.page : 1;
@@ -490,6 +500,7 @@ export const POSTER_LAYOUT = {
 
 export interface PosterBlock {
   round: number;
+  label: string | null;
   date: string | null;
   /** True when this block carries on a round begun in an earlier column. */
   continued: boolean;
@@ -525,8 +536,11 @@ export function paginatePoster(matches: readonly PosterMatch[], format: PosterFo
   const blocks: PosterBlock[] = [];
   matches.forEach((match, i) => {
     const last = blocks[blocks.length - 1];
-    if (last && last.round === match.round) last.matches.push({ match, number: i + 1 });
-    else blocks.push({ round: match.round, date: match.date ?? null, continued: false, matches: [{ match, number: i + 1 }] });
+    const entry = { match, number: match.number ?? i + 1 };
+    const label = match.label ?? null;
+    // The final and the third-place play-off share a round but not a heading
+    if (last && last.round === match.round && last.label === label) last.matches.push(entry);
+    else blocks.push({ round: match.round, label, date: match.date ?? null, continued: false, matches: [entry] });
   });
 
   if (blocks.reduce((sum, b) => sum + height(b.matches.length), 0) <= capacity) return [{ columns: [blocks], twoColumn: false }];

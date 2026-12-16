@@ -3,6 +3,7 @@ import {
   getMatch, getMatchCentre, getScorecard, getPlayers, getTeams, saveScorecard, deleteScorecard,
   ScorecardConflictError, type ScorecardDerived,
 } from '@/lib/store';
+import { hasOpenSlot } from '@/lib/bracket';
 import { requireLeagueManager } from '@/lib/leagueAuth';
 import { logLeagueActivity, trackVisit } from '@/lib/activityLog';
 import {
@@ -91,6 +92,10 @@ export async function PUT(request: NextRequest, { params }: Params) {
 
     const match = await getMatch(id, matchId);
     if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 });
+
+    if (hasOpenSlot(match)) {
+      return NextResponse.json({ error: "This match's teams aren't decided yet" }, { status: 409 });
+    }
 
     const body = (await readJson(request)) as { baseVersion?: unknown; setup?: unknown } | null;
     const parsed = parseSetup(body?.setup);

@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from './db';
 import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueAwardModel, LeagueCoOrganizerModel, LeagueLedgerModel, BroadcastModel } from './models';
+import { hasOpenSlot, matchNumbers, openSlotLabel, resolveMatchTeams } from './bracket';
+import { bindSlot } from './fixtures/slots';
 import { calcStandings } from './standings';
 import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
 import { CARD_TEMPLATES } from './templates';
@@ -324,12 +326,13 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
 
   const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
   const teamColorById = new Map(teams.map((t) => [t.id, t.colorHex]));
+  const numbers = matchNumbers(matches);
   const publicMatches: PublicMatch[] = matches.map((m) => ({
     id:             m.id,
     team1Id:        m.team1Id,
     team2Id:        m.team2Id,
-    team1Name:      teamNameById.get(m.team1Id) ?? 'Unknown team',
-    team2Name:      teamNameById.get(m.team2Id) ?? 'Unknown team',
+    team1Name:      teamNameById.get(m.team1Id) ?? openSlotLabel(m.team1Id, numbers) ?? 'Unknown team',
+    team2Name:      teamNameById.get(m.team2Id) ?? openSlotLabel(m.team2Id, numbers) ?? 'Unknown team',
     team1Color:     teamColorById.get(m.team1Id) ?? '#64748b',
     team2Color:     teamColorById.get(m.team2Id) ?? '#64748b',
     team1Score:     m.team1Score,
@@ -1960,6 +1963,9 @@ export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<st
  * A league's matches, newest first, each with its ball-by-ball summary when it
  * has a scorecard. The summary is the small cached column, never the event log,
  * so a long season of scored matches still costs one light query here.
+ *
+ * Knockout sides waiting on a result come back as the real team once it's
+ * decided (see bracket.ts); until then `team1Id`/`team2Id` hold the slot.
  */
 export async function getMatches(leagueId: string): Promise<Match[]> {
   const [rows, cards] = await Promise.all([
@@ -1967,13 +1973,18 @@ export async function getMatches(leagueId: string): Promise<Match[]> {
     MatchScorecardModel.findAll({ where: { leagueId }, attributes: ['matchId', 'summary'], raw: true }),
   ]);
   const summaries = new Map(cards.map((c) => [c.matchId as string, (c.summary as MatchScoreSummary | null) ?? null]));
-  return rows.map((row) => ({ ...toMatch(row), scoring: summaries.get(row.id) ?? null }));
+  const matches = rows.map((row) => ({ ...toMatch(row), scoring: summaries.get(row.id) ?? null }));
+  return matches.some(hasOpenSlot) ? resolveMatchTeams(matches, await getTeams(leagueId)) : matches;
 }
 
 /** One match, only if it belongs to this league. */
 export async function getMatch(leagueId: string, matchId: string): Promise<Match | null> {
   const row = await MatchModel.findOne({ where: { id: matchId, leagueId } });
-  return row ? toMatch(row) : null;
+  if (!row) return null;
+  const match = toMatch(row);
+  if (!hasOpenSlot(match)) return match;
+  // Who fills a slot depends on the league's other results
+  return (await getMatches(leagueId)).find((m) => m.id === matchId) ?? null;
 }
 
 export async function createMatch(data: Omit<Match, 'id' | 'createdAt' | 'stage'> & { stage?: MatchStage | null }): Promise<Match> {
@@ -2004,21 +2015,49 @@ export async function setMatchStage(leagueId: string, matchId: string, stage: Ma
 }
 
 /**
- * Inserts a generated fixture list in one statement. `createdAt` is staggered a
+ * Names the teams of a knockout match by hand: for a place the table can't
+ * settle, or a match it waited on that was tied or deleted. Refused once the
+ * match has a result or a scorecard, whose squads are already those teams.
+ * The row lock makes a scorer starting at the same moment wait, and
+ * `saveScorecard` then writes the teams it was set up with.
+ */
+export async function setMatchTeams(
+  leagueId: string,
+  matchId: string,
+  sides: { team1Id?: string; team2Id?: string },
+): Promise<'ok' | 'missing' | 'started' | 'not-knockout' | 'same-team'> {
+  const current = await getMatch(leagueId, matchId);
+  return sequelize.transaction(async (t) => {
+    const row = await MatchModel.findOne({ where: { id: matchId, leagueId }, transaction: t, lock: t.LOCK.UPDATE });
+    if (!row || !current) return 'missing';
+    if (!row.stage) return 'not-knockout';
+    if (row.team1Score || row.team2Score || row.winnerTeamId) return 'started';
+    if (await MatchScorecardModel.findOne({ where: { matchId }, attributes: ['matchId'], transaction: t })) return 'started';
+    if ((sides.team1Id ?? current.team1Id) === (sides.team2Id ?? current.team2Id)) return 'same-team';
+    await row.update(sides, { transaction: t });
+    return 'ok';
+  });
+}
+
+/**
+ * Inserts a generated fixture list in one statement. Winner/loser slots point
+ * at matches by position in the list and are bound to the new ids here. `createdAt` is staggered a
  * millisecond per fixture, in the order given: undated fixtures have nothing
  * else to sort on, and identical stamps would shuffle the rounds.
  */
 export async function createMatches(
   leagueId: string,
-  fixtures: { team1Id: string; team2Id: string; matchDate: string | null }[],
+  fixtures: { team1Id: string; team2Id: string; matchDate: string | null; stage?: MatchStage | null }[],
 ): Promise<Match[]> {
   const base = Date.now();
+  const ids = fixtures.map(() => uuidv4());
   const rows = await MatchModel.bulkCreate(fixtures.map((f, i) => ({
-    id:        uuidv4(),
+    id:        ids[i],
     leagueId,
-    team1Id:   f.team1Id,
-    team2Id:   f.team2Id,
+    team1Id:   bindSlot(f.team1Id, (n) => ids[n]),
+    team2Id:   bindSlot(f.team2Id, (n) => ids[n]),
     matchDate: f.matchDate,
+    stage:     f.stage ?? null,
     createdAt: new Date(base + i),
   })));
   return rows.map(toMatch);
@@ -2071,10 +2110,13 @@ export async function getMatchCentre(leagueId: string, matchId: string): Promise
     MatchScorecardModel.findOne({ where: { matchId, leagueId } }),
   ]);
   if (!league || !match) return null;
-  const teams = await TeamModel.findAll({ where: { id: [match.team1Id, match.team2Id] } });
+  const [teams, numbers] = await Promise.all([
+    TeamModel.findAll({ where: { id: [match.team1Id, match.team2Id] } }),
+    hasOpenSlot(match) ? getMatches(leagueId).then(matchNumbers) : new Map<string, number>(),
+  ]);
   const team = (id: string) => {
     const t = teams.find((x) => x.id === id);
-    return { id, name: t?.name ?? 'Unknown team', colorHex: t?.colorHex ?? '#64748b' };
+    return { id, name: t?.name ?? openSlotLabel(id, numbers) ?? 'Unknown team', colorHex: t?.colorHex ?? '#64748b' };
   };
   return {
     match: {
@@ -2156,6 +2198,15 @@ export async function saveScorecard(input: {
       }
       wasCompleted = before.phase === 'completed';
       await MatchScorecardModel.update(values, { where: { matchId, version: baseVersion }, transaction: t });
+    }
+
+    if (writeSetup) {
+      // A knockout's sides may still be slots on the row; from here they are
+      // these two teams, whatever later happens to the results they came from.
+      await MatchModel.update(
+        { team1Id: setup.sides[0].teamId, team2Id: setup.sides[1].teamId },
+        { where: { id: matchId, leagueId }, transaction: t },
+      );
     }
 
     if (derived.matchResult) {

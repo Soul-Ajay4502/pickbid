@@ -52,6 +52,7 @@ export const ACTIVITY_ACTIONS = {
   'match.created':                'Added a match',
   'match.fixtures_generated':     'Generated fixtures',
   'match.stage_changed':          'Changed a match’s stage',
+  'match.teams_set':              'Set a knockout match’s teams',
   'match.deleted':                'Deleted a match',
   'match.scoring_started':        'Started scoring a match',
   'match.completed':              'Finished scoring a match',

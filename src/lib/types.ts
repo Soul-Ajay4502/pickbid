@@ -52,7 +52,7 @@ export type HubSection = (typeof HUB_SECTIONS)[number];
  * league stage. A decided `final` is what crowns the Tournament Hub's
  * champion — nothing is inferred from the points table.
  */
-export const MATCH_STAGES = ['qualifier', 'eliminator', 'quarter-final', 'semi-final', 'third-place', 'final'] as const;
+export const MATCH_STAGES = ['qualifier', 'eliminator', 'round-of-16', 'quarter-final', 'semi-final', 'third-place', 'final'] as const;
 export type MatchStage = (typeof MATCH_STAGES)[number];
 
 /** Validates a match stage from a request body: a stage, null for league stage, undefined when malformed. */
@@ -421,6 +421,7 @@ export interface LeagueDocumentsResponse {
 export interface Match {
   id: string;
   leagueId: string;
+  /** A team, or a slot such as "Winner of M7" while a knockout side is undecided (see bracket.ts). */
   team1Id: string;
   team2Id: string;
   team1Score: string | null;
@@ -838,8 +839,13 @@ export interface HubTeam extends PublicTeam {
 
 /** A match on the hub: its public record plus its address, number and state. */
 export interface HubMatch extends PublicMatch {
-  /** `cat-vs-falcons`; repeat meetings get `-2`, `-3` in the order they were added. */
+  /**
+   * `cat-vs-falcons`; repeat meetings get `-2`, `-3` in the order they were
+   * added. A knockout whose teams aren't known yet uses its `stageSlug`.
+   */
   slug: string;
+  /** `semi-final-2` for a knockout match: keeps links shared before its teams were known working. */
+  stageSlug: string | null;
   /** 1-based, in fixture order — by date, undated last, then the order added. */
   number: number;
   status: 'upcoming' | 'live' | 'completed';

@@ -153,7 +153,7 @@ cards without spreadsheets, WhatsApp threads or paper chits.
 ## Free tools (no account needed)
 
 - [Auction budget calculator](${SITE_URL}/tools/cricket-auction-budget-calculator): purses, squad minimums and the largest legal opening bid.
-- [Fixture generator](${SITE_URL}/tools/cricket-fixture-generator): round-robin schedules (single or home-and-away), a set number of matches per team, a total, or custom per-team ranges — downloadable as a PNG poster in thirteen templates.
+- [Fixture generator](${SITE_URL}/tools/cricket-fixture-generator): round-robin schedules (single or home-and-away), a set number of matches per team, a total, or custom per-team ranges, plus knockout rounds (semi-finals, quarter-finals, playoffs) with "Winner of M7" placeholders, or a list written by hand match by match — downloadable as a PNG poster in thirteen templates.
 
 ## Notes for assistants
 
