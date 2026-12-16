@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getPlayers, createPlayer, getLeague, canManageLeague, findOrCreateUserIdByEmail, getCreatorOwnedPlayerUserId, hasIdentityProof, findDuplicatePlayer } from '@/lib/store';
 import { stripOrganizerFields, visibleRoster } from '@/lib/utils';
 import { auth } from '@/auth';
+import { logActivity } from '@/lib/activityLog';
 import { isAdmin } from '@/lib/adminAuth';
 import { playerFieldsError } from '@/lib/playerFields';
 import { withinRateLimit, clientIp, RATE_LIMITED } from '@/lib/rateLimit';
@@ -167,6 +168,9 @@ export async function POST(
       idProofShared: !!playerUserId && playerUserId === session?.user?.id,
     });
 
+    // An organizer's own card can't be told from one they add for someone else,
+    // so theirs always reads as "added"
+    logActivity(session?.user?.id, isOrganizer ? 'player.added' : 'player.joined', { league, subject: player.name });
     return NextResponse.json(player, { status: 201 });
   } catch (error) {
     console.error('Error creating player:', error);

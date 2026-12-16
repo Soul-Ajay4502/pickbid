@@ -1,4 +1,5 @@
 import { unstable_cache } from 'next/cache';
+import { trackVisit } from './activityLog';
 import { awardBadges, getBadgeRarity, getRewardMetrics, recordWeeklyActivity } from './store';
 import {
   BADGES, badgeKey, countBounceBacks, countEarnedBadges, countFlyingStarts, countReturns, countWeeks,
@@ -27,6 +28,8 @@ function candidatesFor(metrics: RewardMetrics, include: (def: BadgeDefinition) =
  * to one user by index.
  */
 async function evaluateRewards(userId: string) {
+  // Both callers are the user being here, so this also counts them active today
+  trackVisit(userId);
   const [weekly, stored] = await Promise.all([
     recordWeeklyActivity(userId),
     getRewardMetrics(userId),

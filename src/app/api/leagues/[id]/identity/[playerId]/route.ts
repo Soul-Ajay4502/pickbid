@@ -10,6 +10,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { setPlayerPaymentReceived } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 const PRIVATE = { 'Cache-Control': 'private, no-store' };
 
@@ -19,7 +20,8 @@ export async function PATCH(
 ) {
   try {
     const { id, playerId } = await params;
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error !== null) return NextResponse.json({ error }, { status, headers: PRIVATE });
 
     const body = await request.json();
@@ -38,6 +40,7 @@ export async function PATCH(
       return NextResponse.json({ error: 'Player not found' }, { status: 404, headers: PRIVATE });
     }
 
+    logLeagueActivity(access, paymentReceived ? 'player.fee_received' : 'player.fee_unmarked');
     return NextResponse.json({ playerId, paymentReceived }, { headers: PRIVATE });
   } catch (error) {
     console.error('Error updating player payment status:', error);

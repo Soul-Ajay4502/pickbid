@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTeams, createMatches } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import {
   assignRounds,
   isIsoDate,
@@ -29,7 +30,8 @@ export async function POST(
 ) {
   const { id } = await params;
   try {
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error) return NextResponse.json({ error }, { status });
 
     const body = await request.json().catch(() => null);
@@ -76,6 +78,7 @@ export async function POST(
       : fixture.map((m) => ({ ...m, matchDate: null }));
 
     const matches = await createMatches(id, dated.map((m) => ({ team1Id: m.teamAId, team2Id: m.teamBId, matchDate: m.matchDate })));
+    logLeagueActivity(access, 'match.fixtures_generated', `${matches.length} match${matches.length === 1 ? '' : 'es'}`);
     return NextResponse.json(matches, { status: 201 });
   } catch (err) {
     console.error('Failed to save fixtures:', err);

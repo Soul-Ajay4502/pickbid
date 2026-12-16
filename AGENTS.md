@@ -93,7 +93,7 @@ login page, and browsers fetch manifests without cookies — so don't move them
 under it.
 
 Never reuse an admin store function (`getAdminOverview`, `getAdminLeagues`,
-`getAdminUsers`, `getAdminActivity`) in a user-facing route: they cross every
+`getAdminUsers`, `getAdminActivity`, `getAdminUserActivity`) in a user-facing route: they cross every
 league boundary and return creator emails, contact numbers and private leagues
 platform-wide.
 
@@ -181,6 +181,23 @@ client says where the write came from with `source` (`auction`, `correction`,
 player, team and organizer *names* as they were, not ids to join, so the log
 stays readable after any of them is deleted. Never update or delete a row, and
 never serve the log outside `requireLeagueManager` — it names who did what.
+
+**What an account does is logged in `user_activity`; that it was here is
+`user_active_days`.** The first is an append-only line per action, the second one
+row per account per India-time day, and DAU/WAU/MAU count only the second —
+most active people just look around, which logs nothing. A new write endpoint
+logs itself once it has succeeded, through
+[activityLog.ts](src/lib/activityLog.ts): `logLeagueActivity(access, …)` with the
+auth gate's result, which skips the owner console (it reports the league's
+*creator* as `userId`, who did nothing), or `logActivity(userId, …)`, which
+ignores anonymous callers. Both run in `after()` and swallow their own failure.
+Actions are the keys of `ACTIVITY_ACTIONS` ([activity.ts](src/lib/activity.ts));
+they are stored, so never rename one. Don't log a high-frequency write line by
+line — each ball scored only calls `trackVisit`. Only the owner console reads the
+log today, but it is built for a "my activity" screen over the same rows (index
+on `user_id, id`), so never put anything in a row its own user may not see.
+Visits ride on the rewards check-in, so `/watch` crowds aren't counted.
+`auction_changes` stays the authority on what happened to a card.
 
 **A likely duplicate card is held back, not refused.** The players POST answers
 409 with `duplicate: 'phone' | 'name'` when the new card matches one already in

@@ -1409,6 +1409,44 @@ export interface AdminActivityRow extends AuctionChange {
   leagueName: string;
 }
 
+/** One thing an account did. Every field is fit for that account to see itself. */
+export interface UserActivity {
+  /** Ever-increasing, so it orders and paginates the log */
+  id: string;
+  /** A key of `ACTIVITY_ACTIONS` */
+  action: string;
+  /** Null for account actions, and once the league is deleted */
+  leagueId: string | null;
+  /** The league's name at the time, kept after a delete */
+  leagueName: string | null;
+  /** What was acted on, by name: a player, a team, "12 players" */
+  subject: string | null;
+  createdAt: string;
+}
+
+/** One entry of the platform-wide activity log, with whose it is. */
+export interface AdminUserActivityRow extends UserActivity {
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhoto: string;
+}
+
+/** Distinct accounts active on a day, and in the 7 and 30 days ending on it. */
+export interface AdminEngagementPoint {
+  date: string;
+  dau: number;
+  wau: number;
+  mau: number;
+}
+
+export interface AdminEngagement {
+  /** The first day anything was recorded, so earlier zeroes aren't read as quiet days */
+  trackedSince: string | null;
+  /** The last 90 days in India time, oldest first; the last point is today so far */
+  trend: AdminEngagementPoint[];
+}
+
 /** Every platform-wide count, from one aggregate query. */
 export const ADMIN_TOTAL_KEYS = [
   'leagues', 'publicLeagues', 'registrationOpen', 'certificatesReleased', 'idProofLeagues',
@@ -1482,12 +1520,16 @@ export const ADMIN_USER_FILTERS = ['all', 'organizers', 'co', 'players', 'sold',
 export const ADMIN_USER_SORTS = ['recent', 'cards', 'earned', 'leagues', 'badges', 'name'] as const;
 export const ADMIN_ACTIVITY_FILTERS = ['all', 'sales', 'unsold', 'corrections', 'resets'] as const;
 export const ADMIN_ACTIVITY_SORTS = ['newest'] as const;
+export const ADMIN_USER_ACTIVITY_FILTERS = ['all', 'account', 'league', 'player', 'auction', 'match'] as const;
+export const ADMIN_USER_ACTIVITY_SORTS = ['newest'] as const;
 export type AdminLeagueFilter = (typeof ADMIN_LEAGUE_FILTERS)[number];
 export type AdminLeagueSort = (typeof ADMIN_LEAGUE_SORTS)[number];
 export type AdminUserFilter = (typeof ADMIN_USER_FILTERS)[number];
 export type AdminUserSort = (typeof ADMIN_USER_SORTS)[number];
 export type AdminActivityFilter = (typeof ADMIN_ACTIVITY_FILTERS)[number];
 export type AdminActivitySort = (typeof ADMIN_ACTIVITY_SORTS)[number];
+export type AdminUserActivityFilter = (typeof ADMIN_USER_ACTIVITY_FILTERS)[number];
+export type AdminUserActivitySort = (typeof ADMIN_USER_ACTIVITY_SORTS)[number];
 
 export interface AdminListQuery<F extends string, S extends string> {
   page: number;

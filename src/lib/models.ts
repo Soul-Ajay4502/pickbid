@@ -558,6 +558,56 @@ UserStreakModel.init(
   { sequelize, modelName: 'UserStreakModel', tableName: 'user_streaks', timestamps: false, underscored: true }
 );
 
+// ── Activity log ──────────────────────────────────────────────────────────────
+// What accounts did, and the days they were here. Both are written and read by
+// raw SQL in store.ts; see the migration for why they are two tables.
+export class UserActivityModel extends Model<
+  InferAttributes<UserActivityModel>,
+  InferCreationAttributes<UserActivityModel>
+> {
+  // BIGINT arrives from pg as a string
+  declare id: CreationOptional<string>;
+  declare userId: ForeignKey<UserModel['id']>;
+  declare action: string;
+  declare leagueId: CreationOptional<string | null>;
+  declare leagueName: CreationOptional<string | null>;
+  declare subject: CreationOptional<string | null>;
+  declare createdAt: CreationOptional<Date>;
+}
+
+UserActivityModel.init(
+  {
+    id:         { type: DataTypes.BIGINT,     primaryKey: true, autoIncrement: true },
+    userId:     { type: DataTypes.STRING,     allowNull: false },
+    action:     { type: DataTypes.STRING(48), allowNull: false },
+    leagueId:   { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    leagueName: { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    subject:    { type: DataTypes.STRING,     allowNull: true,  defaultValue: null },
+    createdAt:  { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'UserActivityModel', tableName: 'user_activity', timestamps: false, underscored: true }
+);
+
+export class UserActiveDayModel extends Model<
+  InferAttributes<UserActiveDayModel>,
+  InferCreationAttributes<UserActiveDayModel>
+> {
+  declare userId: ForeignKey<UserModel['id']>;
+  declare day: string;
+  declare firstSeenAt: CreationOptional<Date>;
+  declare lastSeenAt: CreationOptional<Date>;
+}
+
+UserActiveDayModel.init(
+  {
+    userId:      { type: DataTypes.STRING,   primaryKey: true },
+    day:         { type: DataTypes.DATEONLY, primaryKey: true },
+    firstSeenAt: { type: DataTypes.DATE,     allowNull: false, defaultValue: DataTypes.NOW },
+    lastSeenAt:  { type: DataTypes.DATE,     allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'UserActiveDayModel', tableName: 'user_active_days', timestamps: false, underscored: true }
+);
+
 // ── Chat ──────────────────────────────────────────────────────────────────────
 // Every kind of conversation shares the first three tables; see the
 // chat migration for the model. Reads and sends are raw SQL in store.ts (the
@@ -734,6 +784,12 @@ UserBadgeModel.belongsTo(UserModel,  { foreignKey: 'userId' });
 UserModel.hasMany(UserStreakModel,   { foreignKey: 'userId', onDelete: 'CASCADE' });
 UserStreakModel.belongsTo(UserModel, { foreignKey: 'userId' });
 
+// …and their activity
+UserModel.hasMany(UserActivityModel,    { foreignKey: 'userId', onDelete: 'CASCADE' });
+UserActivityModel.belongsTo(UserModel,  { foreignKey: 'userId' });
+UserModel.hasMany(UserActiveDayModel,   { foreignKey: 'userId', onDelete: 'CASCADE' });
+UserActiveDayModel.belongsTo(UserModel, { foreignKey: 'userId' });
+
 /** Throws if an association accessor took the name of a method every instance relies on. */
 function assertNoShadowedMethods(models: { name: string; associations: Record<string, unknown> }[]): void {
   const builtIns = new Set(Object.getOwnPropertyNames(Model.prototype));
@@ -752,6 +808,6 @@ function assertNoShadowedMethods(models: { name: string; associations: Record<st
 assertNoShadowedMethods([
   UserModel, LeagueModel, TeamModel, PlayerModel, MatchModel, TeamOfficialModel, SponsorModel,
   LeagueAwardModel, LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
-  MatchScorecardModel, UserBadgeModel, UserStreakModel,
+  MatchScorecardModel, UserBadgeModel, UserStreakModel, UserActivityModel, UserActiveDayModel,
   ConversationModel, ConversationMemberModel, MessageModel, BroadcastModel,
 ]);

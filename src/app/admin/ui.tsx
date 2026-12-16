@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AdminPage, AdminTrendPoint } from '@/lib/types';
+import type { AdminPage } from '@/lib/types';
 import { ArrowDownRight, ArrowUpRight, ChevronLeft, ChevronRight, Minus, X } from 'lucide-react';
 import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { cn, cloudinaryImage } from '@/lib/utils';
@@ -495,8 +495,10 @@ function ticks(max: number): number[] {
   return [0, step, step * 2];
 }
 
-export function ActivityChart({ title, points, values, unit, height = 200 }: {
-  title: string; points: AdminTrendPoint[]; values: number[]; unit: string; height?: number;
+export function ActivityChart({ title, points, values, unit, height = 200, summary }: {
+  title: string; points: { date: string }[]; values: number[]; unit: string; height?: number;
+  /** The chart in words, for values where the default, their sum, means nothing. */
+  summary?: string;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 900, H = height, GAP = 2;
@@ -519,7 +521,7 @@ export function ActivityChart({ title, points, values, unit, height = 200 }: {
         </div>
         <svg
           viewBox={`0 0 ${W} ${H}`} width="100%" height={H} preserveAspectRatio="none"
-          role="img" aria-label={`${title}: ${num(total)} ${unit} over the last ${values.length} days`}
+          role="img" aria-label={summary ?? `${title}: ${num(total)} ${unit} over the last ${values.length} days`}
           className="relative overflow-visible pr-12" onMouseLeave={() => setHover(null)}
         >
           {values.map((v, i) => {

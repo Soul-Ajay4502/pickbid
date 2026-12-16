@@ -10,6 +10,7 @@ import { soldNotice } from '@/lib/chatMarkdown';
 import { SITE_URL } from '@/lib/seo';
 import { isAdmin } from '@/lib/adminAuth';
 import { auth } from '@/auth';
+import { logActivity } from '@/lib/activityLog';
 import { AUCTION_CHANGE_SOURCES, type AuctionChangeAction, type AuctionChangeSource, type League, type Player } from '@/lib/types';
 import { formatINR, stripOrganizerFields } from '@/lib/utils';
 
@@ -216,6 +217,14 @@ export async function PUT(
       });
     }
 
+    const cardEdited = Object.entries(patch).some(([k, v]) =>
+      !(AUCTION_FIELDS as readonly string[]).includes(k) && (v ?? null) !== (player[k as keyof Player] ?? null));
+    if (action) {
+      logActivity(access.viewerUserId, action === 'sold' || action === 'unsold' ? `auction.${action}` : 'auction.result_changed', { league, subject: updated.name });
+    } else if (cardEdited) {
+      logActivity(access.viewerUserId, 'player.updated', { league, subject: updated.name });
+    }
+
     // A player was just sold to a team → WhatsApp them the team, their owner's
     // contact and the winning bid. Done after the response so it never delays or
     // breaks the sale; the team/owner lookups run inside the deferred work too.
@@ -315,6 +324,7 @@ export async function DELETE(
       return NextResponse.json({ error: 'Failed to delete player' }, { status: 500 });
     }
     await cleanupImages([player.photo, player.paymentProofUrl]);
+    logActivity(access.viewerUserId, 'player.removed', { league, subject: player.name });
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting player:', error);

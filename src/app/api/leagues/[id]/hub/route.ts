@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSponsors, isLeagueSlugTaken, isSlugConflict, updateLeague } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import { parseHubSettings } from '@/lib/tournament';
 import { revalidateHub } from '@/lib/tournamentHub';
 import type { HubSettings, League } from '@/lib/types';
@@ -56,7 +57,8 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const { error, status, league } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const body = await request.json().catch(() => null);
@@ -73,6 +75,7 @@ export async function PATCH(
 
     const updated = await updateLeague(id, patch);
     if (!updated) return NextResponse.json({ error: 'League not found' }, { status: 404 });
+    logLeagueActivity(access, 'league.hub_updated');
     // The old address too: it must stop answering now, not when its cache ages out
     revalidateHub(league.slug, updated.slug);
 

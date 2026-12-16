@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getLeaguesByCreator, getLeaguesJoinedByUser, getLeaguesCoOrganizedByUser, getLiveLeagueIds, createLeague } from '@/lib/store';
 import { parsePickPreference } from '@/lib/types';
 import { auth } from '@/auth';
+import { logActivity } from '@/lib/activityLog';
 
 export async function GET() {
   try {
@@ -67,6 +68,7 @@ export async function POST(request: NextRequest) {
       playersCanDeleteCards: playersCanDeleteCards !== false,
     });
 
+    logActivity(session.user.id, 'league.created', { league });
     return NextResponse.json(league, { status: 201 });
   } catch (error) {
     console.error('Error creating league:', error);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { getProfile, setProfile, cleanupImages } from '@/lib/store';
+import { logActivity } from '@/lib/activityLog';
 import { parseIdProofType } from '@/lib/types';
 
 export async function GET() {
@@ -47,5 +48,6 @@ export async function PUT(request: NextRequest) {
   if (previous?.idProofUrl && previous.idProofUrl !== idProofUrl) {
     await cleanupImages([previous.idProofUrl]);
   }
+  logActivity(session.user.id, 'account.profile_updated');
   return NextResponse.json(profile);
 }

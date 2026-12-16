@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCoOrganizers, addCoOrganizer, CoOrganizerError } from '@/lib/store';
 import { requireLeagueCreator } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 // Only the creator manages the co-organizer list — co-organizers can never
 // add or remove other co-organizers (or themselves).
@@ -27,7 +28,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { error, status, league, userId: creatorId } = await requireLeagueCreator(id);
+    const access = await requireLeagueCreator(id);
+    const { error, status, league, userId: creatorId } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const { userId } = await request.json();
@@ -37,6 +39,7 @@ export async function POST(
 
     try {
       const coOrganizer = await addCoOrganizer(league, userId, creatorId);
+      logLeagueActivity(access, 'league.co_organizer_added', coOrganizer.name);
       return NextResponse.json(coOrganizer, { status: 201 });
     } catch (err) {
       if (err instanceof CoOrganizerError) {

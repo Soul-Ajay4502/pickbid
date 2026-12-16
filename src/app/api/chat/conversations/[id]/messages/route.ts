@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { getChatThread, getConversationSummary, sendChatMessage } from '@/lib/store';
+import { logActivity } from '@/lib/activityLog';
 import { messageInput, threadCursor } from '@/lib/chatInput';
 import { withinRateLimit, RATE_LIMITED } from '@/lib/rateLimit';
 
@@ -49,6 +50,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!message) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
     if (message === 'readonly') return NextResponse.json({ error: 'Only Pickbid can post in this conversation' }, { status: 403 });
     if (message === 'conflict') return NextResponse.json({ error: 'Duplicate clientId' }, { status: 409 });
+    // Support is the only conversation a user can post in today
+    logActivity(session.user.id, 'account.support_message');
     return NextResponse.json({ message }, { status: 201, headers: NO_STORE });
   } catch (error) {
     console.error('Error sending message:', error);

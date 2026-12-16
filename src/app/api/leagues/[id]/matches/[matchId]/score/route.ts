@@ -4,6 +4,7 @@ import {
   ScorecardConflictError, type ScorecardDerived,
 } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity, trackVisit } from '@/lib/activityLog';
 import {
   LIMITS, ScoringError, matchRowResult, parseEvents, parseSetup, playerMatchLines, replay, summarizeMatch, teamSquadPlayer,
   type MatchSetup, type MatchState,
@@ -49,6 +50,8 @@ function derive(state: MatchState): ScorecardDerived {
   };
 }
 
+const sidesLabel = (setup: MatchSetup) => setup.sides.map((s) => s.name).join(' vs ');
+
 function conflict(current: unknown) {
   return NextResponse.json(
     { error: 'This scorecard was updated on another device', scorecard: current },
@@ -82,7 +85,8 @@ export async function GET(_request: NextRequest, { params }: Params) {
 export async function PUT(request: NextRequest, { params }: Params) {
   try {
     const { id, matchId } = await params;
-    const { error, status, userId, league } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, userId, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const match = await getMatch(id, matchId);
@@ -134,6 +138,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
       leagueId: id, matchId, baseVersion, setup, writeSetup: true, events: [],
       derived: derive(replay(setup, [])), userId,
     });
+    if (!existing) logLeagueActivity(access, 'match.scoring_started', sidesLabel(setup));
     return NextResponse.json(saved, { status: existing ? 200 : 201 });
   } catch (error) {
     if (error instanceof ScoringError) return NextResponse.json({ error: error.message }, { status: 422 });
@@ -152,7 +157,8 @@ export async function PUT(request: NextRequest, { params }: Params) {
 export async function POST(request: NextRequest, { params }: Params) {
   try {
     const { id, matchId } = await params;
-    const { error, status, userId } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, userId } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const existing = await getScorecard(matchId);
@@ -193,6 +199,13 @@ export async function POST(request: NextRequest, { params }: Params) {
       leagueId: id, matchId, baseVersion, setup: existing.setup, writeSetup: false, events,
       derived: derive(state), userId,
     });
+    // One line when the match ends, not one per ball; the rest only count the
+    // scorer as here today, since their console sends no check-in
+    if (saved.phase === 'completed' && existing.phase !== 'completed') {
+      logLeagueActivity(access, 'match.completed', sidesLabel(existing.setup));
+    } else if (!access.isPlatformAdmin) {
+      trackVisit(userId);
+    }
     return NextResponse.json({ version: saved.version, phase: saved.phase, updatedAt: saved.updatedAt });
   } catch (error) {
     if (error instanceof ScoringError) return NextResponse.json({ error: error.message }, { status: 422 });
@@ -206,10 +219,12 @@ export async function POST(request: NextRequest, { params }: Params) {
 export async function DELETE(_request: NextRequest, { params }: Params) {
   try {
     const { id, matchId } = await params;
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
     const deleted = await deleteScorecard(id, matchId);
     if (!deleted) return NextResponse.json({ error: 'No scorecard to delete' }, { status: 404 });
+    logLeagueActivity(access, 'match.scorecard_deleted');
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting scorecard:', error);

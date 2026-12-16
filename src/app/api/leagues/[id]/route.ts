@@ -7,6 +7,7 @@ import { requireLeagueManager, requireLeagueCreator } from '@/lib/leagueAuth';
 import { isAdmin } from '@/lib/adminAuth';
 import { revalidateHub } from '@/lib/tournamentHub';
 import { auth } from '@/auth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 export async function GET(
   _request: NextRequest,
@@ -35,7 +36,8 @@ export async function PATCH(
   try {
     const { id } = await params;
     // League settings are shared management — co-organizers may edit them too
-    const { error, status, league } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
     const body = await request.json();
     const allowed = ['templateId', 'isPublic', 'joinCode', 'name', 'conductedBy', 'totalPlayers', 'logoUrl', 'registrationClosed', 'idProofRequired', 'paymentProofRequired', 'rosterVisibleToPlayers', 'playersCanDeleteCards'];
@@ -73,7 +75,9 @@ export async function PATCH(
     // the store stamps (or clears) the issue date printed on every certificate
     if (typeof body.certificatesReleased === 'boolean') {
       updated = await setCertificatesReleased(id, body.certificatesReleased);
+      logLeagueActivity(access, body.certificatesReleased ? 'league.certificates_released' : 'league.certificates_held');
     }
+    if (Object.keys(patch).length > 0) logLeagueActivity(access, 'league.settings_updated');
     // Visibility, name and logo all show on the public Tournament Hub — and a
     // league made private must stop answering there now, not in 30 seconds
     revalidateHub(league.slug);
@@ -92,12 +96,14 @@ export async function DELETE(
   try {
     const { id } = await params;
     // Deleting a league is creator-only — co-organizers never get this
-    const { error, status, league } = await requireLeagueCreator(id);
+    const access = await requireLeagueCreator(id);
+    const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
     // Collect image URLs before the cascade delete wipes the player rows
     const players = await getPlayers(id);
     const imageUrls = [league.logoUrl, ...players.flatMap((p) => [p.photo, p.paymentProofUrl])];
     await deleteLeague(id);
+    logLeagueActivity(access, 'league.deleted');
     revalidateHub(league.slug);
     // After the delete, anything still referenced (e.g. a photo shared with a
     // user profile or another league) survives; the rest is removed from Cloudinary

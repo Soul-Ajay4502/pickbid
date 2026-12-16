@@ -21,7 +21,7 @@ const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutD
   overview: { label: 'Overview', blurb: 'The whole platform at a glance, computed live.', icon: LayoutDashboard },
   leagues: { label: 'Leagues', blurb: 'Every league with its settings, and the owner controls for each.', icon: Trophy },
   users: { label: 'Users', blurb: 'Every account and what it has done across leagues.', icon: Users },
-  activity: { label: 'Activity', blurb: 'The auction log from every league, newest first.', icon: History },
+  activity: { label: 'Activity', blurb: 'Who is active, what they do, and the auction log from every league.', icon: History },
   support: { label: 'Support', blurb: 'Conversations with users. You reply as Pickbid Support.', icon: MessagesSquare },
   broadcast: { label: 'Broadcast', blurb: 'Announcements to every account, sent as Pickbid.', icon: Megaphone },
 };
@@ -153,6 +153,7 @@ export default function AdminDashboard() {
 
   async function refresh() {
     setRefreshing(true);
+    setRevision((r) => r + 1);
     await load();
     setRefreshing(false);
   }
@@ -222,7 +223,7 @@ export default function AdminDashboard() {
   const overview = data;
   const t = overview.totals;
   const count: Record<Tab, number | null> = {
-    overview: null, leagues: t.leagues, users: t.users, activity: t.changes, support: supportUnread || null, broadcast: null,
+    overview: null, leagues: t.leagues, users: t.users, activity: null, support: supportUnread || null, broadcast: null,
   };
   const current = SECTIONS[tab];
 

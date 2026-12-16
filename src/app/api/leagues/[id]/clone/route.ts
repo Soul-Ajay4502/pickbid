@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getLeague, cloneLeague, canManageLeague } from '@/lib/store';
 import { parsePickPreference } from '@/lib/types';
 import { auth } from '@/auth';
+import { logActivity } from '@/lib/activityLog';
 
 export async function POST(
   request: NextRequest,
@@ -54,6 +55,7 @@ export async function POST(
       copyContactNumbers: true,
     });
 
+    logActivity(session.user.id, 'league.cloned', { league: clone, subject: `from ${source.name}` });
     return NextResponse.json(clone, { status: 201 });
   } catch (error) {
     console.error('Error cloning league:', error);

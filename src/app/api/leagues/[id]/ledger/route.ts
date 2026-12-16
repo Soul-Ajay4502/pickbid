@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
 import { getLeague, canManageLeague, isLeagueMember, getLedger, saveLedger, deleteLedger } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import { isAdmin } from '@/lib/adminAuth';
 import type { LedgerResponse } from '@/lib/types';
 
@@ -70,7 +71,8 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const { error, status, userId } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, userId } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const { content, published } = await request.json();
@@ -105,6 +107,7 @@ export async function PUT(
     }
 
     const ledger = await saveLedger(id, { content, published, updatedBy: userId });
+    logLeagueActivity(access, 'league.ledger_saved');
     return NextResponse.json<LedgerResponse>({ exists: true, canManage: true, ledger });
   } catch (error) {
     console.error('Error saving ledger:', error);
@@ -119,10 +122,12 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     await deleteLedger(id);
+    logLeagueActivity(access, 'league.ledger_deleted');
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error('Error deleting ledger:', error);

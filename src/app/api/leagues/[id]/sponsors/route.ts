@@ -4,6 +4,7 @@ import {
   createSponsor, updateSponsor, deleteSponsor, cleanupImages,
 } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 export async function GET(
   _request: NextRequest,
@@ -19,7 +20,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { name, logoUrl, website } = await request.json();
@@ -31,6 +33,7 @@ export async function POST(
     logoUrl:  typeof logoUrl === 'string' ? logoUrl : '',
     website:  (typeof website === 'string' && website.trim()) || null,
   });
+  logLeagueActivity(access, 'league.sponsor_added', sponsor.name);
   return NextResponse.json(sponsor, { status: 201 });
 }
 
@@ -39,7 +42,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { sponsorId, name, logoUrl, website } = await request.json();
@@ -60,6 +64,7 @@ export async function PATCH(
   if (logoUrl !== undefined && existing.logoUrl && logoUrl !== existing.logoUrl) {
     await cleanupImages([existing.logoUrl]);
   }
+  logLeagueActivity(access, 'league.sponsor_updated', updated?.name);
   return NextResponse.json(updated);
 }
 
@@ -68,7 +73,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { sponsorId } = await request.json();
@@ -80,5 +86,6 @@ export async function DELETE(
   }
   await deleteSponsor(sponsorId);
   await cleanupImages([existing.logoUrl]);
+  logLeagueActivity(access, 'league.sponsor_removed', existing.name);
   return NextResponse.json({ success: true });
 }

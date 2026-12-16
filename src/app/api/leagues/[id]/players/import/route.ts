@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { importPlayers } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import { IMPORT_MAX_ROWS, parseImportedPlayer, type ImportedPlayer } from '@/lib/playerImport';
 
 // Organizers only — adds the rows of a registration spreadsheet as player
@@ -21,7 +22,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const body = await request.json().catch(() => null);
@@ -43,6 +45,7 @@ export async function POST(
     }
 
     const created = await importPlayers(id, rows);
+    logLeagueActivity(access, 'player.imported', `${rows.length} player${rows.length === 1 ? '' : 's'}`);
     return NextResponse.json({ created }, { status: 201 });
   } catch (error) {
     console.error('Error importing players:', error);

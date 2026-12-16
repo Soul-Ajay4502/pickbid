@@ -13,7 +13,8 @@ import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
 import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
-import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
+import type { ActivityAction } from './activity';
+import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -2305,7 +2306,7 @@ export async function cleanupImages(urls: Array<string | null | undefined>): Pro
 // functions are the whole database side; `rewards.ts` composes them with the
 // catalog in `badges.ts`.
 
-/** Weeks start on Monday in this zone — the app's players are in India. */
+/** Weeks start on Monday, and days at midnight, in this zone — the app's players are in India. */
 const STREAK_TIME_ZONE = 'Asia/Kolkata';
 /** Bits of week history kept in `user_streaks.history`. Must stay under 53. */
 const STREAK_HISTORY_WEEKS = 52;
@@ -2807,6 +2808,50 @@ export async function getBadgeRarity(): Promise<Record<string, number>> {
   if (accounts === 0) return {};
   return Object.fromEntries(
     holders.map((h) => [`${h.badge_id}:${h.tier}`, Number(h.holders) / accounts])
+  );
+}
+
+// ── Activity log ──────────────────────────────────────────────────────────────
+// `user_activity` is append-only: never update or delete a row. Route handlers
+// write through `activityLog.ts`, which defers the write and contains its failure.
+
+/**
+ * One row per account per day. A repeat visit only moves `last_seen_at`, and at
+ * most every few minutes, so scoring a match ball by ball doesn't rewrite the
+ * row on every ball.
+ */
+const MARK_ACTIVE_SQL = `
+INSERT INTO user_active_days AS d (user_id, day, first_seen_at, last_seen_at)
+VALUES (:userId, (now() AT TIME ZONE :tz)::date, now(), now())
+ON CONFLICT (user_id, day) DO UPDATE SET last_seen_at = EXCLUDED.last_seen_at
+ WHERE d.last_seen_at < EXCLUDED.last_seen_at - interval '5 minutes'`;
+
+/** Counts an account as active today. Safe to call on every request. */
+export async function markUserActive(userId: string): Promise<void> {
+  await sequelize.query(MARK_ACTIVE_SQL, { replacements: { userId, tz: STREAK_TIME_ZONE } });
+}
+
+/**
+ * Appends one entry and marks the account active today, in one statement. The
+ * league id is looked up rather than inserted as given, so logging a league's own
+ * deletion stores its name with no link instead of failing the foreign key.
+ */
+export async function recordUserActivity(entry: {
+  userId: string; action: ActivityAction; leagueId: string | null; leagueName: string | null; subject: string | null;
+}): Promise<void> {
+  await sequelize.query(
+    `WITH entry AS (
+       INSERT INTO user_activity (user_id, action, league_id, league_name, subject, created_at)
+       VALUES (:userId, :action, (SELECT id FROM leagues WHERE id = :leagueId), :leagueName, :subject, now())
+     )${MARK_ACTIVE_SQL}`,
+    {
+      replacements: {
+        ...entry,
+        leagueName: entry.leagueName?.slice(0, 255) ?? null,
+        subject: entry.subject?.slice(0, 255) ?? null,
+        tz: STREAK_TIME_ZONE,
+      },
+    }
   );
 }
 
@@ -3420,6 +3465,85 @@ SELECT COUNT(*) OVER () AS total,
       createdAt:    isoOrNull(r.created_at as string | null) ?? new Date().toISOString(),
     }),
   });
+}
+
+// ── User activity & active users ────────────────────────────────────────────
+
+const USER_ACTIVITY_FILTER_SQL: Record<AdminUserActivityFilter, string> = {
+  all:     'TRUE',
+  account: `a.action LIKE 'account.%'`,
+  league:  `a.action LIKE 'league.%'`,
+  player:  `a.action LIKE 'player.%'`,
+  auction: `a.action LIKE 'auction.%'`,
+  match:   `a.action LIKE 'match.%'`,
+};
+
+const USER_ACTIVITY_SEARCH_SQL = '(u.name ILIKE :q OR u.email ILIKE :q OR a.league_name ILIKE :q OR a.subject ILIKE :q)';
+
+export async function getAdminUserActivity(
+  query: AdminListQuery<AdminUserActivityFilter, AdminUserActivitySort>
+): Promise<AdminPage<AdminUserActivityRow, AdminUserActivityFilter>> {
+  const where = `${USER_ACTIVITY_FILTER_SQL[query.filter]}${query.q ? ` AND ${USER_ACTIVITY_SEARCH_SQL}` : ''}`;
+  return runAdminPage({
+    sql: `
+SELECT COUNT(*) OVER () AS total,
+       a.id, a.user_id, u.name AS user_name, u.email AS user_email, u.photo AS user_photo,
+       a.action, a.league_id, a.league_name, a.subject, a.created_at
+  FROM user_activity a
+  JOIN users u ON u.id = a.user_id
+ WHERE ${where}
+ ORDER BY a.id DESC
+ LIMIT :limit OFFSET :offset`,
+    countSql: `SELECT COUNT(*) AS n FROM user_activity a JOIN users u ON u.id = a.user_id WHERE ${where}`,
+    filters: USER_ACTIVITY_FILTER_SQL,
+    countFrom: 'user_activity a',
+    query,
+    map: (r) => ({
+      id:         String(r.id),
+      userId:     r.user_id as string,
+      userName:   (r.user_name as string) ?? '',
+      userEmail:  (r.user_email as string) ?? '',
+      userPhoto:  (r.user_photo as string) ?? '',
+      action:     r.action as string,
+      leagueId:   (r.league_id as string) ?? null,
+      leagueName: (r.league_name as string) ?? null,
+      subject:    (r.subject as string) ?? null,
+      createdAt:  new Date(r.created_at as string).toISOString(),
+    }),
+  });
+}
+
+/**
+ * DAU, WAU and MAU for each of the last 90 days. The windows roll: a day's WAU is
+ * everyone seen in the 7 days ending on it, its MAU the 30 — not calendar weeks
+ * or months, which would drop to near zero every Monday and every 1st.
+ */
+export async function getAdminEngagement(): Promise<AdminEngagement> {
+  const [rows, first] = await Promise.all([
+    sequelize.query<Record<keyof AdminEngagementPoint, string>>(
+      `WITH points AS (
+         SELECT (now() AT TIME ZONE :tz)::date - back AS day
+           FROM generate_series(0, ${TREND_DAYS - 1}) AS back
+       )
+       SELECT to_char(p.day, 'YYYY-MM-DD')                              AS "date",
+              COUNT(a.user_id) FILTER (WHERE a.day = p.day)              AS "dau",
+              COUNT(DISTINCT a.user_id) FILTER (WHERE a.day > p.day - 7) AS "wau",
+              COUNT(DISTINCT a.user_id)                                  AS "mau"
+         FROM points p
+         LEFT JOIN user_active_days a ON a.day > p.day - 30 AND a.day <= p.day
+        GROUP BY p.day
+        ORDER BY p.day`,
+      { replacements: { tz: STREAK_TIME_ZONE }, type: QueryTypes.SELECT }
+    ),
+    sequelize.query<{ day: string | null }>(
+      `SELECT to_char(MIN(day), 'YYYY-MM-DD') AS day FROM user_active_days`,
+      { type: QueryTypes.SELECT }
+    ),
+  ]);
+  return {
+    trackedSince: first[0]?.day ?? null,
+    trend: rows.map((r) => ({ date: r.date, dau: num(r.dau), wau: num(r.wau), mau: num(r.mau) })),
+  };
 }
 
 // ── Chat ────────────────────────────────────────────────────────────────────

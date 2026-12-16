@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTeams, getPlayers, createTeam, updateTeam, deleteTeam } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 export async function GET(
   _req: NextRequest,
@@ -17,7 +18,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { error, status, league } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
     const { name, colorHex, budget, maxPlayers } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
@@ -33,6 +35,7 @@ export async function POST(
       budget: budget ?? 10000000,
       maxPlayers: league.maxSquadSize ?? squadSize,
     });
+    logLeagueActivity(access, 'league.team_added', team.name);
     return NextResponse.json(team, { status: 201 });
   } catch (error) {
     console.error('Error creating team:', error);
@@ -45,7 +48,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status, league } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status, league } = access;
   if (error !== null) return NextResponse.json({ error }, { status });
 
   try {
@@ -93,6 +97,7 @@ export async function PATCH(
     }
 
     const team = await updateTeam(teamId, patch);
+    logLeagueActivity(access, 'league.team_updated', team?.name);
     return NextResponse.json(team);
   } catch (err) {
     console.error('Error updating team:', err);
@@ -105,11 +110,13 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { teamId } = await request.json();
   if (!teamId) return NextResponse.json({ error: 'teamId required' }, { status: 400 });
   await deleteTeam(teamId);
+  logLeagueActivity(access, 'league.team_removed');
   return NextResponse.json({ success: true });
 }

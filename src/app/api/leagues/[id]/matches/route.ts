@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMatches, createMatch, deleteMatch, setMatchStage } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import { revalidateHub } from '@/lib/tournamentHub';
 import { parseMatchStage } from '@/lib/types';
 
@@ -18,7 +19,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status, league } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status, league } = access;
   if (error !== null) return NextResponse.json({ error }, { status });
 
   const body = await request.json();
@@ -29,6 +31,7 @@ export async function POST(
 
   const match = await createMatch({ leagueId: id, team1Id, team2Id, team1Score, team2Score, winnerTeamId, matchDate, stage });
   revalidateHub(league.slug);
+  logLeagueActivity(access, 'match.created');
   return NextResponse.json(match, { status: 201 });
 }
 
@@ -44,7 +47,8 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const { error, status, league } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
 
     const body = await request.json().catch(() => null);
@@ -56,6 +60,7 @@ export async function PATCH(
     const match = await setMatchStage(id, matchId, stage);
     if (!match) return NextResponse.json({ error: 'Match not found' }, { status: 404 });
     revalidateHub(league.slug);
+    logLeagueActivity(access, 'match.stage_changed');
     return NextResponse.json(match);
   } catch (error) {
     console.error('Error updating match stage:', error);
@@ -68,12 +73,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status, league } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status, league } = access;
   if (error !== null) return NextResponse.json({ error }, { status });
 
   const { matchId } = await request.json();
   if (!matchId) return NextResponse.json({ error: 'matchId required' }, { status: 400 });
   await deleteMatch(id, matchId);
   revalidateHub(league.slug);
+  logLeagueActivity(access, 'match.deleted');
   return NextResponse.json({ success: true });
 }

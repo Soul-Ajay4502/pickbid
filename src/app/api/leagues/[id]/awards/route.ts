@@ -12,6 +12,7 @@ import {
   getLeague, canManageLeague, isLeagueMember, getAwards, createAward, reorderAwards, AwardError,
 } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 import { isAdmin } from '@/lib/adminAuth';
 import { parseAwardInput } from '@/lib/awardInput';
 import type { LeagueAwardsResponse } from '@/lib/types';
@@ -50,13 +51,15 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { error, status } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status } = access;
     if (error) return NextResponse.json({ error }, { status });
 
     const parsed = parseAwardInput(await request.json().catch(() => null));
     if ('error' in parsed) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
     const award = await createAward(id, parsed.input);
+    logLeagueActivity(access, 'league.award_added', award.title);
     return NextResponse.json(award, { status: 201 });
   } catch (error) {
     if (error instanceof AwardError) return NextResponse.json({ error: error.message }, { status: 400 });

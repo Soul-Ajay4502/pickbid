@@ -4,13 +4,15 @@ import {
   createOfficial, updateOfficial, deleteOfficial, cleanupImages,
 } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { teamId, name, role, contactNumber, photo } = await request.json();
@@ -25,6 +27,7 @@ export async function POST(
     contactNumber: (typeof contactNumber === 'string' && contactNumber.trim()) || null,
     photo: typeof photo === 'string' ? photo : '',
   });
+  logLeagueActivity(access, 'league.official_added', official.name);
   return NextResponse.json(official, { status: 201 });
 }
 
@@ -33,7 +36,8 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { officialId, name, role, contactNumber, photo } = await request.json();
@@ -55,6 +59,7 @@ export async function PATCH(
   if (photo !== undefined && existing.photo && photo !== existing.photo) {
     await cleanupImages([existing.photo]);
   }
+  logLeagueActivity(access, 'league.official_updated', updated?.name);
   return NextResponse.json(updated);
 }
 
@@ -63,7 +68,8 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-  const { error, status } = await requireLeagueManager(id);
+  const access = await requireLeagueManager(id);
+  const { error, status } = access;
   if (error) return NextResponse.json({ error }, { status });
 
   const { officialId } = await request.json();
@@ -75,5 +81,6 @@ export async function DELETE(
   }
   await deleteOfficial(officialId);
   await cleanupImages([existing.photo]);
+  logLeagueActivity(access, 'league.official_removed', existing.name);
   return NextResponse.json({ success: true });
 }

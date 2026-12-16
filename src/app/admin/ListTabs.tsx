@@ -8,14 +8,16 @@ import {
 } from 'lucide-react';
 import type {
   AdminLeagueRow, AdminUserRow, AdminActivityRow, AdminLeagueFilter, AdminLeagueSort,
-  AdminUserFilter, AdminUserSort, AdminActivityFilter,
+  AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminUserActivityRow, AdminUserActivityFilter,
 } from '@/lib/types';
+import { activityText } from '@/lib/activity';
 import { CARD_TEMPLATES } from '@/lib/templates';
 import { cn } from '@/lib/utils';
 import {
   Avatar, Drawer, Field, Pagination, Pill, Segmented, ago, dateTime, exportList, fullDate, inr, num, pct,
   serverPager, useAdminList, useDebounced, usePageState,
 } from './ui';
+import EngagementPanel from './EngagementPanel';
 
 // ── Shared toolbar & table chrome ───────────────────────────────────────────
 function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, total }: {
@@ -638,6 +640,102 @@ export function UsersTab({ onMessage }: { onMessage: (userId: string) => void })
 
 // ── Activity ────────────────────────────────────────────────────────────────
 
+export function ActivityTab({ revision }: { revision: number }) {
+  const [view, setView] = useState<'users' | 'auction'>('users');
+  return (
+    <div className="space-y-6">
+      <Segmented
+        value={view} onChange={setView}
+        options={[{ value: 'users', label: 'User activity' }, { value: 'auction', label: 'Auction log' }]}
+      />
+      {view === 'users' ? (
+        <>
+          <EngagementPanel revision={revision} />
+          <UserActivityLog revision={revision} />
+        </>
+      ) : <AuctionLog revision={revision} />}
+    </div>
+  );
+}
+
+/** "Added a team · Royals" */
+function ActivityLine({ row }: { row: AdminUserActivityRow }) {
+  return (
+    <>
+      <span className="text-foreground/75">{activityText(row.action)}</span>
+      {row.subject && <span className="font-medium"> · {row.subject}</span>}
+    </>
+  );
+}
+
+/** The league an entry happened in: a link while it exists, its old name after. */
+function ActivityLeague({ row }: { row: AdminUserActivityRow }) {
+  if (!row.leagueId) return row.leagueName;
+  return (
+    <a href={`/leagues/${row.leagueId}`} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">
+      {row.leagueName}
+    </a>
+  );
+}
+
+function UserActivityLog({ revision }: { revision: number }) {
+  const list = useConsoleList<AdminUserActivityRow, AdminUserActivityFilter, 'newest'>(
+    '/api/admin/user-activity', { filter: 'all', sort: 'newest' }, revision,
+  );
+  const { rows: slice, pager, counts } = list;
+
+  return (
+    <ListCard pager={<Pagination pager={pager} />} toolbar={
+      <Toolbar
+        query={list.query} onQuery={list.setQuery} placeholder="Search name, email, league or player…"
+        shown={list.matching} total={counts?.all ?? list.matching}
+        onExport={() => list.exportCsv('pickbid-user-activity.csv')}
+        filters={<Segmented value={list.filter} onChange={list.setFilter} options={([
+          ['all', 'All'], ['account', 'Account'], ['league', 'Leagues'], ['player', 'Players'], ['auction', 'Auction'], ['match', 'Matches'],
+        ] as [AdminUserActivityFilter, string][]).map(([value, label]) => ({ value, label: chip(label, counts?.[value]) }))} />}
+      />
+    } table={
+      <TableShell minWidth={820} rows={slice.length} loading={list.loading} failed={list.failed} cards={slice.map((a) => (
+        <li key={a.id} className="flex items-start gap-3 px-4 py-3">
+          <Avatar src={a.userPhoto} name={a.userName || a.userEmail} size={34} />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{a.userName || a.userEmail}</p>
+            <p className="mt-0.5 text-sm"><ActivityLine row={a} /></p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">
+              {a.leagueName && <><ActivityLeague row={a} /> · </>}
+              <span title={dateTime(a.createdAt)}>{ago(a.createdAt)}</span>
+            </p>
+          </div>
+        </li>
+      ))} head={
+        <tr>
+          <th className={cn(TH, 'pl-5')}>When</th>
+          <th className={TH}>Account</th>
+          <th className={TH}>What they did</th>
+          <th className={TH}>League</th>
+        </tr>
+      }>
+        {slice.map((a) => (
+          <tr key={a.id} className="border-b border-border last:border-0">
+            <td className={cn(TD, 'whitespace-nowrap pl-5 text-xs text-muted-foreground')} title={dateTime(a.createdAt)}>{ago(a.createdAt)}</td>
+            <td className={TD}>
+              <div className="flex items-center gap-3">
+                <Avatar src={a.userPhoto} name={a.userName || a.userEmail} size={30} />
+                <div className="min-w-0">
+                  <p className="truncate font-medium">{a.userName || '—'}</p>
+                  <p className="truncate text-xs text-muted-foreground">{a.userEmail}</p>
+                </div>
+              </div>
+            </td>
+            <td className={TD}><ActivityLine row={a} /></td>
+            <td className={cn(TD, 'max-w-56 truncate text-foreground/75')}>{a.leagueName ? <ActivityLeague row={a} /> : '—'}</td>
+          </tr>
+        ))}
+      </TableShell>
+    } />
+  );
+}
+
 function describe(c: AdminActivityRow): ReactNode {
   const price = (v: number | null) => (v === null ? '' : inr(v));
   switch (c.action) {
@@ -654,7 +752,7 @@ function describe(c: AdminActivityRow): ReactNode {
   }
 }
 
-export function ActivityTab({ revision }: { revision: number }) {
+function AuctionLog({ revision }: { revision: number }) {
   const list = useConsoleList<AdminActivityRow, AdminActivityFilter, 'newest'>(
     '/api/admin/activity', { filter: 'all', sort: 'newest' }, revision,
   );

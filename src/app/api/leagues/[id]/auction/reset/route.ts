@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { resetAuction, clearAuctionLive, recordAuctionChange, getUserDisplayName } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
+import { logLeagueActivity } from '@/lib/activityLog';
 
 // Reset the auction — clears every sold player and unsold flag so it can be
 // run again. Organizers only; pre-assigned icon players keep their team.
@@ -10,7 +11,8 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const { error, status, userId, isPlatformAdmin } = await requireLeagueManager(id);
+    const access = await requireLeagueManager(id);
+    const { error, status, userId, isPlatformAdmin } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
     const reset = await resetAuction(id);
     await clearAuctionLive(id); // wipe the live board so spectators see a clean slate
@@ -28,6 +30,7 @@ export async function POST(
     } catch (err) {
       console.error('[auction-log] could not record reset:', err);
     }
+    logLeagueActivity(access, 'auction.reset', `${reset} player${reset === 1 ? '' : 's'}`);
     return NextResponse.json({ success: true, reset });
   } catch (error) {
     console.error('Error resetting auction:', error);
