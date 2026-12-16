@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.16.0...v0.17.0) (2026-12-16)
+
+
+### Features
+
+* implement knockout tournament structure and match resolution ([5e4e5f1](https://github.com/Soul-Ajay4502/pickbid/commit/5e4e5f1afbc065a0ef62ac801f6c4de80ea79522))
+
 ## [0.16.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.15.0...v0.16.0) (2026-12-16)
 
 
