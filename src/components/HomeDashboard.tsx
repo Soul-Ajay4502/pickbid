@@ -1,430 +1,285 @@
 'use client';
 
-import { useEffect, useState, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import {
-  motion,
-  stagger,
-  useMotionTemplate,
-  useMotionValue,
-  useReducedMotion,
-  type Transition,
-  type Variants,
-} from 'motion/react';
-import { Users, Calendar, ArrowUpRight, Plus, Globe, Lock, UserX } from 'lucide-react';
-import type { League } from '@/lib/types';
-import { cloudinaryImage } from '@/lib/utils';
+import { Compass, Plus, RotateCw, Search, SearchX } from 'lucide-react';
+import type { MyLeagues } from '@/lib/types';
+import { cn } from '@/lib/utils';
+import LeagueFocus from './dashboard/LeagueFocus';
+import LeagueRow from './dashboard/LeagueRow';
+import type { DashboardLeague, LeagueRole } from './dashboard/leagueStage';
 import RewardsStrip from './rewards/RewardsStrip';
 
-interface LeagueSections {
-  created: League[];
-  coOrganizing: League[];
-  joined: League[];
-}
+type RoleFilter = 'all' | LeagueRole;
 
-const EMPTY_SECTIONS: LeagueSections = { created: [], coOrganizing: [], joined: [] };
-
-// ── Per-league accent ─────────────────────────────────────────────────────────
-// `tint` carries the Tailwind classes for the monogram tile and the player
-// chip; `tone` is the same colour as a bare oklch "L C H" triplet, because the
-// cursor spotlight is a runtime gradient Tailwind can't generate.
-const ACCENTS = [
-  { tint: 'bg-emerald-500/10 text-emerald-600 ring-emerald-500/20 dark:text-emerald-400', tone: '0.696 0.17 162.48' },
-  { tint: 'bg-blue-500/10 text-blue-600 ring-blue-500/20 dark:text-blue-400', tone: '0.623 0.214 259.815' },
-  { tint: 'bg-violet-500/10 text-violet-600 ring-violet-500/20 dark:text-violet-400', tone: '0.606 0.25 292.717' },
-  { tint: 'bg-orange-500/10 text-orange-600 ring-orange-500/20 dark:text-orange-400', tone: '0.705 0.213 47.604' },
-  { tint: 'bg-rose-500/10 text-rose-600 ring-rose-500/20 dark:text-rose-400', tone: '0.645 0.246 16.439' },
-  { tint: 'bg-cyan-500/10 text-cyan-600 ring-cyan-500/20 dark:text-cyan-400', tone: '0.715 0.143 215.221' },
+const FILTERS: { id: RoleFilter; label: string; empty: string }[] = [
+  { id: 'all', label: 'All', empty: '' },
+  { id: 'creator', label: 'Created', empty: "You haven't created a league yet." },
+  { id: 'player', label: 'Joined', empty: "You haven't joined anyone else's league yet." },
+  { id: 'co-organizer', label: 'Co-organizing', empty: "You aren't co-organizing a league. Its creator can add you." },
 ];
 
-/** FNV-1a over the whole name — keying on the first letter alone put every "O…" and "I…" league on the same colour. */
-function accent(name: string) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < name.length; i++) {
-    h ^= name.charCodeAt(i);
-    h = Math.imul(h, 0x01000193);
+// Wide enough for the list and the selected league side by side (Tailwind's `lg`)
+const WIDE = '(min-width: 64rem)';
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+const isWide = () => window.matchMedia(WIDE).matches;
+const isWideOnServer = () => false;
+
+/** Below this many leagues the list fits on a screen, and a search box is clutter. */
+const SEARCH_FROM = 7;
+
+/** One list: live auctions first, then newest. */
+function toItems({ created, coOrganizing, joined, overviews }: MyLeagues): DashboardLeague[] {
+  const tag = (leagues: MyLeagues['created'], role: LeagueRole) =>
+    leagues.flatMap((league) => {
+      const overview = overviews[league.id];
+      // Missing only if the league was deleted between the two queries
+      return overview ? [{ league, overview, role }] : [];
+    });
+  return [...tag(created, 'creator'), ...tag(coOrganizing, 'co-organizer'), ...tag(joined, 'player')].sort(
+    (a, b) =>
+      Number(Boolean(b.overview.liveAuction)) - Number(Boolean(a.overview.liveAuction)) ||
+      b.league.createdAt.localeCompare(a.league.createdAt),
+  );
+}
+
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'ready'; items: DashboardLeague[]; loadedAt: number };
+
+async function loadLeagues(): Promise<LoadState> {
+  try {
+    const res = await fetch('/api/leagues');
+    if (!res.ok) return { status: 'error' };
+    return { status: 'ready', items: toItems(await res.json()), loadedAt: Date.now() };
+  } catch {
+    return { status: 'error' };
   }
-  return ACCENTS[(h >>> 0) % ACCENTS.length];
 }
 
-// ── Motion ────────────────────────────────────────────────────────────────────
-// Entrance lives on the grid item and the hover lift on the link inside it, so
-// the two transforms never compete for one element. Everything animates
-// `transform`/`opacity` as whole values, which Motion hands to WAAPI — and which
-// `MotionConfig reducedMotion` doesn't strip (it only knows `x`, `scale`, …), so
-// `LeagueCard` reads the OS setting itself and swaps in the fade-only variants.
-const SPRING: Transition = { type: 'spring', visualDuration: 0.35, bounce: 0.2 };
-
-const gridVariants: Variants = {
-  hidden: {},
-  show: { transition: { delayChildren: stagger(0.05) } },
-};
-
-const itemVariants: Variants = {
-  hidden: { opacity: 0, transform: 'translateY(14px)' },
-  show: {
-    opacity: 1,
-    transform: 'translateY(0px)',
-    transition: {
-      default: { type: 'spring', visualDuration: 0.5, bounce: 0.15 },
-      opacity: { duration: 0.3, ease: 'easeOut' },
-    },
-  },
-};
-
-const fadeInVariants: Variants = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { duration: 0.3, ease: 'easeOut' } },
-};
-
-const liftVariants: Variants = {
-  rest: { transform: 'translateY(0px) scale(1)' },
-  hover: { transform: 'translateY(-4px) scale(1)' },
-  press: { transform: 'translateY(-1px) scale(0.985)' },
-};
-
-const tileVariants: Variants = {
-  rest: { transform: 'rotate(0deg) scale(1)' },
-  hover: { transform: 'rotate(-6deg) scale(1.08)' },
-};
-
-const glowVariants: Variants = {
-  rest: { opacity: 0, transition: { duration: 0.3, ease: 'easeOut' } },
-  hover: { opacity: 1, transition: { duration: 0.2, ease: 'easeOut' } },
-};
-
-// The arrow flies out of its circle top-right while a twin slides in from the
-// bottom-left — the circle clips both, so it reads as one arrow looping through.
-const arrowOutVariants: Variants = {
-  rest: { transform: 'translate(0px, 0px)' },
-  hover: { transform: 'translate(16px, -16px)' },
-};
-const arrowInVariants: Variants = {
-  rest: { transform: 'translate(-16px, 16px)' },
-  hover: { transform: 'translate(0px, 0px)' },
-};
-
-// Paints only a 1px ring of the element's background, so the spotlight
-// gradient lights up the border nearest the cursor.
-const RING_MASK = {
-  padding: 1,
-  WebkitMask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-  mask: 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)',
-  WebkitMaskComposite: 'xor',
-  maskComposite: 'exclude',
-} as const;
-
-const MotionLink = motion.create(Link);
-
-/** Red pulse marking a league whose auction is being run right this minute. */
-function LivePill() {
-  return (
-    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wide bg-red-500/12 text-red-600 dark:text-red-400 border border-red-500/25">
-      <span className="relative flex w-1.5 h-1.5" aria-hidden="true">
-        <span className="absolute inline-flex w-full h-full rounded-full bg-red-500 opacity-75 animate-ping" />
-        <span className="relative inline-flex w-1.5 h-1.5 rounded-full bg-red-500" />
-      </span>
-      Live
-    </span>
-  );
+/** "You're organizing 7 leagues and playing in 2" */
+function summary(items: DashboardLeague[]): string {
+  const organizing = items.filter((i) => i.role !== 'player').length;
+  const playing = items.length - organizing;
+  const leagues = (n: number) => `${n} ${n === 1 ? 'league' : 'leagues'}`;
+  if (organizing === 0) return `You're playing in ${leagues(playing)}`;
+  return `You're organizing ${leagues(organizing)}${playing > 0 ? ` and playing in ${playing}` : ''}`;
 }
 
-/** The league's logo when it has one, its initial otherwise — and the initial again if the logo fails to load. */
-function LeagueMark({ league, tint, still }: { league: League; tint: string; still: boolean }) {
-  const [logoFailed, setLogoFailed] = useState(false);
-  const hasLogo = Boolean(league.logoUrl) && !logoFailed;
-
+function FocusSkeleton() {
   return (
-    <motion.div
-      variants={still ? undefined : tileVariants}
-      transition={SPRING}
-      className={`shrink-0 grid place-items-center size-12 rounded-xl ring-1 ring-inset select-none overflow-hidden ${hasLogo ? 'bg-white ring-border' : `${tint} text-base font-black`
-        }`}
-    >
-      {hasLogo ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={cloudinaryImage(league.logoUrl, { w: 96, h: 96, mode: 'fit' })}
-          alt=""
-          className="size-full object-contain p-1.5"
-          onError={() => setLogoFailed(true)}
-        />
-      ) : (
-        league.name.charAt(0).toUpperCase()
-      )}
-    </motion.div>
-  );
-}
-
-function MetaChip({ icon, children, className = 'bg-muted/70 text-muted-foreground ring-border/60' }: {
-  icon: ReactNode;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <span className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium ring-1 ring-inset ${className}`}>
-      {icon}
-      {children}
-    </span>
-  );
-}
-
-function LeagueCard({ league, live = false }: { league: League; live?: boolean }) {
-  const { tint, tone } = accent(league.name);
-  const still = Boolean(useReducedMotion());
-
-  // Pointer position inside the card, fed straight into the gradients as motion
-  // values — the spotlight tracks the cursor without re-rendering the card.
-  const pointerX = useMotionValue(-400);
-  const pointerY = useMotionValue(-400);
-  const glow = useMotionTemplate`radial-gradient(280px circle at ${pointerX}px ${pointerY}px, oklch(${tone} / 0.11), transparent 70%)`;
-  const ring = useMotionTemplate`radial-gradient(200px circle at ${pointerX}px ${pointerY}px, oklch(${tone} / 0.7), transparent 70%)`;
-
-  function trackPointer(e: PointerEvent<HTMLAnchorElement>) {
-    const rect = e.currentTarget.getBoundingClientRect();
-    pointerX.set(e.clientX - rect.left);
-    pointerY.set(e.clientY - rect.top);
-  }
-
-  const created = new Date(league.createdAt);
-
-  return (
-    <motion.li variants={still ? fadeInVariants : itemVariants} className="list-none">
-      <MotionLink
-        href={`/leagues/${league.id}`}
-        variants={still ? undefined : liftVariants}
-        transition={SPRING}
-        initial="rest"
-        animate="rest"
-        whileHover="hover"
-        whileFocus="hover"
-        whileTap="press"
-        onPointerMove={trackPointer}
-        className="group relative flex h-full flex-col rounded-md border border-border bg-card p-5 shadow-[0_1px_2px_oklch(0_0_0/0.04)] outline-none transition-shadow duration-300 hover:shadow-[0_18px_40px_-18px_oklch(0_0_0/0.22)] dark:hover:shadow-[0_18px_48px_-16px_oklch(0_0_0/0.7)] focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-      >
-        {/* Cursor spotlight: a soft wash over the card and a brighter ring on the border */}
-        <motion.span
-          aria-hidden="true"
-          variants={glowVariants}
-          className="pointer-events-none absolute inset-0 rounded-[inherit]"
-          style={{ background: glow }}
-        />
-        <motion.span
-          aria-hidden="true"
-          variants={glowVariants}
-          className="pointer-events-none absolute -inset-px rounded-[inherit]"
-          style={{ ...RING_MASK, background: ring }}
-        />
-
-        <div className="relative flex items-start gap-3.5">
-          <LeagueMark league={league} tint={tint} still={still} />
-          <div className="min-w-0 flex-1 pt-0.5">
-            <h3 className="line-clamp-2 text-[15px] font-bold leading-snug tracking-tight text-foreground">
-              {league.name}
-            </h3>
-            <p className="mt-0.5 truncate text-xs text-muted-foreground">by {league.conductedBy}</p>
+    <div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[21rem_minmax(0,1fr)]" role="status" aria-label="Loading your leagues">
+      <div className="space-y-1">
+        {[1, 2, 3, 4].map((n) => (
+          <div key={n} className="flex items-center gap-3 p-2.5">
+            <div className="size-12 rounded-xl bg-muted" />
+            <div className="flex-1 space-y-2">
+              <div className="h-3.5 w-3/4 rounded-md bg-muted" />
+              <div className="h-3 w-1/3 rounded-md bg-muted" />
+            </div>
           </div>
-          {live && <LivePill />}
-        </div>
-
-        <div className="relative mt-4 mb-4 flex flex-wrap items-center gap-1.5">
-          <MetaChip icon={<Users className="size-3" />} className={tint}>
-            <span className="font-bold tabular-nums">{league.totalPlayers}</span> players
-          </MetaChip>
-          <MetaChip icon={league.isPublic ? <Globe className="size-3" /> : <Lock className="size-3" />}>
-            {league.isPublic ? 'Public' : 'Private'}
-          </MetaChip>
-          {league.registrationClosed && (
-            <MetaChip icon={<UserX className="size-3" />}>Registration closed</MetaChip>
-          )}
-        </div>
-
-        <div className="relative mt-auto flex items-center justify-between border-t border-border/60 pt-3.5">
-          <time
-            dateTime={league.createdAt}
-            title={`Created ${created.toLocaleString('en-GB')}`}
-            className="flex items-center gap-1.5 text-xs text-muted-foreground"
-          >
-            <Calendar className="size-3" />
-            {created.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-          </time>
-          <span className="flex items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors duration-300 group-hover:text-foreground group-focus-visible:text-foreground">
-            Open
-            <span className="relative grid size-7 place-items-center overflow-hidden rounded-full border border-border bg-background transition-colors duration-300 group-hover:border-primary group-hover:bg-primary group-hover:text-primary-foreground group-focus-visible:border-primary group-focus-visible:bg-primary group-focus-visible:text-primary-foreground">
-              <motion.span variants={still ? undefined : arrowOutVariants} transition={SPRING} className="absolute">
-                <ArrowUpRight className="size-3.5" />
-              </motion.span>
-              {!still && (
-                <motion.span variants={arrowInVariants} transition={SPRING} className="absolute" aria-hidden="true">
-                  <ArrowUpRight className="size-3.5" />
-                </motion.span>
-              )}
-            </span>
-          </span>
-        </div>
-      </MotionLink>
-    </motion.li>
-  );
-}
-
-function LeagueGrid({ leagues, liveIds }: { leagues: League[]; liveIds: Set<string> }) {
-  return (
-    <motion.ul
-      variants={gridVariants}
-      initial="hidden"
-      animate="show"
-      className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"
-    >
-      {leagues.map((league) => (
-        <LeagueCard key={league.id} league={league} live={liveIds.has(league.id)} />
-      ))}
-    </motion.ul>
-  );
-}
-
-function SkeletonCard() {
-  return (
-    <div className="rounded-2xl border border-border bg-card p-5 shimmer">
-      <div className="flex items-start gap-3.5">
-        <div className="size-12 rounded-xl bg-muted" />
-        <div className="flex-1 space-y-2 pt-1">
-          <div className="h-4 bg-muted rounded-md w-3/4" />
-          <div className="h-3 bg-muted rounded-md w-1/3" />
-        </div>
+        ))}
       </div>
-      <div className="mt-4 mb-4 flex gap-1.5">
-        <div className="h-6 w-20 rounded-md bg-muted" />
-        <div className="h-6 w-16 rounded-md bg-muted" />
-      </div>
-      <div className="flex items-center justify-between border-t border-border/60 pt-3.5">
-        <div className="h-3 w-24 bg-muted rounded-md" />
-        <div className="size-7 rounded-full bg-muted" />
-      </div>
-    </div>
-  );
-}
-
-function SectionHeader({ label, count, accent = 'green' }: { label: string; count: number; accent?: 'green' | 'blue' | 'violet' }) {
-  const countCls = accent === 'green'
-    ? 'bg-green-500/10 text-green-500 border-green-500/20 dark:text-green-400'
-    : accent === 'violet'
-      ? 'bg-violet-500/10 text-violet-500 border-violet-500/20 dark:text-violet-400'
-      : 'bg-blue-500/10 text-blue-500 border-blue-500/20 dark:text-blue-400';
-
-  return (
-    <div className="flex items-center gap-3 mb-5 animate-fade-in-up">
-      <div className="section-label">{label}</div>
-      <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${countCls}`}>
-        {count}
-      </span>
-      <div className="flex-1 h-px bg-border/60" />
+      <div className="hidden max-h-[34rem] rounded-3xl border border-border bg-card shimmer lg:block" />
     </div>
   );
 }
 
 /** Signed-in dashboard — the server page only renders this when a session exists. */
 export default function HomeDashboard() {
-  const [sections, setSections] = useState<LeagueSections>(EMPTY_SECTIONS);
-  // Leagues with an auction running right now — the badge is this screen's only
-  // hint that there's something live to jump back into.
-  const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
-  const [loading, setLoading] = useState(true);
-  const router = useRouter();
+  const [load, setLoad] = useState<LoadState>({ status: 'loading' });
+  const [filter, setFilter] = useState<RoleFilter>('all');
+  const [query, setQuery] = useState('');
+  // Undefined until a league is picked; null once a phone's open league is closed
+  const [picked, setPicked] = useState<string | null>();
+  const wide = useSyncExternalStore(subscribeWide, isWide, isWideOnServer);
 
-  useEffect(() => {
-    fetch('/api/leagues')
-      .then((r) => (r.ok ? r.json() : EMPTY_SECTIONS))
-      .then((data) => {
-        setSections({
-          created: Array.isArray(data.created) ? data.created : [],
-          coOrganizing: Array.isArray(data.coOrganizing) ? data.coOrganizing : [],
-          joined: Array.isArray(data.joined) ? data.joined : [],
-        });
-        setLiveIds(new Set<string>(Array.isArray(data.liveLeagueIds) ? data.liveLeagueIds : []));
-      })
-      .catch(() => setSections(EMPTY_SECTIONS))
-      .finally(() => setLoading(false));
+  // Whether the list has leagues scrolled out of sight below. Watches a marker at
+  // its end; on a phone the list isn't a scroller, so the marker is always in view.
+  const [moreBelow, setMoreBelow] = useState(false);
+  const watchListEnd = useCallback((end: HTMLLIElement | null) => {
+    if (!end) return;
+    const observer = new IntersectionObserver(([entry]) => setMoreBelow(!entry.isIntersecting), { root: end.parentElement });
+    observer.observe(end);
+    return () => observer.disconnect();
   }, []);
 
-  const isEmpty = !loading && sections.created.length === 0 && sections.coOrganizing.length === 0 && sections.joined.length === 0;
+  useEffect(() => {
+    loadLeagues().then(setLoad);
+  }, []);
+
+  function retry() {
+    setLoad({ status: 'loading' });
+    loadLeagues().then(setLoad);
+  }
+
+  const items = useMemo(() => (load.status === 'ready' ? load.items : []), [load]);
+  const filters = FILTERS.map((f) => ({
+    ...f,
+    count: f.id === 'all' ? items.length : items.filter((i) => i.role === f.id).length,
+  }));
+  const showSearch = items.length >= SEARCH_FROM;
+
+  const needle = query.trim().toLowerCase();
+  const visible = items.filter(({ league, role }) =>
+    (filter === 'all' || role === filter) &&
+    (!needle || [league.name, league.conductedBy, league.venue, league.season].some((t) => t?.toLowerCase().includes(needle))),
+  );
+
+  // Beside the list there is always a league open. Under it, on a phone, the list
+  // comes first: nothing opens by itself except an auction that's live right now.
+  const pickedItem = visible.find((i) => i.league.id === picked);
+  const selected = wide
+    ? pickedItem ?? visible[0]
+    : picked === undefined ? visible.find((i) => i.overview.liveAuction) : pickedItem;
+
+  function select(id: string, row: HTMLButtonElement) {
+    const closing = !wide && selected?.league.id === id;
+    setPicked(closing ? null : id);
+    // Closing the league above moves this row; bring it back once that has rendered
+    if (!wide && !closing) requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
+  }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-
-      {/* Page header */}
-      <div className="flex items-start justify-between mb-10 animate-fade-in-up">
+    // On a desktop the page is exactly the window under the nav bar (4rem and its
+    // border), so the list and the open league fit without scrolling the page
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:flex lg:h-[calc(100dvh-4rem-1px)] lg:min-h-[32rem] lg:flex-col lg:px-8 lg:py-6">
+      <div className="mb-6 flex shrink-0 flex-wrap items-end lg:mb-4 lg:items-center justify-between gap-4 animate-rise-in">
         <div className="space-y-1">
           <h1 className="text-3xl font-black tracking-tight text-gradient-green">My Leagues</h1>
-          <p className="text-muted-foreground text-sm">
-            Leagues you&apos;ve created, help organize, or joined as a player
+          <p className="text-sm text-muted-foreground">
+            {items.length > 0 ? summary(items) : 'Leagues you create, help organize or join as a player'}
           </p>
         </div>
-        <button
-          onClick={() => router.push('/leagues/new')}
-          className="btn-premium inline-flex items-center gap-2 px-5 py-2.5 rounded-md font-semibold text-xs sm:text-sm"
-        >
-          <Plus className="w-4 h-4" />
-          New
-        </button>
+        <div className="flex flex-wrap gap-2.5">
+          {/* Streak and badges — from the nav's check-in */}
+          <RewardsStrip />
+          <Link
+            href="/leagues/discover"
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:border-foreground/25"
+          >
+            <Compass className="size-4 text-muted-foreground" />
+            Join with a code
+          </Link>
+          {/* From `md` up the nav bar carries New League */}
+          <Link href="/leagues/new" className="btn-premium inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold md:hidden">
+            <Plus className="size-4" />
+            New
+          </Link>
+        </div>
       </div>
 
-      {/* Streak, badges and the nearest one to earn — from the nav's check-in */}
-      <RewardsStrip />
+      {load.status === 'loading' && <FocusSkeleton />}
 
-      {/* Loading */}
-      {loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {[1, 2, 3].map((n) => <SkeletonCard key={n} />)}
-        </div>
-      )}
-
-      {/* Empty state */}
-      {isEmpty && (
-        <div className="flex flex-col items-center justify-center py-32 gap-7 animate-fade-in-up">
-          <div className="relative">
-            <div className="absolute inset-0 bg-primary/10 rounded-full blur-3xl scale-[2.5]" aria-hidden="true" />
-            <div className="relative w-20 h-20 rounded-3xl bg-linear-to-br from-green-500/15 to-emerald-600/15 border border-green-500/20 flex items-center justify-center text-4xl animate-float select-none shadow-[0_0_40px_oklch(0.62_0.19_150/0.1)]">
-              🏏
-            </div>
-          </div>
-          <div className="text-center space-y-2.5 max-w-xs">
-            <h2 className="text-xl font-bold text-foreground">No leagues yet</h2>
-            <p className="text-muted-foreground text-sm leading-relaxed">
-              Create your first cricket league and start adding premium player cards.
-            </p>
+      {load.status === 'error' && (
+        <div role="alert" className="flex flex-col items-center gap-4 rounded-2xl border border-border bg-card px-6 py-16 text-center">
+          <div className="space-y-1.5">
+            <h2 className="text-lg font-bold text-foreground">Your leagues didn&apos;t load</h2>
+            <p className="text-sm text-muted-foreground">Check your connection and try again.</p>
           </div>
           <button
-            onClick={() => router.push('/leagues/new')}
-            className="btn-premium inline-flex items-center gap-2 px-8 py-3 rounded-xl font-semibold"
+            onClick={retry}
+            className="inline-flex h-10 items-center gap-2 rounded-xl border border-border px-4 text-sm font-semibold transition-colors hover:border-foreground/25"
           >
-            <Plus className="w-4 h-4" />
-            Create Your First League
+            <RotateCw className="size-4" />
+            Try again
           </button>
         </div>
       )}
 
-      {/* Created leagues */}
-      {!loading && sections.created.length > 0 && (
-        <section className="mb-10">
-          <SectionHeader label="Created by you" count={sections.created.length} accent="green" />
-          <LeagueGrid leagues={sections.created} liveIds={liveIds} />
-        </section>
+      {load.status === 'ready' && items.length === 0 && (
+        <div className="flex flex-col items-center justify-center gap-7 py-24 animate-fade-in-up">
+          <div className="grid size-20 select-none place-items-center rounded-3xl border border-green-500/20 bg-linear-to-br from-green-500/15 to-emerald-600/15 text-4xl">
+            🏏
+          </div>
+          <div className="max-w-xs space-y-2.5 text-center">
+            <h2 className="text-xl font-bold text-foreground">No leagues yet</h2>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Create your first cricket league, or join a friend&apos;s with the code they sent you.
+            </p>
+          </div>
+          <Link href="/leagues/new" className="btn-premium inline-flex items-center gap-2 rounded-xl px-8 py-3 font-semibold">
+            <Plus className="size-4" />
+            Create your first league
+          </Link>
+        </div>
       )}
 
-      {/* Leagues the user helps run as a co-organizer */}
-      {!loading && sections.coOrganizing.length > 0 && (
-        <section className="mb-10">
-          <SectionHeader label="Co-organizing" count={sections.coOrganizing.length} accent="violet" />
-          <LeagueGrid leagues={sections.coOrganizing} liveIds={liveIds} />
-        </section>
-      )}
+      {load.status === 'ready' && items.length > 0 && (
+        <section aria-label="Leagues" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+          <div className="mb-5 flex shrink-0 flex-col gap-3 lg:mb-4 sm:flex-row sm:items-center sm:justify-between">
+            <div role="group" aria-label="Filter by your role" className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
+              {filters.map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setFilter(f.id)}
+                  aria-pressed={filter === f.id}
+                  className={cn(
+                    'inline-flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors',
+                    filter === f.id ? 'bg-foreground text-background' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  )}
+                >
+                  {f.label}
+                  <span className="text-xs tabular-nums opacity-70">{f.count}</span>
+                </button>
+              ))}
+            </div>
+            {showSearch && (
+              <div className="relative sm:ml-auto sm:w-64">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                {/* 16px on phones, or iOS zooms the page on focus */}
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Search your leagues"
+                  aria-label="Search your leagues"
+                  className="h-10 w-full rounded-xl border border-border bg-card pl-10 pr-3 text-base focus:outline-none focus:ring-2 focus:ring-primary/30 sm:text-sm"
+                />
+              </div>
+            )}
+          </div>
 
-      {/* Joined leagues */}
-      {!loading && sections.joined.length > 0 && (
-        <section>
-          <SectionHeader label="Joined" count={sections.joined.length} accent="blue" />
-          <LeagueGrid leagues={sections.joined} liveIds={liveIds} />
+          {visible.length > 0 ? (
+            <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[21rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+              <ul
+                className={cn(
+                  'min-w-0 space-y-1 lg:max-h-full lg:overflow-y-auto lg:[scrollbar-width:thin]',
+                  moreBelow && 'lg:mask-b-from-[calc(100%-4rem)]',
+                )}
+              >
+                {visible.map((item) => {
+                  const open = item === selected;
+                  return (
+                    <li key={item.league.id}>
+                      <LeagueRow item={item} selected={open} inline={!wide} onSelect={(row) => select(item.league.id, row)} />
+                      {!wide && open && <div className="mb-4 mt-2"><LeagueFocus item={item} now={load.loadedAt} /></div>}
+                    </li>
+                  );
+                })}
+                <li ref={watchListEnd} aria-hidden="true" className="h-px" />
+              </ul>
+              {wide && selected && (
+                <div className="flex max-h-full min-w-0">
+                  <LeagueFocus key={selected.league.id} item={selected} now={load.loadedAt} />
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3 py-16 text-center text-sm text-muted-foreground">
+              <SearchX className="size-8 opacity-40" />
+              <p>{needle ? `No leagues match “${query.trim()}”${filter !== 'all' ? ' in this tab' : ''}.` : FILTERS.find((f) => f.id === filter)?.empty}</p>
+              <button onClick={() => { setQuery(''); setFilter('all'); }} className="font-semibold text-primary hover:underline">
+                Show all leagues
+              </button>
+            </div>
+          )}
         </section>
       )}
     </div>

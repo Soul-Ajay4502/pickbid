@@ -231,7 +231,8 @@ export function resultLine(m: PublicMatch): string {
  * decides between "upcoming" and an auction that has happened.
  */
 export function deriveTournamentStatus(
-  view: Pick<PublicLeagueView, 'liveAuction' | 'soldPlayers' | 'auctionStatus'>,
+  // Only how many were sold matters, so a caller holding a count needn't load the cards
+  view: Pick<PublicLeagueView, 'liveAuction' | 'auctionStatus'> & { soldPlayers: { readonly length: number } },
   matches: readonly Pick<HubMatch, 'status'>[],
   finalPlayed: boolean,
 ): TournamentStatus {

@@ -10,11 +10,11 @@ import { toCardStyleId } from './cardStyles';
 import { playerNameKey, localPhoneDigits, formatINR } from './utils';
 import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from './auctionRules';
 import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
-import { tournamentSlugBase } from './tournament';
+import { deriveTournamentStatus, tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
 import type { ActivityAction } from './activity';
-import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
+import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -1861,17 +1861,97 @@ export async function getAuctionLiveSummary(leagueId: string): Promise<LiveAucti
 }
 
 /**
- * The subset of `leagueIds` with an auction running right now — one query for a
- * whole dashboard, so the league list can flag them without N round trips.
+ * Where each of these leagues stands, keyed by league id. One grouped query plus
+ * the live boards, however many leagues a dashboard lists.
+ *
+ * The rules are the Tournament Hub's, in SQL: "played" and "live" follow
+ * `matchState`, and the champion is the winner of the last decided final in
+ * `fixtureOrder` (undated matches sort last).
  */
-export async function getLiveLeagueIds(leagueIds: string[]): Promise<string[]> {
-  if (leagueIds.length === 0) return [];
-  const rows = await AuctionLiveModel.findAll({
-    where: { leagueId: { [Op.in]: leagueIds } },
-    attributes: ['leagueId', 'state', 'updatedAt'],
-    raw: true,
-  });
-  return rows.filter((r) => toLiveSummary(r.state, r.updatedAt)).map((r) => r.leagueId as string);
+export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<string, LeagueOverview>> {
+  if (leagueIds.length === 0) return {};
+  const [rows, liveRows] = await Promise.all([
+    sequelize.query<Omit<LeagueOverview, 'status' | 'champion' | 'liveAuction'> & {
+      leagueId: string;
+      started: number;
+      finalPlayed: boolean;
+      championName: string | null;
+      championColor: string | null;
+    }>(
+      `WITH m AS (
+         SELECT x.id, x.league_id, x.stage, x.match_date, x.created_at, x.winner_team_id,
+                coalesce(sc.summary->>'phase' IN ('live', 'break'), false) AS is_live,
+                (coalesce(x.team1_score, '') <> '' OR coalesce(x.team2_score, '') <> ''
+                  OR x.winner_team_id IS NOT NULL) AS has_result
+           FROM matches x
+           LEFT JOIN match_scorecards sc ON sc.match_id = x.id
+          WHERE x.league_id IN (:leagueIds)
+       ), player_counts AS (
+         SELECT league_id,
+                count(*)::int AS registered,
+                count(*) FILTER (WHERE team_id IS NOT NULL AND sold_price > 0)::int AS sold,
+                count(*) FILTER (WHERE team_id IS NULL AND is_unsold IS NOT TRUE)::int AS available
+           FROM players WHERE league_id IN (:leagueIds) GROUP BY league_id
+       ), team_counts AS (
+         SELECT league_id, count(*)::int AS teams
+           FROM teams WHERE league_id IN (:leagueIds) GROUP BY league_id
+       ), match_counts AS (
+         SELECT league_id,
+                count(*)::int AS matches,
+                count(*) FILTER (WHERE is_live OR has_result)::int AS started,
+                count(*) FILTER (WHERE has_result AND NOT is_live)::int AS played,
+                min(match_date) FILTER (
+                  WHERE NOT has_result AND match_date >= (now() AT TIME ZONE 'Asia/Kolkata')::date
+                )::text AS next_match_date
+           FROM m GROUP BY league_id
+       ), finals AS (
+         SELECT DISTINCT ON (league_id) league_id, winner_team_id
+           FROM m WHERE stage = 'final' AND has_result AND NOT is_live
+          ORDER BY league_id, match_date DESC NULLS FIRST, created_at DESC, id DESC
+       )
+       SELECT l.id                       AS "leagueId",
+              coalesce(p.registered, 0)  AS registered,
+              coalesce(p.sold, 0)        AS sold,
+              coalesce(p.available, 0)   AS available,
+              coalesce(t.teams, 0)       AS teams,
+              coalesce(mc.matches, 0)    AS matches,
+              coalesce(mc.started, 0)    AS started,
+              coalesce(mc.played, 0)     AS "matchesPlayed",
+              mc.next_match_date         AS "nextMatchDate",
+              f.league_id IS NOT NULL    AS "finalPlayed",
+              w.name                     AS "championName",
+              w.color_hex                AS "championColor"
+         FROM leagues l
+         LEFT JOIN player_counts p  ON p.league_id = l.id
+         LEFT JOIN team_counts   t  ON t.league_id = l.id
+         LEFT JOIN match_counts  mc ON mc.league_id = l.id
+         LEFT JOIN finals        f  ON f.league_id = l.id
+         LEFT JOIN teams         w  ON w.id = f.winner_team_id
+        WHERE l.id IN (:leagueIds)`,
+      { replacements: { leagueIds }, type: QueryTypes.SELECT }
+    ),
+    AuctionLiveModel.findAll({
+      where: { leagueId: { [Op.in]: leagueIds } },
+      attributes: ['leagueId', 'state', 'updatedAt'],
+      raw: true,
+    }),
+  ]);
+  const live = new Map(liveRows.map((r) => [r.leagueId as string, toLiveSummary(r.state, r.updatedAt)]));
+
+  return Object.fromEntries(rows.map(({ leagueId, started, finalPlayed, championName, championColor, ...counts }) => {
+    const liveAuction = live.get(leagueId) ?? null;
+    const status = deriveTournamentStatus(
+      {
+        liveAuction,
+        soldPlayers: { length: counts.sold },
+        auctionStatus: counts.sold === 0 ? 'not-started' : counts.available > 0 ? 'in-progress' : 'complete',
+      },
+      started > 0 ? [{ status: 'live' }] : [],
+      finalPlayed,
+    );
+    const champion = championName ? { name: championName, colorHex: championColor ?? '#64748b' } : null;
+    return [leagueId, { ...counts, status, champion, liveAuction }];
+  }));
 }
 
 // ── Matches ───────────────────────────────────────────────────────────────────

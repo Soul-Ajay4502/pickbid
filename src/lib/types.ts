@@ -593,6 +593,36 @@ export interface LeagueNavSummary {
   hasAuctionData: boolean;
 }
 
+/**
+ * Where one league stands, in counts: what a My Leagues card shows beyond the
+ * league row itself. Computed in SQL by `getLeagueOverviews`, never from rosters.
+ */
+export interface LeagueOverview {
+  status: TournamentStatus;
+  /** Cards in the league, against `League.totalPlayers` places. */
+  registered: number;
+  sold: number;
+  /** Not on a team and not called unsold: still waiting for the auction. */
+  available: number;
+  teams: number;
+  matches: number;
+  matchesPlayed: number;
+  /** YYYY-MM-DD of the next unplayed dated match, today included. */
+  nextMatchDate: string | null;
+  /** Winner of the decided final, as on the Tournament Hub. */
+  champion: { name: string; colorHex: string } | null;
+  liveAuction: LiveAuctionSummary | null;
+}
+
+/** Shape returned by GET /api/leagues */
+export interface MyLeagues {
+  created: League[];
+  coOrganizing: League[];
+  joined: League[];
+  /** Keyed by league id. */
+  overviews: Record<string, LeagueOverview>;
+}
+
 /** Shape returned by GET /api/leagues/[id] */
 export interface LeagueWithPlayers extends Omit<League, 'creatorId'> {
   /**
