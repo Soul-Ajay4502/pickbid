@@ -58,6 +58,7 @@ export class LeagueModel extends Model<
   declare conductedBy: string;
   declare creatorId: ForeignKey<UserModel['id']>;
   declare templateId: CreationOptional<string>;
+  declare cardStyle: CreationOptional<string>;
   declare logoUrl: CreationOptional<string>;
   declare isPublic: CreationOptional<boolean>;
   declare joinCode: CreationOptional<string | null>;
@@ -95,6 +96,7 @@ LeagueModel.init(
     conductedBy:        { type: DataTypes.STRING,  allowNull: false },
     creatorId:          { type: DataTypes.STRING,  allowNull: false },
     templateId:         { type: DataTypes.STRING,  allowNull: false, defaultValue: 'classic-green' },
+    cardStyle:          { type: DataTypes.STRING,  allowNull: false, defaultValue: 'spotlight' },
     logoUrl:            { type: DataTypes.TEXT,    allowNull: false, defaultValue: '' },
     isPublic:           { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     joinCode:           { type: DataTypes.STRING(8), allowNull: true, defaultValue: null },

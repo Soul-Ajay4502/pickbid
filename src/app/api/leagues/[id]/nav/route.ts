@@ -44,6 +44,7 @@ export async function GET(
       isPublic: league.isPublic,
       joinCode: league.joinCode,
       templateId: league.templateId,
+      cardStyle: league.cardStyle,
       certificatesReleasedAt: league.certificatesReleasedAt,
       rosterVisibleToPlayers: league.rosterVisibleToPlayers,
       playersCanDeleteCards: league.playersCanDeleteCards,

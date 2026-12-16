@@ -99,6 +99,7 @@ function GalleryPhoto({ player }: { player: Player }) {
 interface PlayerGridProps {
   players: Player[];
   templateId: string;
+  cardStyle: string;
   leagueName: string;
   conductedBy: string;
   logoUrl: string;
@@ -122,7 +123,7 @@ interface PlayerGridProps {
  * whole roster before the browser could paint the response.
  */
 const PlayerGrid = memo(function PlayerGrid({
-  players, templateId, leagueName, conductedBy, logoUrl,
+  players, templateId, cardStyle, leagueName, conductedBy, logoUrl,
   canManage, playersCanDeleteCards, ownedCardIds, onOpen, onEdit, onDelete,
 }: PlayerGridProps) {
   const owned = useMemo(() => new Set(ownedCardIds.split(',')), [ownedCardIds]);
@@ -151,6 +152,7 @@ const PlayerGrid = memo(function PlayerGrid({
               <PlayerCard
                 player={player}
                 templateId={templateId}
+                cardStyle={cardStyle}
                 leagueName={leagueName}
                 conductedBy={conductedBy}
                 logoUrl={logoUrl}
@@ -910,6 +912,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                           leagueName={data.name}
                           conductedBy={data.conductedBy}
                           templateId={activeTemplateId}
+                          cardStyle={data.cardStyle}
                           logoUrl={data.logoUrl}
                           className="menu-item"
                         />
@@ -1107,6 +1110,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           <PlayerGrid
             players={filteredPlayers}
             templateId={activeTemplateId}
+            cardStyle={data.cardStyle}
             leagueName={data.name}
             conductedBy={data.conductedBy}
             logoUrl={data.logoUrl}

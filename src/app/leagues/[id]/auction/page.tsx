@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import PlayerCard, { CARD_W, CARD_H } from '@/components/PlayerCard';
+import AuctionStage, { ROLE_PLURAL } from '@/components/auction/AuctionStage';
 import Confetti from '@/components/Confetti';
 import type { LeagueWithPlayers, Player, PlayerRole, Team, LiveAuctionState, LivePurse } from '@/lib/types';
 import { toast } from 'sonner';
@@ -11,7 +11,7 @@ import { copyToClipboard, formatINR, buildPlayerSoldMessage, whatsappShareLink }
 import { auctionLimits, reserveRuleMessage } from '@/lib/auctionRules';
 import { downloadAuctionResults } from '@/lib/auctionExport';
 import { QRCodeSVG } from 'qrcode.react';
-import { Shuffle, Wallet, X, ListChecks, Search, Undo2, FileSpreadsheet, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, Share2, Copy, Sparkles, MessageCircle, Maximize2 } from 'lucide-react';
+import { Shuffle, Wallet, X, ListChecks, Search, Undo2, FileSpreadsheet, PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, RotateCcw, Share2, Copy, Sparkles, MessageCircle } from 'lucide-react';
 
 type Phase = 'loading' | 'lobby' | 'idle' | 'picking' | 'showing' | 'sold-modal' | 'done';
 
@@ -88,7 +88,6 @@ export default function AuctionPage() {
   const [current, setCurrent] = useState<Player | null>(null);
   const [phase, setPhase] = useState<Phase>('loading');
   const [round, setRound] = useState(1);
-  const [scale, setScale] = useState(1.4);
   const [spinName, setSpinName] = useState('');
   const [spinKey, setSpinKey] = useState(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -191,17 +190,6 @@ export default function AuctionPage() {
     // not synchronously in the effect body.
     void (async () => { await fetchLeague(); })();
   }, [fetchLeague]);
-  useEffect(() => {
-    function upd() {
-      // Reserve room for the team-purse sidebars on desktop (split left + right)
-      const nTeams = league?.teams?.length ?? 0;
-      const cols = window.innerWidth >= 768 && nTeams > 0 ? (nTeams > 1 ? 2 : 1) : 0;
-      const sidebar = cols * (purseOpen ? 240 : 44);
-      const h = window.innerHeight - 220, w = window.innerWidth - 80 - sidebar;
-      setScale(Math.min(h / CARD_H, w / CARD_W, 2.4));
-    }
-    upd(); window.addEventListener('resize', upd); return () => window.removeEventListener('resize', upd);
-  }, [league, purseOpen]);
   useEffect(() => () => {
     if (timerRef.current) clearTimeout(timerRef.current);
     if (confettiTimerRef.current) clearTimeout(confettiTimerRef.current);
@@ -239,7 +227,7 @@ export default function AuctionPage() {
       v: liveSeq.current,
       phase: opts.phase,
       updatedAt: Date.now(),
-      league: { name: lg.name, conductedBy: lg.conductedBy, logoUrl: lg.logoUrl, templateId: lg.templateId },
+      league: { name: lg.name, conductedBy: lg.conductedBy, logoUrl: lg.logoUrl, templateId: lg.templateId, basePrice },
       current: opts.current ?? null,
       lastSold: opts.lastSold ?? null,
       progress: { sold: opts.roster.length, total: lg.players.length, unsold: opts.unsold.length, left: opts.pool.length + opts.unsold.length, round: opts.round },
@@ -724,6 +712,19 @@ export default function AuctionPage() {
     </div>
   );
 
+  const onBlock = phase === 'showing' || phase === 'sold-modal';
+
+  /** What the auctioneer and the room want to know about this call. */
+  function stageFacts(player: Player) {
+    const bids = teams.map(t => teamStats(t, soldPlayers, basePrice)).filter(st => st.slotsLeft > 0).map(st => st.maxBid);
+    const sameRole = [...pool, ...unsoldQueue].filter(p => p.role === player.role).length;
+    return [
+      ...(basePrice > 0 ? [{ label: 'Base price', value: fmt(basePrice) }] : []),
+      ...(bids.length > 0 ? [{ label: 'Highest max bid', value: fmt(Math.max(0, ...bids)) }] : []),
+      { label: `${ROLE_PLURAL[player.role]} left`, value: String(sameRole) },
+    ];
+  }
+
   return (
     <>
       <style>{`
@@ -731,24 +732,23 @@ export default function AuctionPage() {
         @keyframes ctaGlow{0%,100%{box-shadow:0 0 28px 4px rgba(99,102,241,.55),0 10px 36px rgba(99,102,241,.35)}50%{box-shadow:0 0 56px 10px rgba(168,85,247,.7),0 10px 56px rgba(99,102,241,.5)}}
         @keyframes panelGlow{0%,100%{border-color:rgba(99,102,241,.4);box-shadow:0 0 32px rgba(99,102,241,.18)}50%{border-color:rgba(168,85,247,.7);box-shadow:0 0 56px rgba(168,85,247,.32)}}
         @keyframes dotBounce{0%,100%{transform:translateY(0);opacity:.35}50%{transform:translateY(-5px);opacity:1}}
-        @keyframes cardDropIn{from{opacity:0;transform:scale(.82) translateY(-24px);filter:blur(10px)}to{opacity:1;transform:scale(1) translateY(0);filter:blur(0)}}
         @keyframes fadeInUp{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:translateY(0)}}
         @keyframes lobbyCta{0%,100%{box-shadow:0 0 28px 4px rgba(22,163,74,.5),0 10px 36px rgba(22,163,74,.3)}50%{box-shadow:0 0 52px 10px rgba(22,163,74,.7),0 10px 52px rgba(22,163,74,.45)}}
       `}</style>
       <div className="h-screen flex flex-col bg-background text-foreground">
         {confettiBurst > 0 && <Confetti key={confettiBurst} fixed />}
-        <div className="flex items-center justify-between px-5 py-3 bg-foreground/3 border-b border-foreground/8 shrink-0 backdrop-blur-xl">
+        <div className="flex items-center justify-between gap-2 px-2 sm:px-5 py-2 sm:py-3 bg-foreground/3 border-b border-foreground/8 shrink-0 backdrop-blur-xl">
           <Button variant="ghost" size="sm" onClick={() => router.push(`/leagues/${id}`)} className="text-foreground/40 hover:text-foreground hover:bg-foreground/10">← League</Button>
-          <div className="flex items-center gap-4 text-xs sm:text-sm font-semibold">
+          <div className="flex items-center gap-2 sm:gap-4 whitespace-nowrap text-xs sm:text-sm font-semibold">
             <span className="text-green-600 dark:text-green-400 tabular-nums">{soldCount} Sold</span><span className="text-foreground/15">|</span>
             <span className="text-foreground/45 tabular-nums">{pool.length + unsoldQueue.length} Left</span>
             {unsoldQueue.length > 0 && <><span className="text-foreground/15">|</span><span className="text-amber-600 dark:text-amber-400 tabular-nums">{unsoldQueue.length} Unsold</span></>}
             {round > 1 && <><span className="text-foreground/15">|</span><span className="text-indigo-600 dark:text-indigo-400 text-xs uppercase tracking-widest font-bold">Rnd {round}</span></>}
           </div>
           <div className="flex items-center gap-3">
-            {!league.isCreator && <CoOrganizerBadge />}
+            {!league.isCreator && <span className="hidden lg:block"><CoOrganizerBadge /></span>}
             <ShareLiveButton onClick={() => setShareOpen(true)} />
-            <div className="text-foreground/20 text-xs tabular-nums font-mono">{soldCount}/{totalPlayers}</div>
+            <div className="hidden sm:block text-foreground/20 text-xs tabular-nums font-mono">{soldCount}/{totalPlayers}</div>
           </div>
         </div>
         <ShareLiveModal open={shareOpen} onClose={() => setShareOpen(false)} url={watchUrl} />
@@ -764,7 +764,7 @@ export default function AuctionPage() {
         )}
         {/* Mobile: horizontal purse strip */}
         {teams.length > 0 && (
-          <div className="md:hidden flex gap-2.5 px-4 py-2.5 border-b border-foreground/5 bg-foreground/2 overflow-x-auto shrink-0">
+          <div className="lg:hidden flex gap-2.5 px-4 py-2.5 border-b border-foreground/5 bg-foreground/2 overflow-x-auto shrink-0 [@media(max-height:480px)]:hidden">
             {teams.map(t => (
               <div key={t.id} className="min-w-44 shrink-0">
                 <PurseCard team={t} roster={soldPlayers} basePrice={basePrice} onView={() => setViewTeam(t)} />
@@ -778,7 +778,7 @@ export default function AuctionPage() {
             ? <PurseSidebar side="left" teams={leftTeams} roster={soldPlayers} basePrice={basePrice} onToggle={togglePurse} onView={setViewTeam} />
             : <PurseRail side="left" teams={leftTeams} roster={soldPlayers} basePrice={basePrice} onToggle={togglePurse} onView={setViewTeam} />
           )}
-          <div className="flex-1 flex flex-col items-center justify-center gap-8 p-6 overflow-auto">
+          <div className={`flex-1 min-w-0 flex flex-col items-center justify-center gap-8 overflow-auto ${onBlock ? 'p-2.5 sm:p-4' : 'p-6'}`}>
             {phase === 'idle' && (
               <div className="flex flex-col items-center gap-5">
                 {pool.length === 0 && unsoldQueue.length > 0 && <p className="text-amber-600 dark:text-amber-400/70 text-sm">All shown — {unsoldQueue.length} unsold re-entering</p>}
@@ -813,33 +813,32 @@ export default function AuctionPage() {
                 <div style={{ display: 'flex', gap: 8 }}>{[0, 1, 2].map(i => <div key={i} style={{ width: 7, height: 7, borderRadius: '50%', background: 'rgba(168,85,247,.7)', animation: `dotBounce .9s ease-in-out ${i * .3}s infinite` }} />)}</div>
               </div>
             )}
-            {(phase === 'showing' || phase === 'sold-modal') && current && (
+            {onBlock && current && (
               <>
-                <div key={current.id} style={{ width: Math.round(CARD_W * scale), height: Math.round(CARD_H * scale), position: 'relative', overflow: 'hidden', flexShrink: 0, animation: 'cardDropIn .55s cubic-bezier(.34,1.56,.64,1) both' }}>
-                  <div style={{ position: 'absolute', top: 0, left: 0, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                    <PlayerCard player={current} templateId={league.templateId} leagueName={league.name} conductedBy={league.conductedBy} logoUrl={league.logoUrl} pdfMode />
-                  </div>
-                  {current.photo && (
-                    <button onClick={() => setPhotoOpen(true)} title="View full photo" aria-label="View full player photo"
-                      className="absolute top-2.5 right-2.5 z-10 w-9 h-9 flex items-center justify-center rounded-lg bg-black/45 hover:bg-black/70 text-white/75 hover:text-white backdrop-blur-sm border border-white/15 transition-colors">
-                      <Maximize2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-                {photoOpen && current.photo && <PlayerPhotoModal src={current.photo} name={current.name} onClose={() => setPhotoOpen(false)} />}
-                {phase === 'showing' && (
-                  <div className="flex flex-col items-center gap-3.5 shrink-0" style={{ animation: 'fadeInUp .45s .3s cubic-bezier(.22,1,.36,1) both' }}>
-                    <div className="flex gap-5">
-                      <Button size="lg" disabled={committing} onClick={markUnsold} className="bg-amber-600 hover:bg-amber-500 active:scale-95 text-white px-10 py-6 text-lg rounded-xl font-bold min-w-40 transition-transform shadow-xl shadow-amber-500/20 disabled:opacity-60">Unsold</Button>
-                      <Button size="lg" disabled={committing} onClick={() => setPhase('sold-modal')} className="bg-green-600 hover:bg-green-500 active:scale-95 text-white px-10 py-6 text-lg rounded-xl font-bold min-w-40 transition-transform shadow-xl shadow-green-500/20 disabled:opacity-60">Sold ✓</Button>
+                <AuctionStage
+                  player={current}
+                  templateId={league.templateId}
+                  leagueName={league.name}
+                  logoUrl={league.logoUrl}
+                  facts={stageFacts(current)}
+                  onExpand={current.photo ? () => setPhotoOpen(true) : undefined}
+                >
+                  <div className="flex flex-col gap-3">
+                    <div className="grid max-w-2xl grid-cols-2 gap-3">
+                      <Button size="lg" disabled={committing} onClick={markUnsold} className="h-12 rounded-xl bg-amber-600 text-lg font-bold text-white transition-transform hover:bg-amber-500 active:scale-95 disabled:opacity-60 [@media(min-height:640px)]:h-14 [@media(min-height:640px)]:text-xl [@media(min-height:860px)]:h-16">Unsold</Button>
+                      <Button size="lg" disabled={committing} onClick={() => setPhase('sold-modal')} className="h-12 rounded-xl bg-green-600 text-lg font-bold text-white transition-transform hover:bg-green-500 active:scale-95 disabled:opacity-60 [@media(min-height:640px)]:h-14 [@media(min-height:640px)]:text-xl [@media(min-height:860px)]:h-16">Sold ✓</Button>
                     </div>
-                    {lastAction && <UndoLastButton action={lastAction} busy={undoing || committing} onClick={undoLast} note="whoever is on the block now goes back to the pool" />}
-                    <button onClick={returnToPool} disabled={committing || undoing} title="Take this player off the block without a sold or unsold call"
-                      className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground/40 hover:text-foreground disabled:opacity-50 transition-colors">
-                      <Undo2 className="w-3.5 h-3.5" />Put back in the pool
-                    </button>
+                    {/* The stage is dark in both themes, so these read in its dark palette */}
+                    <div className="dark flex flex-wrap items-center gap-x-5 gap-y-2 text-foreground">
+                      <button onClick={returnToPool} disabled={committing || undoing} title="Take this player off the block without a sold or unsold call"
+                        className="inline-flex min-h-9 items-center gap-1.5 text-sm font-medium text-white/70 transition-colors hover:text-white disabled:opacity-50">
+                        <Undo2 className="w-4 h-4" />Put back in the pool
+                      </button>
+                      {lastAction && <UndoLastButton action={lastAction} busy={undoing || committing} onClick={undoLast} note="whoever is on the block now goes back to the pool" />}
+                    </div>
                   </div>
-                )}
+                </AuctionStage>
+                {photoOpen && current.photo && <PlayerPhotoModal src={current.photo} name={current.name} onClose={() => setPhotoOpen(false)} />}
                 {phase === 'sold-modal' && (
                   <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
                     <div className="bg-popover border border-foreground/12 rounded-2xl p-6 w-full max-w-sm md:max-w-lg lg:max-w-screen-lg space-y-5 animate-scale-in shadow-2xl">
@@ -1057,7 +1056,7 @@ function PurseSidebar({ side, teams, roster, basePrice, onToggle, onView }: {
   if (teams.length === 0) return null;
   const Icon = side === 'left' ? PanelLeftClose : PanelRightClose;
   return (
-    <aside className={`hidden md:flex w-60 shrink-0 flex-col gap-2 p-3 bg-foreground/2 overflow-y-auto animate-slide-in-right border-foreground/5 ${side === 'left' ? 'border-r' : 'border-l'}`}>
+    <aside className={`hidden lg:flex w-60 shrink-0 flex-col gap-2 p-3 bg-foreground/2 overflow-y-auto animate-slide-in-right border-foreground/5 ${side === 'left' ? 'border-r' : 'border-l'}`}>
       <div className="flex items-center justify-between px-1 pb-0.5">
         <p className="text-[10px] uppercase tracking-[2.5px] text-foreground/30 font-bold">Team Purses</p>
         <button onClick={onToggle} title="Collapse purses" aria-label="Collapse team purses"
@@ -1078,7 +1077,7 @@ function PurseRail({ side, teams, roster, basePrice, onToggle, onView }: {
   if (teams.length === 0) return null;
   const Icon = side === 'left' ? PanelLeftOpen : PanelRightOpen;
   return (
-    <aside className={`hidden md:flex w-11 shrink-0 flex-col items-center gap-2.5 py-3 bg-foreground/2 border-foreground/5 ${side === 'left' ? 'border-r' : 'border-l'}`}>
+    <aside className={`hidden lg:flex w-11 shrink-0 flex-col items-center gap-2.5 py-3 bg-foreground/2 border-foreground/5 ${side === 'left' ? 'border-r' : 'border-l'}`}>
       <button onClick={onToggle} title="Show team purses" aria-label="Show team purses"
         className="w-7 h-7 flex items-center justify-center rounded-md text-foreground/35 hover:text-foreground hover:bg-foreground/10 transition-colors">
         <Icon className="w-4 h-4" />

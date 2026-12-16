@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter, usePathname } from 'next/navigation';
 import { toast } from 'sonner';
 import {
@@ -19,6 +20,12 @@ import BulkPhotoUploadModal from '@/components/league/BulkPhotoUploadModal';
 import TemplateSelector from '@/components/TemplateSelector';
 import type { LeagueNavSummary } from '@/lib/types';
 import { validSquadRange } from '@/lib/auctionRules';
+import type { CardStyleId } from '@/lib/cardStyles';
+
+// It draws nine real cards, and the rail is on every league screen
+const CardStyleSelector = dynamic(() => import('@/components/CardStyleSelector'), {
+  loading: () => <p className="py-8 text-center text-sm text-muted-foreground">Loading styles…</p>,
+});
 
 /** One navigation destination in the rail. */
 interface NavLink {
@@ -212,6 +219,16 @@ export default function LeagueSidebar({
     }
   }
 
+  async function handleCardStyleChange(cardStyle: CardStyleId) {
+    try {
+      await patchLeague({ cardStyle });
+      toast.success('Card style updated');
+      changed();
+    } catch {
+      toast.error('Failed to save card style');
+    }
+  }
+
   async function handleTogglePublic() {
     setPending('public');
     try {
@@ -345,7 +362,7 @@ export default function LeagueSidebar({
                 </button>
 
                 <button onClick={() => setTemplateOpen(true)} className="rail-link">
-                  <Palette className="w-4 h-4 shrink-0" />Card Template
+                  <Palette className="w-4 h-4 shrink-0" />Card Design
                 </button>
                 <button
                   onClick={() => {
@@ -471,16 +488,24 @@ export default function LeagueSidebar({
         </DialogContent>
       </Dialog>
 
-      {/* Card template. A dialog rather than the inline panel it replaces — the
+      {/* Card style and colours. A dialog rather than the inline panel it replaces — the
           rail is on every screen, and only the league page had room below its
           header for a panel. */}
       <Dialog open={templateOpen} onOpenChange={setTemplateOpen}>
         <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogTitle className="text-gradient-green">Card Template</DialogTitle>
+          <DialogTitle className="text-gradient-green">Card Design</DialogTitle>
           <p className="text-sm text-muted-foreground -mt-2">
             Applies to every player card in this league, exports included.
           </p>
+          <h3 className="text-sm font-semibold">Colour</h3>
           <TemplateSelector value={nav.templateId} onChange={handleTemplateChange} />
+          <h3 className="mt-2 text-sm font-semibold">Style</h3>
+          <CardStyleSelector
+            value={nav.cardStyle}
+            onChange={handleCardStyleChange}
+            templateId={nav.templateId}
+            leagueName={nav.name}
+          />
         </DialogContent>
       </Dialog>
 

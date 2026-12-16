@@ -36,7 +36,7 @@ shared with a single link. It runs in any modern browser with no app install.
 ## What you can do
 
 - **Premium player cards** — build broadcast-quality cards from a photo, role
-  and stats, across 12 colour templates.
+  and stats, in 9 card styles and 12 colour templates.
 - **Import registrations from Excel** — organizers upload a registration sheet
   (.xlsx or .csv, such as a Google Forms export), match its columns to name,
   phone, email, role and batting/bowling style, preview every card and add the

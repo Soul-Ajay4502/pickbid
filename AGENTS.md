@@ -582,6 +582,15 @@ row or header height in `POSTER_LAYOUT`, never in the JSX alone. Fonts come from
 Google Fonts as TrueType at render time, cached per instance, with the bundled
 face as the fallback if that fetch fails.
 
+**A card's style and its colours are separate settings.** `leagues.cardStyle` picks
+the layout ([cardStyles.ts](src/lib/cardStyles.ts)) and `templateId` the colours;
+every style must work with every template. A new style is an entry there plus a
+face in [player-card/faces.tsx](src/components/player-card/faces.tsx), and every
+`<PlayerCard>` showing a league's card passes both. Faces are rasterised by
+html2canvas for the PDF, so use inline styles only, draw the photo with
+`CardPhoto` (`object-position` is ignored there), and check the exported PDF, not
+just the screen. Style ids are stored, so never rename one.
+
 Player cards animate on entry. Keep `cardDropIn` off the element carrying
 `transform: scale(...)` — stacking both transforms causes a WebKit-only shift on
 mobile.

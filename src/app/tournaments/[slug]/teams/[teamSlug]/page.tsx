@@ -143,7 +143,7 @@ export default async function TeamPage({ params }: Params) {
                 <li key={p.id} className="flex flex-col items-center">
                   <div style={{ width: `calc(${CARD_W}px * var(--card))`, height: `calc(${CARD_H}px * var(--card))` }}>
                     <div style={{ width: CARD_W, height: CARD_H, transform: 'scale(var(--card))', transformOrigin: 'top left' }}>
-                      <PlayerCard player={toCard(p, team, league.id)} templateId={league.templateId} leagueName={league.name} conductedBy={league.conductedBy} logoUrl={league.logoUrl} />
+                      <PlayerCard player={toCard(p, team, league.id)} templateId={league.templateId} cardStyle={league.cardStyle} leagueName={league.name} conductedBy={league.conductedBy} logoUrl={league.logoUrl} />
                     </div>
                   </div>
                   <p className="mt-2 text-center text-xs">

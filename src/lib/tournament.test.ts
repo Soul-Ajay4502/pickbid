@@ -40,7 +40,7 @@ function match(id: string, t1: PublicTeam, t2: PublicTeam, extra: Partial<Public
 
 function view(extra: Partial<PublicLeagueView> = {}): PublicLeagueView {
   return {
-    id: 'league-1', name: 'Thirumarady Softball Premier League', conductedBy: 'TSPL Committee', logoUrl: '', templateId: 'classic-green',
+    id: 'league-1', name: 'Thirumarady Softball Premier League', conductedBy: 'TSPL Committee', logoUrl: '', templateId: 'classic-green', cardStyle: 'spotlight',
     totalPlayers: 110, registrationClosed: false, createdAt: '2026-01-01T00:00:00.000Z', slug: 'tspl-2026',
     shortName: 'TSPL', season: 'Season 3', description: null, venue: null, startDate: null, endDate: null, auctionAt: null,
     overs: 6, ballType: null, coverUrl: null, hubHiddenSections: [], teams: [], soldPlayers: [], unsoldPlayers: [],

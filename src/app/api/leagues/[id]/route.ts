@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlayers, updateLeague, setCertificatesReleased, deleteLeague, cleanupImages, AuctionRuleError } from '@/lib/store';
+import { isCardStyleId } from '@/lib/cardStyles';
 import { validSquadRange } from '@/lib/auctionRules';
 import { getLeagueView } from '@/lib/leagueView';
 import { requireLeagueManager, requireLeagueCreator } from '@/lib/leagueAuth';
@@ -47,6 +48,12 @@ export async function PATCH(
       }
       patch.minSquadSize = min;
       patch.maxSquadSize = max;
+    }
+    if ('cardStyle' in body) {
+      if (!isCardStyleId(body.cardStyle)) {
+        return NextResponse.json({ error: 'Unknown card style' }, { status: 400 });
+      }
+      patch.cardStyle = body.cardStyle;
     }
     // The auction's base price: whole rupees, or null to switch the reserve
     // rule off. `assignPlayerToTeam` trusts this number, so it is clamped here.

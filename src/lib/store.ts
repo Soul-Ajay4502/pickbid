@@ -6,6 +6,7 @@ import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorec
 import { calcStandings } from './standings';
 import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
 import { CARD_TEMPLATES } from './templates';
+import { toCardStyleId } from './cardStyles';
 import { playerNameKey, localPhoneDigits, formatINR } from './utils';
 import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from './auctionRules';
 import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
@@ -24,6 +25,7 @@ function toLeague(row: LeagueModel): League {
     conductedBy:  row.conductedBy,
     creatorId:    row.creatorId!,
     templateId:   row.templateId ?? 'classic-green',
+    cardStyle:    toCardStyleId(row.cardStyle),
     logoUrl:      row.logoUrl ?? '',
     isPublic:     row.isPublic ?? false,
     joinCode:     row.joinCode ?? null,
@@ -364,6 +366,7 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
     conductedBy:        league.conductedBy,
     logoUrl:            league.logoUrl,
     templateId:         league.templateId,
+    cardStyle:          league.cardStyle,
     totalPlayers:       league.totalPlayers,
     registrationClosed: league.registrationClosed,
     createdAt:          league.createdAt,
@@ -549,6 +552,7 @@ export async function cloneLeague(
         conductedBy:  overrides.conductedBy ?? source.conductedBy,
         creatorId,
         templateId:   overrides.templateId ?? source.templateId,
+        cardStyle:    source.cardStyle,
         logoUrl:      overrides.logoUrl ?? source.logoUrl,
         // A clone always starts as a private league with no auction history
         isPublic:     false,

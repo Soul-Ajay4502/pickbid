@@ -32,6 +32,7 @@ interface CardPdfOptions {
   leagueName: string;
   conductedBy?: string;
   templateId?: string;
+  cardStyle?: string;
   logoUrl?: string;
 }
 
@@ -84,7 +85,42 @@ async function encodeJpeg(canvas: HTMLCanvasElement): Promise<Uint8Array> {
   return new Uint8Array(await blob.arrayBuffer());
 }
 
-async function generateCardPdf({ players, leagueName, conductedBy, templateId, logoUrl }: CardPdfOptions) {
+/**
+ * The `@font-face` rules for the card's own fonts. The capture drops every
+ * stylesheet, which would take their definitions along and lay the text out in
+ * a fallback. URLs are made absolute because the rules move to a document
+ * with a different base than the stylesheet they came from.
+ *
+ * html2canvas puts every baseline one font-size below the top of the text, which
+ * draws a font with a taller ascent too high. Each face is therefore restated
+ * with an ascent of exactly 1em, and its descent shifted by the same amount so
+ * the layout keeps the baseline where the page has it.
+ */
+function cardFontCss(cardEl: HTMLElement): string {
+  // Every element's, because a style may set the name in a font of its own
+  const family = Array.from(cardEl.querySelectorAll('*'), (el) => getComputedStyle(el).fontFamily).join();
+  const css: string[] = [];
+  const ctx = document.createElement('canvas').getContext('2d');
+  for (const sheet of Array.from(document.styleSheets)) {
+    let rules: CSSRuleList;
+    try { rules = sheet.cssRules; } catch { continue; } // a cross-origin sheet, e.g. an extension's
+    for (const rule of Array.from(rules)) {
+      if (!(rule instanceof CSSFontFaceRule)) continue;
+      const name = rule.style.getPropertyValue('font-family').replace(/["']/g, '');
+      if (!name || !family.includes(name)) continue;
+      const face = rule.cssText.replace(/url\(["']?([^"')]+)["']?\)/g, (_, url: string) =>
+        `url("${new URL(url, sheet.href ?? document.baseURI).href}")`);
+      if (!ctx) { css.push(face); continue; }
+      ctx.font = `100px "${name}"`;
+      const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = ctx.measureText('A');
+      const shifted = Math.max(0, descent - ascent + 100);
+      css.push(face.replace(/\}\s*$/, `; ascent-override: 100%; descent-override: ${shifted}%; line-gap-override: 0%; }`));
+    }
+  }
+  return css.join('\n');
+}
+
+async function generateCardPdf({ players, leagueName, conductedBy, templateId, cardStyle, logoUrl }: CardPdfOptions) {
   if (job || players.length === 0) return;
   const total = players.length;
   cancelled = false;
@@ -128,6 +164,7 @@ async function generateCardPdf({ players, leagueName, conductedBy, templateId, l
     const x = (pageWidth - drawW) / 2;
     const y = (pageHeight - drawH) / 2;
 
+    let fontCss: string | undefined;
     for (let i = 0; i < total; i++) {
       if (cancelled) return;
 
@@ -137,6 +174,7 @@ async function generateCardPdf({ players, leagueName, conductedBy, templateId, l
             <PlayerCard
               player={player}
               templateId={templateId}
+              cardStyle={cardStyle}
               leagueName={leagueName}
               conductedBy={conductedBy}
               logoUrl={logoUrl}
@@ -147,6 +185,9 @@ async function generateCardPdf({ players, leagueName, conductedBy, templateId, l
       ));
       const cardEl = host.querySelector<HTMLElement>(`[data-player-index="${i}"]`);
       if (!cardEl) continue;
+      // The canvas draws with this page's fonts; the clone only does the layout
+      await document.fonts.ready;
+      fontCss ??= cardFontCss(cardEl);
 
       const canvas = await html2canvas(cardEl, {
         scale: 2,
@@ -161,13 +202,19 @@ async function generateCardPdf({ players, leagueName, conductedBy, templateId, l
         // 100-card export did quadratic work. Keep only the path to this card.
         ignoreElements: (el) =>
           (el.parentElement === document.body || el.parentElement === host) && !el.contains(cardEl),
-        onclone: (clonedDoc) => {
+        onclone: async (clonedDoc, clonedEl) => {
           // The card is styled entirely with inline styles, so we drop the app's
           // stylesheets from the clone to render it in isolation — no global
           // Tailwind rules leaking into the off-screen capture.
           clonedDoc
             .querySelectorAll('link[rel="stylesheet"], style')
             .forEach((el) => el.remove());
+          const fontStyle = clonedDoc.createElement('style');
+          fontStyle.textContent = fontCss ?? '';
+          clonedDoc.head.appendChild(fontStyle);
+          // Reading a size forces layout, which is what starts the font loading
+          void clonedEl.offsetHeight;
+          await clonedDoc.fonts.ready;
         },
       });
 
@@ -197,6 +244,7 @@ export default function DownloadPDFButton({
   leagueName,
   conductedBy,
   templateId,
+  cardStyle,
   logoUrl,
   className,
 }: DownloadPDFButtonProps) {
@@ -204,7 +252,7 @@ export default function DownloadPDFButton({
 
   return (
     <button
-      onClick={() => generateCardPdf({ players, leagueName, conductedBy, templateId, logoUrl })}
+      onClick={() => generateCardPdf({ players, leagueName, conductedBy, templateId, cardStyle, logoUrl })}
       disabled={!!current || players.length === 0}
       className={className ?? 'inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold text-white bg-amber-600 hover:bg-amber-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed'}
     >

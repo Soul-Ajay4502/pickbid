@@ -18,6 +18,7 @@ export interface ShowcaseCard {
   /** Shaped as a `Player` for the card component. Every private field is blank. */
   player: Player;
   templateId: string;
+  cardStyle?: string;
   leagueId: string;
   leagueName: string;
   conductedBy: string;
@@ -148,6 +149,7 @@ export async function getLandingShowcase(): Promise<LandingShowcase | null> {
       cards.push({
         player:      toCardPlayer(p, q.view.id),
         templateId:  q.league.templateId,
+        cardStyle:   q.view.cardStyle,
         leagueId:    q.view.id,
         leagueName:  q.view.name,
         conductedBy: q.view.conductedBy,

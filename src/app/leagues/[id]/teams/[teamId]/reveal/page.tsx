@@ -247,7 +247,7 @@ export default function SquadRevealPage() {
                     <HoloCard rarity={rarity} width={W} height={H} radius={16 * scale}>
                       <div style={{ width: W, height: H, overflow: 'hidden', borderRadius: 16 * scale }}>
                         <div style={{ transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                          <PlayerCard player={current} templateId={data.templateId} leagueName={data.name}
+                          <PlayerCard player={current} templateId={data.templateId} cardStyle={data.cardStyle} leagueName={data.name}
                             conductedBy={data.conductedBy} logoUrl={data.logoUrl} pdfMode />
                         </div>
                       </div>

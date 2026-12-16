@@ -26,7 +26,7 @@ for local and amateur cricket leagues. No app to install.
 <td width="50%" valign="top">
 
 **🎴 Player cards**<br/>
-Photo, stats and role on 12 card templates. Players add their own card from a join link, with no account needed.
+Photo, stats and role in 9 card styles and 12 colour templates. Players add their own card from a join link, with no account needed.
 
 **🔨 Live auction**<br/>
 A bidding room with purse, squad-size and base-price rules the server enforces, so the "Max" on screen is the real limit.

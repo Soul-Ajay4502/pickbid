@@ -37,6 +37,8 @@ export default function CloneLeaguePage() {
   const [fetching, setFetching] = useState(true);
   const [loading, setLoading] = useState(false);
   const [templateId, setTemplateId] = useState(DEFAULT_TEMPLATE_ID);
+  // Copied from the source league; shown in the preview, changed later under Manage
+  const [cardStyle, setCardStyle] = useState<string>();
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreview, setLogoPreview] = useState('');
   // Empty string means "keep the source league's logo" (carried in sourceLogoUrl)
@@ -67,6 +69,7 @@ export default function CloneLeaguePage() {
           totalPlayers: String(data.totalPlayers),
         });
         setTemplateId(data.templateId || DEFAULT_TEMPLATE_ID);
+        setCardStyle(data.cardStyle);
         setSourceLogoUrl(data.logoUrl || '');
         setLogoPreview(data.logoUrl || '');
         setPickPreference(data.pickPreference ?? []);
@@ -448,6 +451,7 @@ export default function CloneLeaguePage() {
           <PlayerCard
             player={PREVIEW_PLAYER}
             templateId={templateId}
+            cardStyle={cardStyle}
             leagueName={form.name || 'League Name'}
             conductedBy={form.conductedBy || 'Conducted By'}
             logoUrl={logoPreview}

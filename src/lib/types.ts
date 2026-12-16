@@ -1,3 +1,4 @@
+import type { CardStyleId } from './cardStyles';
 import type { LeagueStats, MatchAwards, MatchScoreSummary, MatchSetup, ScoringEvent } from './scoring';
 
 export type PlayerRole = 'Batter' | 'Bowler' | 'All-Rounder' | 'Wicket-Keeper Batter';
@@ -69,6 +70,8 @@ export interface League {
   conductedBy: string;
   creatorId: string;
   templateId: string;
+  /** Card layout, drawn in the template's colours. */
+  cardStyle: CardStyleId;
   logoUrl: string;
   isPublic: boolean;
   joinCode: string | null;
@@ -570,6 +573,8 @@ export interface LeagueNavSummary {
   isPublic: boolean;
   joinCode: string | null;
   templateId: string;
+  /** Card layout, drawn in the template's colours. */
+  cardStyle: CardStyleId;
   certificatesReleasedAt: string | null;
   rosterVisibleToPlayers: boolean;
   playersCanDeleteCards: boolean;
@@ -733,6 +738,8 @@ export interface PublicLeagueView {
   logoUrl: string;
   /** Card template, so public pages can draw players on the league's own cards. */
   templateId: string;
+  /** Card layout, drawn in the template's colours. */
+  cardStyle: CardStyleId;
   /** Squad size the organizer declared when creating the league. */
   totalPlayers: number;
   registrationClosed: boolean;
@@ -933,7 +940,8 @@ export interface LiveAuctionState {
   v: number;
   phase: 'lobby' | 'idle' | 'picking' | 'showing' | 'sold' | 'unsold' | 'done';
   updatedAt: number;
-  league: { name: string; conductedBy: string; logoUrl: string; templateId: string };
+  /** `basePrice` is missing from boards broadcast before it was sent, and null or 0 when the rule is off. */
+  league: { name: string; conductedBy: string; logoUrl: string; templateId: string; basePrice?: number | null };
   /** Player currently on the block (during showing / sold) */
   current: Player | null;
   /** The just-completed sale, for the celebration moment */

@@ -5,7 +5,7 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { MessageCircle, Copy, Presentation, Home, Maximize2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
-import PlayerCard, { CARD_W, CARD_H } from '@/components/PlayerCard';
+import AuctionStage, { ROLE_PLURAL } from '@/components/auction/AuctionStage';
 import PlayerFullView from '@/components/PlayerFullView';
 import Confetti from '@/components/Confetti';
 import { buildPlayerSoldMessage, whatsappShareLink, copyToClipboard } from '@/lib/utils';
@@ -16,8 +16,7 @@ import type { LiveAuctionState, LivePurse, Player } from '@/lib/types';
 // spectators, so the type scale can't just be bumped for everyone. `big` is
 // projector mode: it scales the chrome up and pushes every muted white
 // brighter, because a projector's black level plus ambient light swallows
-// anything under ~60% opacity. Layout and card fitting are otherwise unchanged.
-const COL_W = { normal: { base: 224, lg: 256 }, big: { base: 288, lg: 320 } };
+// anything under ~60% opacity. Layout is otherwise unchanged.
 
 function fmt(n: number): string {
   if (!n) return '₹0';
@@ -61,17 +60,17 @@ function PurseTile({ t, big, className = '', onClick }: { t: LivePurse; big: boo
 // Mobile: a horizontal strip of all purses below the stage
 function PurseStrip({ purses, big, onView }: { purses: LivePurse[]; big: boolean; onView: (t: LivePurse) => void }) {
   return (
-    <div className="md:hidden flex gap-2.5 px-4 py-3 border-t border-white/8 bg-white/2 overflow-x-auto shrink-0">
+    <div className="lg:hidden flex gap-2.5 px-4 py-3 [@media(max-height:480px)]:hidden border-t border-white/8 bg-white/2 overflow-x-auto shrink-0">
       {purses.map(t => <PurseTile key={t.id} t={t} big={big} className={`${big ? 'min-w-56' : 'min-w-40'} shrink-0`} onClick={() => onView(t)} />)}
     </div>
   );
 }
 
-// Desktop (md+): a vertical column of purses flanking the stage
+// Desktop (lg+): a vertical column of purses flanking the stage
 function PurseColumn({ side, purses, big, onView }: { side: 'left' | 'right'; purses: LivePurse[]; big: boolean; onView: (t: LivePurse) => void }) {
   if (purses.length === 0) return null;
   return (
-    <aside className={`hidden md:flex ${big ? 'w-72 lg:w-80' : 'w-56 lg:w-64'} shrink-0 flex-col gap-2.5 p-3 overflow-y-auto bg-white/2 border-white/8 ${side === 'left' ? 'border-r' : 'border-l'}`}>
+    <aside className={`hidden lg:flex ${big ? 'w-80' : 'w-64'} shrink-0 flex-col gap-2.5 p-3 overflow-y-auto bg-white/2 border-white/8 ${side === 'left' ? 'border-r' : 'border-l'}`}>
       {purses.map(t => <PurseTile key={t.id} t={t} big={big} className="w-full" onClick={() => onView(t)} />)}
     </aside>
   );
@@ -307,7 +306,6 @@ export default function WatchPage() {
   const { id } = useParams<{ id: string }>();
   const [live, setLive] = useState<LiveAuctionState | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [scale, setScale] = useState(1.2);
   const [viewTeamId, setViewTeamId] = useState<string | null>(null);
   // Which roster list the header counters have opened, if any
   const [listView, setListView] = useState<'sold' | 'left' | null>(null);
@@ -491,21 +489,18 @@ export default function WatchPage() {
   // profile in place rather than leaving a stale "not yet auctioned" panel.
   const profilePlayer = profilePlayerId && live?.current?.id === profilePlayerId ? live.current : null;
 
-  // Fit the player card to the viewport, reserving room for the side purse columns on desktop
-  useEffect(() => {
-    function upd() {
-      const cols = window.innerWidth >= 768 && purses.length > 0 ? (purses.length > 1 ? 2 : 1) : 0;
-      const col = big ? COL_W.big : COL_W.normal;
-      const sideW = cols * (window.innerWidth >= 1024 ? col.lg : col.base);
-      // Projector mode usually runs full-screen with no browser chrome, so
-      // less vertical room has to be held back for header and sold banner.
-      const h = window.innerHeight - (big ? 240 : 280), w = window.innerWidth - 64 - sideW;
-      setScale(Math.max(0.5, Math.min(h / CARD_H, w / CARD_W, big ? 3.2 : 2.6)));
-    }
-    upd();
-    window.addEventListener('resize', upd);
-    return () => window.removeEventListener('resize', upd);
-  }, [purses.length, big]);
+  /** The same numbers the auctioneer sees, read off the broadcast. */
+  function stageFacts(board: LiveAuctionState, player: Player) {
+    const bids = board.purses
+      .filter(t => t.maxBid != null && (t.maxPlayers == null || t.count < t.maxPlayers))
+      .map(t => t.maxBid!);
+    return [
+      ...(board.league.basePrice ? [{ label: 'Base price', value: fmt(board.league.basePrice) }] : []),
+      ...(bids.length > 0 ? [{ label: 'Highest max bid', value: fmt(Math.max(0, ...bids)) }] : []),
+      // Absent from boards broadcast before the list existed: say nothing, not zero
+      ...(board.remaining ? [{ label: `${ROLE_PLURAL[player.role]} left`, value: String(board.remaining.filter(p => p.role === player.role).length) }] : []),
+    ];
+  }
 
   return (
     <div className="h-screen flex flex-col bg-[oklch(0.085_0.014_260)] text-white overflow-hidden">
@@ -594,7 +589,7 @@ export default function WatchPage() {
       <PurseColumn side="left" purses={leftPurses} big={big} onView={onViewTeam} />
 
       {/* Stage */}
-      <main className="flex-1 flex flex-col items-center justify-center relative overflow-hidden px-4">
+      <main className="flex-1 flex flex-col items-center justify-center relative overflow-hidden p-2.5 sm:p-4">
         {/* Ambient glow — dropped in projector mode, where big soft gradients
             band badly and eat what little contrast the projector has. */}
         {!big && (
@@ -620,74 +615,65 @@ export default function WatchPage() {
         ) : phase === 'done' ? (
           <DoneScreen live={live} leagueId={id} big={big} />
         ) : live.current ? (
-          <div className="relative z-10 flex flex-col items-center gap-5">
+          // The whole stage opens the full profile, because on a phone it *is*
+          // the tap target. The button on the photo is the same action for a
+          // keyboard or a screen reader.
+          <div onClick={() => setProfilePlayerId(live.current!.id)} className="relative z-10 flex min-h-0 w-full flex-1 cursor-pointer flex-col">
             {phase === 'sold' && <Confetti key={live.v} />}
-            {/* The card is the button for the full profile — the whole thing,
-                because on a phone the card *is* the tap target, and an overlaid
-                icon would sit on the artwork the hall is looking at. The scale
-                transform stays on the inner div: stacking it with cardDropIn
-                shifts the card on mobile WebKit. */}
-            <div
-              onClick={() => setProfilePlayerId(live.current!.id)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setProfilePlayerId(live.current!.id); } }}
-              title="Open the full profile — photo, career stats and auction status"
-              aria-label={`Open ${live.current.name}'s full profile`}
-              className="relative cursor-pointer outline-none focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-green-400"
-              style={{ width: Math.round(CARD_W * scale), height: Math.round(CARD_H * scale), overflow: 'hidden', animation: 'cardDropIn .55s cubic-bezier(.34,1.56,.64,1) both' }}>
-              <div style={{ position: 'absolute', top: 0, left: 0, transform: `scale(${scale})`, transformOrigin: 'top left' }}>
-                <PlayerCard player={live.current} templateId={live.league.templateId} leagueName={live.league.name} conductedBy={live.league.conductedBy} logoUrl={live.league.logoUrl} pdfMode />
-              </div>
-              {phase === 'sold' && (
-                <div className={`absolute top-3 right-3 z-40 rounded-xl bg-green-500 text-white font-black tracking-wider shadow-2xl ${big ? 'px-6 py-3 text-3xl sm:text-5xl' : 'px-4 py-2 text-xl sm:text-2xl'}`}
-                  style={{ animation: 'soldStamp .6s cubic-bezier(.34,1.56,.64,1) both' }}>
-                  SOLD
+            <AuctionStage
+              player={live.current}
+              templateId={live.league.templateId}
+              leagueName={live.league.name}
+              logoUrl={live.league.logoUrl}
+              facts={phase === 'showing' ? stageFacts(live, live.current) : []}
+              onExpand={() => setProfilePlayerId(live.current!.id)}
+              expandLabel="Open full profile"
+              big={big}
+            >
+              {phase === 'sold' && live.lastSold ? (
+                <div className="flex flex-col gap-3" style={{ animation: 'bannerUp .5s .15s cubic-bezier(.22,1,.36,1) both' }}>
+                  <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-2xl bg-green-700 px-4 py-3 text-white @3xl:px-6 @3xl:py-4">
+                    <span className="flex min-w-0 items-center gap-3 text-[clamp(20px,4.6cqh,48px)] font-bold leading-tight">
+                      <span className="h-[0.6em] w-[0.6em] shrink-0 rounded-full ring-2 ring-white/70" style={{ background: live.lastSold.teamColor }} />
+                      <span className="min-w-0 wrap-anywhere">{live.lastSold.teamName}</span>
+                    </span>
+                    <span className="text-[clamp(26px,7cqh,76px)] font-black leading-none tabular-nums">{fmt(live.lastSold.price)}</span>
+                  </div>
+                  {/* Organizers following along can announce the sale straight from here */}
+                  {canManage && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        window.open(whatsappShareLink(buildPlayerSoldMessage({
+                          playerName: live.lastSold!.player.name,
+                          soldPrice: live.lastSold!.price,
+                          teamName: live.lastSold!.teamName,
+                        })), '_blank', 'noopener');
+                      }}
+                      className={`inline-flex items-center gap-2 self-start rounded-xl border border-white/25 bg-black/30 font-bold text-white transition-colors hover:bg-black/50 ${big ? 'px-5 py-2.5 text-lg' : 'px-4 py-2 text-sm'}`}>
+                      <MessageCircle className={big ? 'w-5 h-5' : 'w-4 h-4'} />
+                      Share to WhatsApp
+                    </button>
+                  )}
                 </div>
+              ) : phase === 'unsold' ? (
+                <div className="rounded-2xl bg-amber-500 px-4 py-3 text-black @3xl:px-6 @3xl:py-4" style={{ animation: 'bannerUp .5s .15s cubic-bezier(.22,1,.36,1) both' }}>
+                  <p className="text-[clamp(20px,4.6cqh,48px)] font-black leading-tight">No bid</p>
+                  <p className={`font-semibold ${big ? 'text-lg @3xl:text-2xl' : 'text-sm @3xl:text-lg'}`}>May re-enter in a later round</p>
+                </div>
+              ) : (
+                <p className={`inline-flex items-center gap-2 font-medium ${big ? 'text-lg text-white/80' : 'text-sm text-white/65'}`}>
+                  <Maximize2 className="h-4 w-4" />Tap for the full profile
+                </p>
               )}
-              {phase === 'unsold' && (
-                <div className={`absolute top-3 right-3 z-40 rounded-xl bg-amber-500 text-black font-black tracking-wider shadow-2xl ${big ? 'px-6 py-3 text-3xl sm:text-5xl' : 'px-4 py-2 text-xl sm:text-2xl'}`}
-                  style={{ animation: 'soldStamp .6s cubic-bezier(.34,1.56,.64,1) both' }}>
-                  UNSOLD
-                </div>
-              )}
-            </div>
-            {/* Only while the player is on the block: once the hammer falls the
-                result banner owns this space, and the hint has done its job. */}
-            {phase === 'showing' && (
-              <p className={`relative z-10 inline-flex items-center gap-2 uppercase font-bold tracking-[4px] pointer-events-none ${big ? 'text-sm text-white/55' : 'text-[11px] sm:text-xs text-white/35'}`}>
-                <Maximize2 className={big ? 'w-4 h-4' : 'w-3 h-3'} />
-                Tap the card for the full profile
-              </p>
-            )}
-            {phase === 'sold' && live.lastSold && (
-              <div className="relative z-40 flex flex-col items-center gap-2.5" style={{ animation: 'bannerUp .5s .15s cubic-bezier(.22,1,.36,1) both' }}>
-                <div className={`flex items-center gap-3 rounded-2xl border backdrop-blur ${big ? 'px-9 py-4 bg-white/12 border-white/25' : 'px-6 py-3 bg-white/8 border-white/15'}`}>
-                  <span className={`${big ? 'w-5 h-5' : 'w-3 h-3'} rounded-full shrink-0`} style={{ background: live.lastSold.teamColor }} />
-                  <span className={`font-bold ${big ? 'text-2xl sm:text-4xl' : 'text-base sm:text-xl'}`}>{live.lastSold.teamName}</span>
-                  <span className={big ? 'text-white/50' : 'text-white/30'}>·</span>
-                  <span className={`font-black text-green-400 tabular-nums ${big ? 'text-3xl sm:text-5xl' : 'text-base sm:text-2xl'}`}>{fmt(live.lastSold.price)}</span>
-                </div>
-                {/* Organizers following along can announce the sale straight from here */}
-                {canManage && (
-                  <button
-                    onClick={() => window.open(whatsappShareLink(buildPlayerSoldMessage({
-                      playerName: live.lastSold!.player.name,
-                      soldPrice: live.lastSold!.price,
-                      teamName: live.lastSold!.teamName,
-                    })), '_blank', 'noopener')}
-                    className={`inline-flex items-center gap-2 rounded-xl bg-green-600 hover:bg-green-500 text-white font-bold shadow-lg shadow-green-500/25 transition-colors ${big ? 'px-5 py-2.5 text-lg' : 'px-4 py-2 text-sm'}`}>
-                    <MessageCircle className={big ? 'w-5 h-5' : 'w-4 h-4'} />
-                    Share to WhatsApp
-                  </button>
-                )}
-              </div>
-            )}
-            {phase === 'unsold' && (
-              <div className={`relative z-40 flex items-center gap-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 backdrop-blur ${big ? 'px-9 py-4' : 'px-6 py-3'}`} style={{ animation: 'bannerUp .5s .15s cubic-bezier(.22,1,.36,1) both' }}>
-                <span className={`font-black text-amber-400 tracking-wide ${big ? 'text-2xl sm:text-4xl' : 'text-base sm:text-xl'}`}>UNSOLD</span>
-                <span className={big ? 'text-white/40' : 'text-white/25'}>·</span>
-                <span className={big ? 'text-lg sm:text-2xl text-white/75' : 'text-sm sm:text-base text-white/50'}>No bid — may re-enter a later round</span>
+            </AuctionStage>
+            {(phase === 'sold' || phase === 'unsold') && (
+              <div
+                className={`pointer-events-none absolute right-4 top-4 z-40 rounded-xl font-black tracking-wider shadow-2xl sm:right-8 sm:top-8 ${
+                  phase === 'sold' ? 'bg-green-500 text-white' : 'bg-amber-500 text-black'
+                } ${big ? 'px-6 py-3 text-3xl sm:text-6xl' : 'px-4 py-2 text-2xl lg:px-6 lg:py-3 lg:text-5xl'}`}
+                style={{ animation: 'soldStamp .6s cubic-bezier(.34,1.56,.64,1) both' }}>
+                {phase === 'sold' ? 'SOLD' : 'UNSOLD'}
               </div>
             )}
           </div>

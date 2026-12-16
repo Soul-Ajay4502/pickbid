@@ -84,6 +84,7 @@ function ScaledCard({
         <PlayerCard
           player={card.player}
           templateId={card.templateId}
+          cardStyle={card.cardStyle}
           leagueName={card.leagueName}
           conductedBy={card.conductedBy}
           logoUrl={card.logoUrl}

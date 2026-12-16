@@ -68,7 +68,7 @@ export async function POST(
       v: Number(body.v) || 0,
       phase: body.phase,
       updatedAt: Number(body.updatedAt) || 0,
-      league: body.league ?? { name: league.name, conductedBy: league.conductedBy, logoUrl: league.logoUrl, templateId: league.templateId },
+      league: body.league ?? { name: league.name, conductedBy: league.conductedBy, logoUrl: league.logoUrl, templateId: league.templateId, basePrice: league.basePrice },
       current: stripPrivate(body.current ?? null),
       lastSold: body.lastSold
         ? { ...body.lastSold, player: stripPrivate(body.lastSold.player) }
