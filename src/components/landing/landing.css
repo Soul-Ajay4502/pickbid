@@ -1,0 +1,573 @@
+/* ─── Landing (marketing) scope ──────────────────────────────────────
+   The signed-out landing is a match on television, under floodlights in the
+   dark theme and in afternoon sun in the light one. Both share the same
+   ground, the same match-graphic straps, and gold for the one call to action.
+
+   The tokens sit on `:root:has(.landing-scope)` rather than on the wrapper so
+   the sticky NavBar and the overscroll area behind the page pick them up too.
+   They only match while the landing is mounted; the app theme is untouched.
+   `.dark` needs the extra class to outrank the light block. */
+:root:has(.landing-scope) {
+  color-scheme: light;
+  --background: #f4f8ff;
+  --foreground: #0a1538;
+  --card: #ffffff;
+  --card-foreground: #0a1538;
+  --popover: #ffffff;
+  --popover-foreground: #0a1538;
+  --primary: #1a49cc;
+  --primary-foreground: #ffffff;
+  --muted: #e3ebfc;
+  --muted-foreground: #46537c;
+  --border: rgb(26 58 150 / 0.17);
+  --ring: #1a49cc;
+
+  --ld-gold: #ffc94d;
+  --ld-gold-ink: #221703;
+  --ld-red: #d81e3c;      /* the hammer and the sold tag */
+  --ld-blue: #2450d8;
+  --ld-accent: #1a45cf;   /* the lit words, prices and ticks: gold is too pale on white */
+  --ld-veil: 244 248 255; /* laid over the stadium so words stay readable */
+  --ld-glass: rgb(255 255 255 / 0.86);
+  --ld-line: rgb(26 58 150 / 0.3);
+  --ld-panel: linear-gradient(160deg, #ffffff, #e9f0ff 70%);
+  --ld-panel-edge: #f1f5ff;
+  --ld-glow: rgb(36 80 216 / 0.28);
+  --ld-shade: rgb(16 36 100 / 0.5);
+}
+:root.dark:has(.landing-scope) {
+  color-scheme: dark;
+  --background: #05091c;
+  --foreground: #f1f4ff;
+  --card: #0d1534;
+  --card-foreground: #f1f4ff;
+  --popover: #0d1534;
+  --popover-foreground: #f1f4ff;
+  --primary: #8db2ff;
+  --primary-foreground: #05091c;
+  --muted: #18224a;
+  --muted-foreground: #aab5d8;
+  --border: rgb(160 185 255 / 0.17);
+  --ring: #8db2ff;
+
+  --ld-accent: #ffc94d;
+  --ld-veil: 5 9 28;
+  --ld-glass: rgb(10 17 46 / 0.78);
+  --ld-line: rgb(190 208 255 / 0.4);
+  --ld-panel: linear-gradient(160deg, #111c4a, #0a1130 60%);
+  --ld-panel-edge: #0d1640;
+  --ld-glow: rgb(80 125 255 / 0.65);
+  --ld-shade: #000;
+}
+
+/* Over the stadium the header is clear glass; it turns solid once content
+   slides under it. */
+:root:has(.landing-scope) header:not([data-scrolled]) {
+  background-color: transparent;
+  border-color: transparent;
+  backdrop-filter: none;
+}
+:root:has(.landing-scope) .site-header-rule { display: none; }
+:root:has(.landing-scope) header .btn-premium {
+  background: var(--ld-gold);
+  color: var(--ld-gold-ink) !important;
+  border-color: transparent !important;
+  box-shadow: none;
+}
+
+.landing-scope {
+  background: var(--background);
+  color: var(--foreground);
+}
+/* Unlayered, so it beats the body's green `selection:` utilities. */
+.landing-scope ::selection {
+  background: var(--ld-gold);
+  color: var(--ld-gold-ink);
+}
+.landing-scope :is(a, button, summary):focus-visible {
+  outline: 3px solid var(--ld-accent);
+  outline-offset: 3px;
+}
+
+/* Layered as components so Tailwind utilities on the same element still win. */
+@layer components {
+  .ld-display,
+  .landing-scope .lp-display {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-stretch: 82%;
+    font-weight: 700;
+    line-height: 1.02;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+  .ld-display em {
+    font-style: normal;
+    color: var(--ld-accent);
+  }
+
+  /* ── The stadium, behind the hero and the closing call ── */
+  .ld-night { position: relative; isolation: isolate; overflow: hidden; }
+  .ld-stadium { position: absolute; inset: 0; z-index: -2; }
+  .ld-stadium img { object-fit: cover; object-position: 50% 38%; }
+  :root:not(.dark) .ld-stadium-night,
+  .dark .ld-stadium-day { display: none; }
+  /* Night only: camera flashes and spotlights don't show in the sun. */
+  :root:not(.dark) :is(.ld-flashes, .ld-beam) { display: none; }
+  /* Quietens the stands behind the words, and dissolves the foot into the page. */
+  .ld-night::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(to top, var(--background) 0, transparent 16rem),
+      linear-gradient(to bottom, rgb(var(--ld-veil) / 0.78), rgb(var(--ld-veil) / 0.66) 60%, transparent);
+  }
+  @media (min-width: 64rem) {
+    .ld-night::before {
+      background:
+        linear-gradient(to top, var(--background) 0, transparent 14rem),
+        linear-gradient(to right, rgb(var(--ld-veil) / 0.88) 6%, rgb(var(--ld-veil) / 0.6) 36%, transparent 60%);
+    }
+    .ld-night-center::before {
+      background:
+        linear-gradient(to top, var(--background) 0, transparent 12rem),
+        linear-gradient(to bottom, var(--background) 0, transparent 12rem),
+        radial-gradient(45rem 24rem at 50% 50%, rgb(var(--ld-veil) / 0.88), transparent);
+    }
+  }
+  /* Camera flashes in the stands: two sets taking turns. */
+  .ld-flashes,
+  .ld-flashes::after {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image:
+      radial-gradient(circle at 12% 38%, #fff 0 1.5px, rgb(160 190 255 / 0.5) 3px, transparent 12px),
+      radial-gradient(circle at 34% 51%, #fff 0 1px, rgb(160 190 255 / 0.5) 2px, transparent 9px),
+      radial-gradient(circle at 63% 44%, #fff 0 1.5px, rgb(160 190 255 / 0.5) 3px, transparent 12px),
+      radial-gradient(circle at 93% 41%, #fff 0 1.5px, rgb(160 190 255 / 0.5) 3px, transparent 13px);
+    animation: ldFlash 3.2s steps(1) infinite;
+  }
+  .ld-flashes::after { content: ''; transform: scaleX(-1) translateY(4%); animation-duration: 2.3s; animation-delay: -1.1s; }
+
+  /* ── Buttons ── */
+  .ld-btn,
+  .ld-btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.625rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 1.625rem;
+    border-radius: 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.2s ease, box-shadow 0.25s ease, border-color 0.2s ease;
+  }
+  .ld-btn {
+    background: var(--ld-gold);
+    color: var(--ld-gold-ink);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 0 0 rgb(255 201 77 / 0);
+  }
+  .ld-btn:hover { background: #ffd672; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5), 0 0 34px -4px rgb(255 201 77 / 0.6); }
+  .ld-btn:active { background: #f0b735; }
+  .ld-btn-hammer { background: var(--ld-red); color: #ffffff; }
+  .ld-btn-hammer:hover { background: #ec3351; box-shadow: 0 0 34px -4px rgb(236 51 81 / 0.7); }
+  .ld-btn-hammer:active { background: #b9142f; }
+  .ld-btn-ghost { border: 1px solid var(--ld-line); background: color-mix(in srgb, var(--card) 60%, transparent); }
+  .ld-btn-ghost:hover { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 20%, var(--card)); }
+
+  /* ── Hero stage ── */
+  .ld-stage {
+    --lot: 0.62;
+    --gap: 6.4rem;
+    --tilt-x: 0;
+    --tilt-y: 0;
+    position: relative;
+    width: 100%;
+  }
+  .ld-ring {
+    position: relative;
+    height: calc(481px * var(--lot) + 1rem);
+    perspective: 1100px;
+    transform-style: preserve-3d;
+  }
+  .ld-lot {
+    position: absolute;
+    top: 0;
+    left: calc(50% - 170px * var(--lot));
+    border-radius: calc(18px * var(--lot));
+    transition: transform 0.85s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.6s ease, filter 0.85s ease, box-shadow 0.85s ease;
+  }
+  .ld-lot[data-pos='0'] {
+    z-index: 5;
+    transform: rotateY(calc(var(--tilt-x) * 16deg)) rotateX(calc(var(--tilt-y) * -10deg));
+    box-shadow: 0 0 0 1px rgba(var(--lot-rgb), 0.7), 0 0 90px -8px rgba(var(--lot-rgb), 0.75), 0 40px 60px -24px var(--ld-shade);
+  }
+  .ld-stage:hover .ld-lot[data-pos='0'] { transition-duration: 0.3s; }
+  .ld-lot[data-pos='1'] { z-index: 4; transform: translateX(var(--gap)) translateZ(-130px) rotateY(-32deg); filter: brightness(0.6); cursor: pointer; }
+  .ld-lot[data-pos='-1'] { z-index: 4; transform: translateX(calc(var(--gap) * -1)) translateZ(-130px) rotateY(32deg); filter: brightness(0.6); cursor: pointer; }
+  .ld-lot[data-pos='2'] { z-index: 3; transform: translateX(calc(var(--gap) * 1.85)) translateZ(-290px) rotateY(-42deg); filter: brightness(0.36); cursor: pointer; }
+  .ld-lot[data-pos='-2'] { z-index: 3; transform: translateX(calc(var(--gap) * -1.85)) translateZ(-290px) rotateY(42deg); filter: brightness(0.36); cursor: pointer; }
+  .ld-lot:hover:not([data-pos='0']) { filter: brightness(0.85); }
+  /* Light running across the card as it takes the front. */
+  .ld-lot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(112deg, transparent 38%, rgb(255 255 255 / 0.5) 50%, transparent 62%) no-repeat 160% 0 / 260% 100%;
+  }
+  .ld-lot[data-pos='0']::after { animation: ldShine 1.3s ease-out 0.45s; }
+
+  /* Coloured by `background-color`, shaped by a mask, so the change of light
+     from lot to lot can be a transition. */
+  .ld-beam {
+    position: absolute;
+    top: -14rem;
+    left: 50%;
+    width: 24rem;
+    height: 44rem;
+    margin-left: -12rem;
+    background-color: rgba(var(--lot-rgb), 0.6);
+    /* Behind the words: on a phone the beams fall across them. */
+    z-index: -1;
+    mask:
+      conic-gradient(from 163deg at 50% 0, transparent, #000 17deg, transparent 34deg) intersect,
+      linear-gradient(to bottom, #000, transparent 92%);
+    transform-origin: 50% 0;
+    transition: background-color 0.9s ease;
+    pointer-events: none;
+  }
+  .ld-beam-left { translate: -15rem 0; animation: ldSweep 9s ease-in-out infinite alternate; --from: -30deg; --to: -15deg; }
+  .ld-beam-right { translate: 15rem 0; animation: ldSweep 11s ease-in-out infinite alternate; --from: 15deg; --to: 30deg; }
+  .ld-podium {
+    position: absolute;
+    top: calc(481px * var(--lot) - 2.5rem);
+    left: 50%;
+    width: min(40rem, 100%);
+    height: 7.5rem;
+    border-radius: 50%;
+    transform: translateX(-50%);
+    background-color: rgba(var(--lot-rgb), 0.45);
+    mask: radial-gradient(closest-side, #000, transparent);
+    transition: background-color 0.9s ease;
+  }
+
+  /* ── Lower third: the match-graphic strap ── */
+  .ld-lower-third { position: relative; z-index: 6; margin: -1.5rem auto 0; max-width: 33rem; }
+  .ld-strap {
+    --slant: 0.9rem;
+    color: #ffffff; /* on its own blue and red in both themes */
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    height: 4.25rem;
+    filter: drop-shadow(0 12px 18px color-mix(in srgb, var(--ld-shade) 60%, transparent));
+    animation: ldStrap 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .ld-strap > * {
+    display: flex;
+    align-items: center;
+    margin-left: calc(var(--slant) * -1 + 2px);
+    clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%);
+  }
+  .ld-strap-tag { margin-left: 0; padding: 0 1.5rem; background: var(--ld-red); font-weight: 700; }
+  .ld-strap-tag-plain { background: var(--ld-blue); }
+  .ld-strap-name { flex-direction: column; align-items: flex-start !important; justify-content: center; padding: 0 1.5rem; background: linear-gradient(100deg, #17308f, #0d1a55); }
+  .ld-strap-name p { max-width: 100%; }
+  .ld-strap-price { padding: 0 1.75rem 0 1.5rem; background: var(--ld-gold); color: var(--ld-gold-ink); font-size: 1.75rem; }
+  .ld-stage-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+  }
+  .ld-stage-btn:hover { background: rgb(140 170 255 / 0.22); }
+  @media (min-width: 40rem) { .ld-stage { --lot: 0.8; --gap: 11.5rem; } }
+  @media (min-width: 64rem) {
+    .ld-stage { --lot: 0.82; --gap: 9rem; left: 1.25rem; }
+    /* Would stand behind the headline. */
+    .ld-lot[data-pos='-2'] { opacity: 0; pointer-events: none; }
+  }
+  @media (min-width: 80rem) { .ld-stage { --lot: 0.96; --gap: 12rem; left: 4rem; } .ld-strap-price { font-size: 2.25rem; } }
+
+  /* ── Numbers: a strap along the foot of the picture ── */
+  .ld-numbers {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1.25rem 1rem;
+    padding: 1.25rem 1.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border);
+    background: var(--ld-glass);
+    backdrop-filter: blur(14px);
+  }
+  @media (min-width: 48rem) {
+    .ld-numbers { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 1.25rem 2rem; }
+  }
+
+  /* ── Panels that light up: the practice auction and the season ── */
+  .ld-practice,
+  .ld-season {
+    overflow: hidden;
+    border-radius: 1rem;
+    border: 1px solid var(--border);
+    background: var(--ld-panel);
+    box-shadow: inset 0 1px 0 rgb(190 208 255 / 0.18), 0 50px 90px -50px var(--ld-glow);
+  }
+  .ld-practice { --practice: 0.66; display: grid; }
+  .ld-practice-card {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    padding: 2rem 1.5rem;
+    background: url('./stadium-day.webp') 50% 60% / auto 125%;
+  }
+  .dark .ld-practice-card {
+    background:
+      radial-gradient(60% 14% at 50% 93%, rgb(120 160 255 / 0.55), transparent),
+      conic-gradient(from 152deg at 50% -12%, transparent, rgb(150 180 255 / 0.5) 28deg, transparent 56deg),
+      linear-gradient(rgb(8 14 44 / 0.35), rgb(8 14 44 / 0.6)),
+      url('./stadium.webp') 50% 60% / auto 125%;
+  }
+  @media (min-width: 64rem) {
+    .ld-practice { --practice: 0.92; grid-template-columns: 27rem 1fr; min-height: 33rem; }
+  }
+  .ld-deal { animation: ldDeal 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+  .ld-tick { animation: ldTick 0.3s cubic-bezier(0.22, 1, 0.36, 1); transform-origin: left bottom; }
+  .ld-stamp {
+    position: absolute;
+    top: 59%; /* across the chest, clear of the face */
+    left: 50%;
+    padding: 0.08em 0.7em 0.12em;
+    background: var(--ld-red);
+    color: #ffffff;
+    font-family: var(--font-display), sans-serif;
+    font-stretch: 82%;
+    font-size: 3.5rem;
+    font-weight: 800;
+    line-height: 1.1;
+    white-space: nowrap;
+    clip-path: polygon(0.3em 0, 100% 0, calc(100% - 0.3em) 100%, 0 100%);
+    transform: translate(-50%, -50%) rotate(-6deg);
+    animation: ldStamp 0.34s cubic-bezier(0.3, 1.4, 0.5, 1);
+  }
+  .ld-stamp-unsold { background: #45507a; font-size: 2.75rem; }
+
+  .ld-paddle {
+    display: flex;
+    flex-direction: column;
+    padding: 1rem;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--team) 55%, transparent);
+    border-top: 4px solid var(--team);
+    background: linear-gradient(to bottom, color-mix(in srgb, var(--team) 22%, var(--card)), var(--card));
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.25s ease, transform 0.15s ease;
+  }
+  .ld-paddle:not([aria-disabled='true']):hover { border-color: var(--team); box-shadow: 0 0 36px -8px var(--team); }
+  .ld-paddle:not([aria-disabled='true']):active { transform: scale(0.98); }
+  .ld-paddle[aria-disabled='true'] { cursor: default; }
+  .ld-paddle[data-leading] { border-color: var(--ld-gold); box-shadow: 0 0 40px -10px var(--ld-gold); }
+  .ld-paddle-action {
+    margin-top: 0.875rem;
+    padding: 0.5rem;
+    border-radius: 0.375rem;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .ld-paddle[aria-disabled='true'] .ld-paddle-action { background: var(--muted); color: var(--muted-foreground); }
+  .ld-paddle[data-leading] .ld-paddle-action { background: var(--ld-gold); color: var(--ld-gold-ink); }
+  .ld-slot { width: 0.75rem; height: 0.75rem; border-radius: 999px; border: 2px solid color-mix(in srgb, var(--team) 80%, var(--foreground)); }
+  .ld-slot[data-filled] { background: color-mix(in srgb, var(--team) 80%, var(--foreground)); }
+
+  /* ── The season: pick a stage, see that part of the app ── */
+  .ld-tabs { display: grid; grid-template-columns: repeat(2, 1fr); background: color-mix(in srgb, var(--background) 60%, transparent); }
+  .ld-tab {
+    position: relative;
+    padding: 1.125rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 1.125rem;
+    cursor: pointer;
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+  .ld-tab:hover { color: var(--foreground); background: rgb(140 170 255 / 0.08); }
+  .ld-tab[aria-selected='true'] { color: var(--foreground); background: linear-gradient(to top, rgb(255 201 77 / 0.26), transparent); box-shadow: inset 0 -3px 0 var(--ld-gold); }
+  .landing-scope .ld-tab:focus-visible { outline-offset: -4px; }
+  /* The same ground, closer in, behind each part of the app. */
+  .ld-season-panel {
+    background:
+      linear-gradient(to right, var(--ld-panel-edge) 34%, color-mix(in srgb, var(--ld-panel-edge) 20%, transparent)),
+      url('./stadium-day.webp') 100% 45% / auto 175% no-repeat;
+  }
+  .dark .ld-season-panel {
+    background:
+      linear-gradient(to right, var(--ld-panel-edge) 30%, color-mix(in srgb, var(--ld-panel-edge) 25%, transparent)),
+      url('./stadium.webp') 100% 45% / auto 175% no-repeat;
+  }
+  .ld-season-panel:not([hidden]) { display: grid; gap: 2rem; padding: 2rem 1.25rem; }
+  .ld-season-text { animation: ldFromLeft 0.5s cubic-bezier(0.22, 1, 0.36, 1); }
+  .ld-season-visual { width: 100%; max-width: 29rem; margin-inline: auto; animation: ldFromRight 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+  @media (min-width: 40rem) {
+    .ld-tabs { grid-template-columns: repeat(4, 1fr); }
+    .ld-season-panel:not([hidden]) { padding: 2.5rem; }
+  }
+  @media (min-width: 64rem) {
+    .ld-tab { font-size: 1.375rem; padding-block: 1.375rem; }
+    .ld-season-panel:not([hidden]) { grid-template-columns: 1fr 1.1fr; align-items: center; min-height: 34rem; padding: 3rem 4rem; }
+  }
+  .ld-surface {
+    padding: 1.25rem;
+    border-radius: 0.875rem;
+    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--card) 94%, transparent);
+    box-shadow: 0 0 90px -20px var(--ld-glow), 0 30px 50px -30px var(--ld-shade);
+  }
+  @media (min-width: 40rem) { .ld-surface { padding: 1.5rem; } }
+  .ld-ball {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    border-radius: 999px;
+    border: 2px dashed var(--ld-line);
+    font-weight: 700;
+  }
+  .ld-ball[data-ball] { border: 0; background: var(--muted); }
+  .ld-ball[data-ball='boundary'] { background: var(--ld-blue); color: #ffffff; box-shadow: 0 0 20px -2px #4f7bff; }
+  .ld-certificate {
+    position: absolute;
+    right: 0.75rem;
+    bottom: 0;
+    width: 15rem;
+    padding: 1rem 1.125rem 1.25rem;
+    border-radius: 0.25rem;
+    background: #fffdf2;
+    color: #35240a;
+    border: 4px double #c79a2b;
+    box-shadow: 0 20px 34px -14px var(--ld-shade);
+    transform: rotate(-4deg);
+  }
+
+  /* ── Card rail: full-bleed, starting on the page's own margin ── */
+  .ld-rail {
+    --rail: 0.7;
+    --edge: 1rem;
+    display: flex;
+    gap: 1.75rem;
+    overflow-x: auto;
+    padding: 2.5rem var(--edge) 1.5rem;
+    scroll-padding-inline: var(--edge);
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    scrollbar-color: var(--ld-line) transparent;
+    background: radial-gradient(60% 60% at 50% 50%, color-mix(in srgb, var(--ld-blue) 22%, transparent), transparent);
+  }
+  @media (min-width: 40rem) { .ld-rail { --edge: 1.5rem; } }
+  @media (min-width: 64rem) { .ld-rail { --rail: 0.8; --edge: max(2rem, calc((100vw - 80rem) / 2 + 2rem)); } }
+
+  /* ── Collector's cards: foil that catches the light, on a lit stand ── */
+  .ld-collect { position: relative; display: block; width: calc(340px * var(--rail)); border-radius: 1rem; }
+  .ld-foil {
+    --px: 0.5;
+    --py: 0.5;
+    position: relative;
+    z-index: 1;
+    border-radius: calc(18px * var(--rail));
+    transform: perspective(900px) rotateY(calc((var(--px) - 0.5) * 20deg)) rotateX(calc((0.5 - var(--py)) * 14deg));
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+    box-shadow: 0 0 0 1px rgba(var(--lot-rgb), 0.5), 0 0 46px -10px rgba(var(--lot-rgb), 0.7), 0 34px 40px -24px var(--ld-shade);
+  }
+  .ld-collect:hover .ld-foil { box-shadow: 0 0 0 1px rgba(var(--lot-rgb), 0.9), 0 0 80px -8px rgba(var(--lot-rgb), 0.9), 0 40px 46px -22px var(--ld-shade); }
+  .ld-foil::before,
+  .ld-foil::after { content: ''; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; }
+  /* Rainbow foil. It drifts on its own, and slides with the tilt. */
+  .ld-foil::before {
+    background: linear-gradient(115deg, transparent 22%, #ff5f7a 34%, #ffd95a 42%, #6dffa0 50%, #5ac8ff 58%, #c87aff 66%, transparent 78%) calc(var(--px) * 100%) calc(var(--py) * 100%) / 300% 300%;
+    mix-blend-mode: color-dodge;
+    /* Thin over the photo: at full strength it turns faces green. */
+    mask: radial-gradient(62% 42% at 50% 37%, rgb(0 0 0 / 0.12) 62%, #000);
+    opacity: 0.3;
+    transition: opacity 0.35s ease;
+    animation: ldFoil 7s ease-in-out infinite alternate;
+  }
+  .ld-collect:hover .ld-foil::before { opacity: 0.42; animation: none; }
+  /* The floodlight's reflection. */
+  .ld-foil::after {
+    background: radial-gradient(circle at calc(var(--px) * 100%) calc(var(--py) * 100%), rgb(255 255 255 / 0.5), transparent 55%);
+    mix-blend-mode: overlay;
+    opacity: 0.5;
+  }
+  .ld-collect:hover .ld-foil::after { opacity: 1; }
+  .ld-plaque {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-top: 1.25rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0.625rem;
+    border: 1px solid rgba(var(--lot-rgb), 0.4);
+    border-top: 2px solid rgb(var(--lot-rgb));
+    background: linear-gradient(to bottom, rgba(var(--lot-rgb), 0.22), var(--card) 70%);
+  }
+
+  /* ── FAQ ── */
+  .ld-faq { border-bottom: 1px solid var(--border); }
+  .ld-faq summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.5rem;
+    padding: 1.125rem 0;
+    font-size: 1.0625rem;
+    font-weight: 500;
+    list-style: none;
+    cursor: pointer;
+    transition: color 0.2s ease;
+  }
+  .ld-faq summary:hover { color: var(--ld-accent); }
+  .ld-faq summary::-webkit-details-marker { display: none; }
+}
+
+@keyframes ldFlash { 0%, 100% { opacity: 0; } 12% { opacity: 1; } 17% { opacity: 0; } 58% { opacity: 0.8; } 62% { opacity: 0; } }
+@keyframes ldSweep { from { rotate: var(--from); } to { rotate: var(--to); } }
+@keyframes ldShine { from { opacity: 1; background-position: 160% 0; } to { opacity: 1; background-position: -60% 0; } }
+@keyframes ldStrap { from { clip-path: inset(-2rem 100% -2rem 0); transform: translateX(-1.5rem); } to { clip-path: inset(-2rem -2rem -2rem 0); } }
+@keyframes ldDeal { from { transform: perspective(900px) rotateY(70deg) scale(0.9); opacity: 0; } }
+@keyframes ldTick { from { transform: translateY(0.25em) scale(0.95); } }
+@keyframes ldStamp { from { transform: translate(-50%, -50%) rotate(0deg) scale(2.2); opacity: 0; } }
+@keyframes ldFromLeft { from { transform: translateX(-1.5rem); opacity: 0; } }
+@keyframes ldFromRight { from { transform: translateX(2rem) scale(0.97); opacity: 0; } }
+
+/* The stadium drifts slower than the page, for depth. Scroll-driven, so it
+   costs no JavaScript; elsewhere the picture simply stays put. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .ld-stadium {
+      animation: ldDrift linear both;
+      animation-timeline: view();
+      animation-range: exit 0% exit 100%;
+    }
+  }
+}
+@keyframes ldFoil { from { background-position: 10% 20%; } to { background-position: 90% 80%; } }
+@keyframes ldDrift { to { transform: translateY(14%) scale(1.06); } }

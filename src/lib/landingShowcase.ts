@@ -58,8 +58,8 @@ export interface LandingShowcase {
 const LEAGUES_SCANNED = 6;
 /** A league needs this many photo cards to be featured — keeps half-built and test leagues off the home page. */
 const MIN_PHOTO_CARDS = 8;
-const CARDS_PER_LEAGUE = 4;
-const MAX_CARDS = 9;
+const CARDS_PER_LEAGUE = 6;
+const MAX_CARDS = 12;
 
 const HAS_LETTER = /\p{L}/u;
 

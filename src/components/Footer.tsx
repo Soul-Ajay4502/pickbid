@@ -57,9 +57,9 @@ export default function Footer() {
 
   return (
     <footer className="border-t border-border">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
         <div className="flex flex-col lg:flex-row gap-12 lg:gap-20">
-          {/* Brand. `lp-display` is the landing's serif — the footer only
+          {/* Brand. `lp-display` is the landing's broadcast face — the footer only
               renders inside `.landing-scope`, which is where that font loads. */}
           <div className="max-w-xs">
             <p className="lp-display text-3xl">Pickbid</p>

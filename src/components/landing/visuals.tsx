@@ -1,219 +1,70 @@
 import Link from 'next/link';
 import { Check, Eye, Link2, Trophy } from 'lucide-react';
-import PlayerCard from '@/components/PlayerCard';
+import { getTemplate } from '@/lib/templates';
 import { cloudinaryImage } from '@/lib/utils';
-import type { Player, PlayerRole } from '@/lib/types';
 import type {
   ShowcaseAuction,
   ShowcaseCard,
   ShowcaseRoster,
   ShowcaseStandings,
 } from '@/lib/landingShowcase';
+import ScaledCard from './ScaledCard';
+import TiltCard from './TiltCard';
+import { ROLE_LABEL, rupees } from './format';
+import { SAMPLE_LEAGUE } from './samples';
 
 /* Pictures for the landing page, drawn from real public leagues
    (`getLandingShowcase`). Every one has a sample fallback for when there is no
-   data to show — a fresh database, or a failed query — so the page never
-   renders an empty frame. Sample names are made up; real ones are never mixed
-   with invented figures. */
+   data to show (a fresh database, or a failed query), so the page never renders
+   an empty frame. Samples say so, and real names are never mixed with invented
+   figures. */
 
-/* `PlayerCard`'s own size. Duplicated rather than imported: the component is a
-   client module, and a constant imported from one into a server component
-   arrives as a client reference, not a number. Keep in step with CARD_W/H. */
-const CARD_W = 340;
-const CARD_H = 481;
-
-/** The rupee sign isn't in the display face, so it's set in the sans at a
-    slightly smaller size instead of falling back to a mismatched serif. */
-function Price({ value }: { value: number }) {
-  return (
-    <>
-      <span className="mr-[0.06em] align-[0.1em] font-sans text-[0.62em] font-medium">₹</span>
-      {Math.round(value).toLocaleString('en-IN')}
-    </>
-  );
-}
-
-const ROLE_LABEL: Record<PlayerRole, string> = {
-  Batter: 'Batter',
-  Bowler: 'Bowler',
-  'All-Rounder': 'All-rounder',
-  'Wicket-Keeper Batter': 'Wicket-keeper',
-};
-
-/** A cricket ground from above — boundary rope, thirty-yard circle, pitch. */
-function FieldMotif({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 400 400" fill="none" className={className} aria-hidden="true">
-      <circle cx="200" cy="200" r="196" stroke="currentColor" />
-      <circle cx="200" cy="200" r="124" stroke="currentColor" strokeDasharray="1.5 7" strokeLinecap="round" />
-      <rect x="191" y="164" width="18" height="72" rx="1" stroke="currentColor" />
-      <path d="M186 174h28M186 226h28" stroke="currentColor" />
-    </svg>
-  );
-}
+/* ── Card rail: more real cards, each linking to its league ───────────────── */
 
 /**
- * The real `PlayerCard`, shrunk. `scaleVar` names a CSS custom property set by
- * the parent, so one card can take different sizes per breakpoint. The box is
- * sized to the scaled card so layout around it stays honest.
+ * Collector's editions: every card in the metallic Foil style, whatever its
+ * league picked, in the league's own colours. The plaque carries the sale.
  */
-function ScaledCard({
-  card,
-  scaleVar,
-  priority,
-}: {
-  card: ShowcaseCard;
-  scaleVar: string;
-  priority?: boolean;
-}) {
+export function CardRail({ cards }: { cards: ShowcaseCard[] }) {
   return (
-    <div
-      style={{
-        width: `calc(${CARD_W}px * var(${scaleVar}))`,
-        height: `calc(${CARD_H}px * var(${scaleVar}))`,
-      }}
-    >
-      <div
-        style={{
-          width: CARD_W,
-          height: CARD_H,
-          transform: `scale(var(${scaleVar}))`,
-          transformOrigin: 'top left',
-        }}
-      >
-        <PlayerCard
-          player={card.player}
-          templateId={card.templateId}
-          cardStyle={card.cardStyle}
-          leagueName={card.leagueName}
-          conductedBy={card.conductedBy}
-          logoUrl={card.logoUrl}
-          priority={priority}
-        />
-      </div>
-    </div>
-  );
-}
-
-/* ── Sample data, for when there are no public leagues to draw from ────────── */
-
-function samplePlayer(id: string, name: string, role: PlayerRole, bowling: Player['bowlingType']): Player {
-  return {
-    id,
-    leagueId: 'preview',
-    name,
-    photo: '',
-    battingType: 'Right-Hand Bat',
-    bowlingType: bowling,
-    role,
-    isWicketKeeper: role === 'Wicket-Keeper Batter',
-    creatorTokenHash: '',
-    createdAt: '2026-01-10T00:00:00.000Z',
-  };
-}
-
-const SAMPLE_CARDS: ShowcaseCard[] = [
-  { name: 'Arun Kumar', role: 'All-Rounder' as const, bowling: 'Right-Arm Off-Spin' as const, template: 'classic-green' },
-  { name: 'Sanju Thomas', role: 'Wicket-Keeper Batter' as const, bowling: 'N/A' as const, template: 'ocean-deep' },
-  { name: 'Vignesh Raj', role: 'Bowler' as const, bowling: 'Right-Arm Fast' as const, template: 'fiery-ember' },
-].map((s, i) => ({
-  player: samplePlayer(`sample-${i}`, s.name, s.role, s.bowling),
-  templateId: s.template,
-  leagueId: '',
-  leagueName: 'Sunday Premier League',
-  conductedBy: 'League Organiser',
-  logoUrl: '',
-  teamName: null,
-  soldPrice: null,
-}));
-
-/* ── Hero: three real cards fanned out, with the top one's sale ────────────── */
-
-export function HeroVisual({ cards }: { cards: ShowcaseCard[] }) {
-  const real = cards.length >= 3;
-  const [front, left, right] = real ? cards : SAMPLE_CARDS;
-
-  return (
-    <figure className="m-0">
-      <div
-        className="relative mx-auto h-[330px] w-full max-w-[340px] [--back:0.46] [--dx:82px] [--front:0.56] sm:h-[460px] sm:max-w-[520px] sm:[--back:0.62] sm:[--dx:138px] sm:[--front:0.78]"
-      >
-        <FieldMotif className="absolute left-1/2 top-1/2 h-[112%] w-[112%] -translate-x-1/2 -translate-y-1/2 text-foreground/[0.08]" />
-
-        <div
-          className="absolute left-1/2 top-[9%] opacity-95"
-          style={{ transform: 'translateX(calc(-50% - var(--dx))) rotate(-7deg)' }}
-        >
-          <ScaledCard card={left} scaleVar="--back" />
-        </div>
-        <div
-          className="absolute left-1/2 top-[9%] opacity-95"
-          style={{ transform: 'translateX(calc(-50% + var(--dx))) rotate(7deg)' }}
-        >
-          <ScaledCard card={right} scaleVar="--back" />
-        </div>
-        <div className="absolute left-1/2 top-0 -translate-x-1/2">
-          <ScaledCard card={front} scaleVar="--front" priority />
-        </div>
-
-        {real && front.soldPrice && front.teamName && (
-          <div className="lp-surface absolute bottom-0 left-1/2 z-10 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full py-2 pl-4 pr-5 sm:bottom-1">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              Sold to {front.teamName}
-            </span>
-            <span className="lp-display text-[22px] leading-none tabular-nums sm:text-[26px]">
-              <Price value={front.soldPrice} />
-            </span>
-          </div>
-        )}
-      </div>
-      {real && (
-        <figcaption className="mt-5 text-center text-[12px] text-muted-foreground">
-          Real cards from {[...new Set([front, left, right].map((c) => c.leagueName))].join(', ')}
-        </figcaption>
-      )}
-    </figure>
-  );
-}
-
-/* ── Showcase row: more real cards, each linking to its league ─────────────── */
-
-export function CardShowcase({ cards }: { cards: ShowcaseCard[] }) {
-  return (
-    <ul className="lp-scroll-row flex snap-x snap-mandatory gap-6 overflow-x-auto pb-6 [--row:0.58] sm:[--row:0.62]">
-      {cards.map((c) => (
-        <li key={c.player.id} className="shrink-0 snap-start">
-          <Link href={`/leagues/${c.leagueId}`} className="group block">
-            <div className="transition-transform duration-300 group-hover:-translate-y-1">
-              <ScaledCard card={c} scaleVar="--row" />
-            </div>
-            <p className="mt-4 text-[13px] font-medium transition-colors group-hover:text-(--lp-accent)">
-              {c.leagueName}
-            </p>
-            <p className="mt-0.5 text-[12px] text-muted-foreground">
-              {c.soldPrice && c.teamName ? (
-                <>
-                  Sold to {c.teamName} · ₹{Math.round(c.soldPrice).toLocaleString('en-IN')}
-                </>
-              ) : (
-                ROLE_LABEL[c.player.role]
-              )}
-            </p>
-          </Link>
-        </li>
-      ))}
+    <ul className="ld-rail">
+      {cards.map((c) => {
+        const sold = c.soldPrice && c.teamName;
+        return (
+          <li key={c.player.id} className="shrink-0 snap-start">
+            <Link
+              href={`/leagues/${c.leagueId}`}
+              className="ld-collect"
+              style={{ '--lot-rgb': getTemplate(c.templateId).accentRgb } as React.CSSProperties}
+            >
+              <TiltCard className="ld-foil">
+                <ScaledCard card={{ ...c, cardStyle: 'foil' }} scaleVar="--rail" />
+              </TiltCard>
+              <div className="ld-plaque">
+                <div className="min-w-0">
+                  <p className="truncate text-[15px] font-semibold">{sold ? c.teamName : ROLE_LABEL[c.player.role]}</p>
+                  <p className="truncate text-[13px] text-muted-foreground">{c.leagueName}</p>
+                </div>
+                {sold && (
+                  <p className="ld-display shrink-0 text-2xl tabular-nums text-(--ld-accent)">{rupees(c.soldPrice!)}</p>
+                )}
+              </div>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-/* ── Chapter visuals ───────────────────────────────────────────────────────── */
+/* ── Season panels ─────────────────────────────────────────────────────────── */
 
-function LiveTag({ label = 'Live' }: { label?: string }) {
+function VisualHeader({ title, note, sample }: { title: string; note: string; sample?: boolean }) {
   return (
-    <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-(--lp-ball)">
-      <span className="lp-live-dot" />
-      {label}
-    </span>
+    <div className="flex items-baseline justify-between gap-4">
+      <p className="ld-display shrink-0 text-xl">{title}</p>
+      <p className="truncate text-[13px] text-muted-foreground">{sample ? `Sample: ${note}` : note}</p>
+    </div>
   );
 }
 
@@ -222,26 +73,26 @@ function Avatar({ name, photo }: { name: string; photo: string }) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={cloudinaryImage(photo, { w: 72, h: 72 })}
+        src={cloudinaryImage(photo, { w: 88, h: 88 })}
         alt=""
-        width={36}
-        height={36}
+        width={44}
+        height={44}
         loading="lazy"
         decoding="async"
-        className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-(--lp-gold)/40"
+        className="h-11 w-11 shrink-0 rounded-full object-cover"
       />
     );
   }
-  const initials = name
-    .split(' ')
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join('');
-  return <span className="lp-monogram">{initials}</span>;
+  const initials = name.split(' ').map((w) => w[0]).slice(0, 2).join('');
+  return (
+    <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-semibold">
+      {initials}
+    </span>
+  );
 }
 
 const SAMPLE_ROSTER: ShowcaseRoster = {
-  leagueName: 'Sunday Premier League',
+  leagueName: SAMPLE_LEAGUE,
   players: [
     { id: 's1', name: 'Arun Kumar', photo: '', role: 'All-Rounder' },
     { id: 's2', name: 'Sanju Thomas', photo: '', role: 'Wicket-Keeper Batter' },
@@ -252,30 +103,22 @@ const SAMPLE_ROSTER: ShowcaseRoster = {
 export function RegistrationVisual({ roster }: { roster: ShowcaseRoster | null }) {
   const r = roster ?? SAMPLE_ROSTER;
   return (
-    <div className="lp-surface w-full max-w-md rounded-3xl p-5 sm:p-6">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Registration</p>
-          <p className="mt-1 truncate text-[15px] font-medium">{r.leagueName}</p>
-        </div>
-        <span className="lp-chip lp-chip-accent">Open</span>
-      </div>
-
-      <div className="mt-5 flex items-center gap-2.5 rounded-xl border border-dashed border-border px-3.5 py-2.5 text-[12.5px]">
-        <Link2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="text-muted-foreground">One join link for the whole squad</span>
-      </div>
-
-      <ul className="mt-3 divide-y divide-border">
+    <div className="ld-surface">
+      <VisualHeader title="Players" note={r.leagueName} sample={!roster} />
+      <p className="mt-4 flex items-center gap-2.5 rounded-xl bg-muted px-3.5 py-3 text-[13px]">
+        <Link2 className="h-4 w-4 shrink-0" />
+        One join link for the whole squad
+      </p>
+      <ul className="mt-2 divide-y divide-border">
         {r.players.map((p) => (
           <li key={p.id} className="flex items-center gap-3 py-3">
             <Avatar name={p.name} photo={p.photo} />
             <div className="min-w-0">
-              <p className="truncate text-[14px] font-medium">{p.name}</p>
-              <p className="text-[12px] text-muted-foreground">{ROLE_LABEL[p.role]}</p>
+              <p className="truncate text-[15px] font-semibold">{p.name}</p>
+              <p className="text-[13px] text-muted-foreground">{ROLE_LABEL[p.role]}</p>
             </div>
-            <span className="ml-auto flex shrink-0 items-center gap-1 text-[12px] font-medium text-(--lp-accent)">
-              <Check className="h-3.5 w-3.5" />
+            <span className="ml-auto flex shrink-0 items-center gap-1 text-[13px] font-medium text-primary">
+              <Check className="h-4 w-4" />
               Card ready
             </span>
           </li>
@@ -287,114 +130,129 @@ export function RegistrationVisual({ roster }: { roster: ShowcaseRoster | null }
 
 const SAMPLE_AUCTION: ShowcaseAuction = {
   leagueId: '',
-  leagueName: 'Sunday Premier League',
+  leagueName: SAMPLE_LEAGUE,
   topBuy: { name: 'Arun Kumar', role: 'All-Rounder', soldPrice: 24000, teamName: 'Strikers' },
   teams: [
-    { name: 'Strikers', colorHex: '#1d4a35', budget: 100000, spent: 76000, squad: 9, maxPlayers: 11 },
-    { name: 'Titans', colorHex: '#94701a', budget: 100000, spent: 53000, squad: 7, maxPlayers: 11 },
-    { name: 'Warriors', colorHex: '#58625b', budget: 100000, spent: 41000, squad: 6, maxPlayers: 11 },
+    { name: 'Strikers', colorHex: '#d7263d', budget: 100000, spent: 76000, squad: 9, maxPlayers: 11 },
+    { name: 'Titans', colorHex: '#1976c5', budget: 100000, spent: 53000, squad: 7, maxPlayers: 11 },
+    { name: 'Warriors', colorHex: '#e08a00', budget: 100000, spent: 41000, squad: 6, maxPlayers: 11 },
   ],
 };
 
 export function AuctionVisual({ auction }: { auction: ShowcaseAuction | null }) {
   const a = auction ?? SAMPLE_AUCTION;
-  const real = auction !== null;
   return (
-    <div className="lp-surface w-full max-w-md rounded-3xl p-5 sm:p-6">
-      <div className="flex items-center justify-between gap-4">
-        <span className="truncate text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-          {real ? `${a.leagueName} · Top buy` : 'Lot 14 of 32'}
-        </span>
-        {real ? (
-          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.16em] text-(--lp-gold)">Sold</span>
-        ) : (
-          <LiveTag />
-        )}
-      </div>
-
-      <div className="mt-4 flex items-end justify-between gap-4 border-b border-border pb-5">
+    <div className="ld-surface">
+      <VisualHeader title="Top buy" note={a.leagueName} sample={!auction} />
+      <div className="mt-4 flex items-end justify-between gap-4 rounded-2xl bg-(--ld-gold) p-4 text-(--ld-gold-ink)">
         <div className="min-w-0">
-          <p className="truncate text-[12px] text-muted-foreground">
-            {a.topBuy.name} · {ROLE_LABEL[a.topBuy.role]}
-          </p>
-          <p className="lp-display mt-1 text-[44px] leading-none tabular-nums">
-            <Price value={a.topBuy.soldPrice} />
-          </p>
+          <p className="truncate text-[15px]">{a.topBuy.name}, {ROLE_LABEL[a.topBuy.role].toLowerCase()}</p>
+          <p className="ld-display mt-1 text-5xl tabular-nums">{rupees(a.topBuy.soldPrice)}</p>
         </div>
         {a.topBuy.teamName && (
-          <span className="lp-chip lp-chip-active mb-1 max-w-[45%] truncate">{a.topBuy.teamName}</span>
+          <p className="max-w-[45%] truncate pb-1 text-[15px] font-semibold">{a.topBuy.teamName}</p>
         )}
       </div>
-
-      <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Purse spent</p>
-      <div className="mt-3 space-y-4">
+      <div className="mt-5 space-y-4">
         {a.teams.map((t) => (
           <div key={t.name}>
-            <div className="flex items-baseline justify-between gap-3 text-[12.5px]">
-              <span className="flex min-w-0 items-center gap-2 font-medium">
-                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: t.colorHex }} />
-                <span className="truncate">{t.name}</span>
-              </span>
+            <div className="flex items-baseline justify-between gap-3 text-[13px]">
+              <span className="truncate font-semibold">{t.name}</span>
               <span className="shrink-0 text-muted-foreground tabular-nums">
-                ₹{Math.round(t.spent).toLocaleString('en-IN')} · {t.squad} players
+                {rupees(t.spent)} spent, {t.squad} players
               </span>
             </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded-full bg-(--lp-accent)"
-                style={{ width: `${Math.min(100, Math.round((t.spent / t.budget) * 100))}%` }}
+                className="h-full rounded-full"
+                style={{ background: t.colorHex, width: `${Math.min(100, Math.round((t.spent / t.budget) * 100))}%` }}
               />
             </div>
           </div>
         ))}
       </div>
+      <p className="mt-5 flex items-center gap-2 text-[13px] text-muted-foreground">
+        <Eye className="h-4 w-4 shrink-0" />
+        Anyone with the watch link can follow, no sign-in
+      </p>
+    </div>
+  );
+}
 
-      <div className="mt-5 flex items-center gap-2 rounded-xl bg-muted px-3.5 py-2.5 text-[12.5px]">
-        <Eye className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <span className="text-muted-foreground">Watch link — open to everyone, no sign-in</span>
+/** Always a sample: 142 chasing 159 with nine balls left, so 17 to get. */
+const SAMPLE_OVER = ['1', '4', '6'];
+
+export function ScoringVisual() {
+  return (
+    <div className="ld-surface">
+      <VisualHeader title="Strikers" note="second innings" sample />
+      <div className="mt-3 flex items-end justify-between gap-4">
+        <p className="ld-display text-7xl tabular-nums">142<span className="text-4xl">/6</span></p>
+        <p className="pb-1 text-right text-[15px] tabular-nums">
+          18.3 overs
+          <span className="block text-[13px] text-muted-foreground">Titans made 158</span>
+        </p>
       </div>
+      <p className="mt-4 rounded-xl bg-(--ld-gold) px-3.5 py-2.5 text-[15px] font-semibold text-(--ld-gold-ink)">
+        17 needed from 9 balls
+      </p>
+      <div className="mt-4 flex gap-2" role="img" aria-label="This over: 1, 4, 6, three balls to come">
+        {Array.from({ length: 6 }, (_, i) => {
+          const ball = SAMPLE_OVER[i];
+          const kind = ball === '4' || ball === '6' ? 'boundary' : ball && 'run';
+          return <span key={i} className="ld-ball" data-ball={kind}>{ball}</span>;
+        })}
+      </div>
+      <dl className="mt-4 divide-y divide-border text-[15px]">
+        {[
+          ['Arun Kumar', '54 off 38'],
+          ['Sanju Thomas', '21 off 12'],
+          ['Vignesh Raj, bowling', '2 for 28'],
+        ].map(([name, figures]) => (
+          <div key={name} className="flex justify-between gap-4 py-2.5">
+            <dt>{name}</dt>
+            <dd className="font-semibold tabular-nums">{figures}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
 
 const SAMPLE_STANDINGS: ShowcaseStandings = {
   leagueId: '',
-  leagueName: 'Sunday Premier League',
+  leagueName: SAMPLE_LEAGUE,
   rows: [
-    { teamId: 'a', teamName: 'Strikers', colorHex: '#1d4a35', played: 6, won: 5, lost: 1, tied: 0, points: 10, nrr: null },
-    { teamId: 'b', teamName: 'Titans', colorHex: '#94701a', played: 6, won: 4, lost: 2, tied: 0, points: 8, nrr: null },
-    { teamId: 'c', teamName: 'Warriors', colorHex: '#58625b', played: 6, won: 2, lost: 4, tied: 0, points: 4, nrr: null },
+    { teamId: 'a', teamName: 'Strikers', colorHex: '#d7263d', played: 6, won: 5, lost: 1, tied: 0, points: 10, nrr: null },
+    { teamId: 'b', teamName: 'Titans', colorHex: '#1976c5', played: 6, won: 4, lost: 2, tied: 0, points: 8, nrr: null },
+    { teamId: 'c', teamName: 'Warriors', colorHex: '#e08a00', played: 6, won: 2, lost: 4, tied: 0, points: 4, nrr: null },
+    { teamId: 'd', teamName: 'Royals', colorHex: '#6b4fc0', played: 6, won: 1, lost: 5, tied: 0, points: 2, nrr: null },
   ],
 };
 
-export function AfterVisual({ standings }: { standings: ShowcaseStandings | null }) {
+export function TableVisual({ standings }: { standings: ShowcaseStandings | null }) {
   const s = standings ?? SAMPLE_STANDINGS;
   return (
-    <div className="relative w-full max-w-md">
-      <div className="lp-surface rounded-3xl p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">Points table</span>
-          <span className="truncate text-[11px] text-muted-foreground">{s.leagueName}</span>
-        </div>
-        <table className="mt-4 w-full text-[13px] tabular-nums">
+    <div className="relative pb-16">
+      <div className="ld-surface">
+        <VisualHeader title="Points table" note={s.leagueName} sample={!standings} />
+        <table className="mt-4 mb-4 w-full text-[15px] tabular-nums">
           <thead>
-            <tr className="text-left text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-              <th className="w-7 pb-2 font-medium">#</th>
+            <tr className="text-left text-[13px] text-muted-foreground">
               <th className="pb-2 font-medium">Team</th>
-              <th className="pb-2 text-right font-medium">P</th>
-              <th className="pb-2 text-right font-medium">W</th>
-              <th className="pb-2 text-right font-medium">Pts</th>
+              <th className="pb-2 text-right font-medium">Played</th>
+              <th className="pb-2 text-right font-medium">Won</th>
+              <th className="pb-2 text-right font-medium">Points</th>
             </tr>
           </thead>
           <tbody>
             {s.rows.map((r, i) => (
               <tr key={r.teamId} className="border-t border-border">
-                <td className="py-3 text-muted-foreground">{i + 1}</td>
-                <td className="max-w-0 py-3 font-medium">
-                  <span className="flex items-center gap-2">
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: r.colorHex }} />
+                <td className="w-1/2 max-w-0 py-3 font-semibold">
+                  <span className="flex items-center gap-2.5">
+                    <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: r.colorHex }} />
                     <span className="truncate">{r.teamName}</span>
-                    {i === 0 && <Trophy className="h-3.5 w-3.5 shrink-0 text-(--lp-gold)" />}
+                    {i === 0 && <Trophy className="h-4 w-4 shrink-0 text-primary" />}
                   </span>
                 </td>
                 <td className="py-3 text-right text-muted-foreground">{r.played}</td>
@@ -406,16 +264,11 @@ export function AfterVisual({ standings }: { standings: ShowcaseStandings | null
         </table>
       </div>
 
-      {/* The certificate is paper in both themes — it's made to be printed.
-          Shown as the blank template it is, not issued to anyone. */}
-      <div className="lp-certificate absolute -bottom-24 -right-4 hidden w-44 rotate-[4deg] p-1.5 sm:block" aria-hidden="true">
-        <div className="flex flex-col items-center border border-[#b8902a]/45 px-3 py-3 text-center">
-          <p className="text-[7px] font-semibold uppercase tracking-[0.28em] text-[#3d3a33]">Certificate</p>
-          <p className="text-[5.5px] uppercase tracking-[0.24em] text-[#7a7466]">of participation</p>
-          <p className="lp-display mt-2 text-[16px] italic leading-none text-[#8c8577]">Player name</p>
-          <span className="mt-1.5 h-px w-16 bg-[#b8902a]/50" />
-          <p className="mt-1.5 max-w-full truncate text-[6.5px] font-medium text-[#8a6a1c]">{s.leagueName}</p>
-        </div>
+      {/* Paper in both themes, since it's made to be printed, and left blank:
+          a template, not one issued to anybody. */}
+      <div className="ld-certificate" aria-hidden="true">
+        <p className="ld-display text-[15px]">Certificate of participation</p>
+        <p className="mt-2 border-b border-current/30 pb-1 text-[13px] opacity-60">Player name</p>
       </div>
     </div>
   );

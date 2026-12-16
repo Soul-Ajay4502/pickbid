@@ -19,8 +19,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: CONSOLE_APP.bg };
 
 /**
- * The owner console's art direction: the landing's premium-classic palette
- * (shared through `.admin-scope` in globals.css) and its serif display face,
+ * The owner console's art direction: its premium-classic palette
+ * (`.admin-scope` in globals.css) and its serif display face,
  * loaded here so no other app screen preloads it. `NavBar` steps aside on
  * `/admin`, so the console carries its own header.
  */
