@@ -3,26 +3,30 @@
 import { useEffect, useState, useCallback, useMemo, useRef, memo, startTransition, Suspense } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useSession, signIn } from 'next-auth/react';
-import { Separator } from '@/components/ui/separator';
 import { Button } from '@/components/ui/button';
 import PlayerCard, { cardPhotoUrl } from '@/components/PlayerCard';
 import PlayerFullView from '@/components/PlayerFullView';
 import DownloadPDFButton from '@/components/DownloadPDFButton';
 import CertificateDownloadButtons from '@/components/CertificateDownloadButtons';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import AuctionResults from '@/components/league/AuctionResults';
+import Avatar from '@/components/teams/Avatar';
+import Stat from '@/components/broadcast/Stat';
+import { displayBroadcast } from '@/components/broadcast/font';
 import LiveAuctionBanner from '@/components/league/LiveAuctionBanner';
 import SquadPosterDialog from '@/components/league/SquadPosterDialog';
 import RecentAwards from '@/components/league/RecentAwards';
 import { useLeagueRevision, useLeagueScroller } from '@/components/league/LeagueChrome';
 import type { LeagueWithPlayers, UserProfile, Player, LiveAuctionSummary } from '@/lib/types';
-import { generateToken, copyToClipboard, hashCardToken } from '@/lib/utils';
+import { cloudinaryImage, cn, formatINR, generateToken, copyToClipboard, hashCardToken } from '@/lib/utils';
 import { tournamentUrl } from '@/lib/tournament';
 import { downloadTeamwiseRoster, downloadSquadPosters } from '@/lib/squadPdf';
 import { toast } from 'sonner';
+import '@/components/broadcast/broadcast.css';
 import {
-  ArrowDown, ArrowUp, Search, X, Users, Globe, Lock, Check,
+  ArrowDown, ArrowUp, Search, X, Globe, Lock, Check,
   ImageDown, Share2, ChevronDown, Copy, Link2, FileText, Gavel,
-  UsersRound, Images, UserPlus, Trophy, Sparkles, EyeOff, Eye, Pencil, Trash2,
+  UsersRound, Images, UserPlus, EyeOff, Eye, Pencil, Trash2,
 } from 'lucide-react';
 
 interface WorkspaceProps {
@@ -95,6 +99,9 @@ function GalleryPhoto({ player }: { player: Player }) {
     />
   );
 }
+
+/** A status on the header. */
+const chip = 'inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-card px-3 text-sm font-medium';
 
 interface PlayerGridProps {
   players: Player[];
@@ -680,13 +687,17 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   const auctionOver = auctionCompleted || squadsFull;
   // Hide the card grid behind the "completed" banner until the viewer asks to see it
   const playersHidden = auctionCompleted && !showPlayers;
+  const signedCount = data.players.filter(p => p.teamId).length;
+  const unsoldCount = data.players.filter(p => p.isUnsold).length;
+  const purseSpent = data.players.reduce((sum, p) => sum + (p.teamId ? p.soldPrice ?? 0 : 0), 0);
+  const purseTotal = data.teams.reduce((sum, t) => sum + t.budget, 0);
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const fillPct = data.totalPlayers > 0
     ? Math.min(100, Math.round((registeredPlayers / data.totalPlayers) * 100))
     : 0;
 
   return (
-    <div className="clay max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className={`broadcast-scope ${displayBroadcast.variable}`}>
       {/* Header */}
       {/* relative z-10: lift the whole header (and its Share & Export dropdown)
           above the player-card grid. The cards' animate-rise-in leaves a
@@ -694,7 +705,8 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           without this the dropdown would render beneath them. No higher: on
           phones it scrolls under `LeagueChrome`'s sticky bar (z-30), and a tie
           would paint this over it. */}
-      <div className="relative z-10 mb-6 animate-rise-in">
+      <header className="tm-header relative z-10">
+        <div className="mx-auto max-w-7xl px-4 pb-6 pt-8 sm:px-6 lg:px-8 lg:pt-10">
         {/* The only route back into a running auction from inside the app —
             organizers get the console, everyone else the public watch screen. */}
         {liveAuction && (
@@ -704,13 +716,19 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           {/* Title + capacity */}
           <div className="min-w-0">
-            <div className="flex items-center gap-3 flex-wrap">
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-gradient-green">{data.name}</h1>
-              <span className={`clay-pill inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold ${data.isPublic
-                ? 'bg-green-500/10 text-green-600 dark:text-green-400'
-                : 'bg-muted text-muted-foreground'
-                }`}>
-                {data.isPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+            <div className="flex items-center gap-4 sm:gap-5">
+              {data.logoUrl && (
+                <span aria-hidden="true" className="size-16 shrink-0 rounded-2xl bg-white bg-contain bg-center bg-no-repeat shadow-lg ring-1 ring-black/10 sm:size-24"
+                  style={{ backgroundImage: `url(${JSON.stringify(cloudinaryImage(data.logoUrl, { w: 192, h: 192, mode: 'fit' }))})` }} />
+              )}
+              <div className="min-w-0">
+                <h1 className={cn('tm-display text-balance wrap-anywhere', data.name.length > 24 ? 'text-3xl sm:text-5xl' : 'text-5xl sm:text-7xl')}>{data.name}</h1>
+                <p className="mt-2 text-base font-medium">Conducted by {data.conductedBy}</p>
+              </div>
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-2">
+              <span className={chip}>
+                {data.isPublic ? <Globe className="size-3.5" /> : <Lock className="size-3.5" />}
                 {data.isPublic ? 'Public' : 'Private'}
               </span>
               {/* Registration flag. Organizers get it as a switch — the state and
@@ -723,67 +741,37 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                   onClick={handleToggleRegistration}
                   disabled={togglingRegistration}
                   title={registrationClosed ? 'Reopen registration so players can join' : 'Close registration to stop new players joining'}
-                  className={`clay-pill inline-flex items-center gap-2 h-7 pl-3 pr-1.5 rounded-full text-xs font-semibold transition-opacity disabled:opacity-60 ${registrationClosed
-                    ? 'bg-muted text-muted-foreground'
-                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                    }`}
+                  className={cn(chip, 'cursor-pointer gap-2 pr-1.5 transition-colors hover:bg-muted disabled:cursor-wait disabled:opacity-60')}
                 >
                   {registrationClosed ? 'Registration closed' : 'Open for registration'}
-                  <span className={`flex w-7 h-4 p-0.5 rounded-full transition-colors ${registrationClosed ? 'bg-foreground/20' : 'bg-blue-500'}`}>
-                    <span className={`size-3 rounded-full bg-white shadow-sm transition-transform ${registrationClosed ? '' : 'translate-x-3'}`} />
+                  <span className={`flex h-5 w-9 rounded-full p-0.5 transition-colors ${registrationClosed ? 'bg-foreground/25' : 'bg-primary'}`}>
+                    <span className={`size-4 rounded-full bg-white shadow-sm transition-transform ${registrationClosed ? '' : 'translate-x-4'}`} />
                   </span>
                 </button>
               ) : isOpen && (
-                <span className={`clay-pill inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold ${registrationClosed
-                  ? 'bg-muted text-muted-foreground'
-                  : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                  }`}>
+                <span className={chip}>
                   {registrationClosed ? 'Registration closed' : 'Open for registration'}
                 </span>
               )}
               {/* The viewer's own standing — a status, so it sits with the
                   league's flags rather than among the buttons */}
               {hasJoined && (
-                <span className="clay-pill inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-600 dark:text-green-400">
-                  <Check className="w-3 h-3" />Joined
+                <span className={chip}>
+                  <Check className="size-3.5 text-primary" />Joined
                 </span>
               )}
             </div>
-            <p className="text-muted-foreground mt-1 text-sm">Conducted by {data.conductedBy}</p>
-
             {/* Everyone helping run this league besides the creator */}
             {data.coOrganizers.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+              <ul aria-label="Co-organizers" className="mt-3 flex flex-wrap items-center gap-2">
                 {data.coOrganizers.map((co) => (
-                  <span key={co.userId} className="inline-flex items-center gap-1.5 pl-1 pr-2 py-0.5 rounded-full border border-violet-500/25 bg-violet-500/10 text-xs">
-                    {co.photo ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={co.photo} alt="" className="w-4.5 h-4.5 rounded-full object-cover" />
-                    ) : (
-                      <span className="w-4.5 h-4.5 rounded-full bg-muted inline-flex items-center justify-center text-[9px] font-bold text-muted-foreground">
-                        {(co.name || '?').slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <span className="font-medium text-foreground/80">{co.name || 'Organizer'}</span>
-                    <span className="text-[9px] font-bold uppercase tracking-wide text-violet-600 dark:text-violet-400">Co-organizer</span>
-                  </span>
+                  <li key={co.userId} className={cn(chip, 'pl-1')} title="Co-organizer">
+                    <Avatar name={co.name || '?'} photo={co.photo ?? ''} className="size-6 text-[10px]" />
+                    {co.name || 'Organizer'}
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
-
-            {!rosterHidden && (
-              <div className="mt-3.5 sm:max-w-xs">
-                <div className="flex items-center justify-between text-xs text-muted-foreground mb-1.5">
-                  <span className="flex items-center gap-1.5">
-                    <Users className="w-3 h-3" />
-                    {registeredPlayers} of {data.totalPlayers} slots filled
-                  </span>
-                  <span className="font-semibold text-foreground tabular-nums">{fillPct}%</span>
-                </div>
-                <div className="progress-track">
-                  <div className="progress-fill" style={{ width: `${fillPct}%` }} />
-                </div>
-              </div>)}
           </div>
 
           {/* Primary actions — on phones, stacked full-width and thumb-sized,
@@ -795,7 +783,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                   onClick={joinNeedsForm ? () => router.push(selfRegisterUrl) : handleJoin}
                   disabled={joining}
                   title={joinNeedsForm ? 'This league asks for documents when you register' : undefined}
-                  className="btn-premium inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="tm-gold-btn cursor-pointer inline-flex h-12 items-center gap-2 px-6 rounded-lg text-base font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {joining && <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
                   {joining ? 'Joining…' : 'Join League'}
@@ -803,14 +791,14 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
               ) : sessionStatus === 'unauthenticated' ? (
                 <button
                   onClick={() => signIn('google', { callbackUrl: leagueRedirectUrl })}
-                  className="btn-premium inline-flex items-center px-5 py-2.5 rounded-xl text-sm font-semibold"
+                  className="tm-gold-btn cursor-pointer inline-flex h-12 items-center px-6 rounded-lg text-base font-semibold"
                 >
                   Sign in to Join
                 </button>
               ) : sessionStatus === 'authenticated' ? (
                 <button
                   onClick={() => router.push(`/profile?redirect=${encodeURIComponent(leagueRedirectUrl)}`)}
-                  className="btn-premium inline-flex items-center px-5 py-2.5 rounded-xl text-sm font-semibold"
+                  className="tm-gold-btn cursor-pointer inline-flex h-12 items-center px-6 rounded-lg text-base font-semibold"
                 >
                   Complete Profile to Join
                 </button>
@@ -819,8 +807,9 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             {canManage && data.players.length > 0 && (!auctionOver || liveAuction) && (
               <button
                 onClick={() => router.push(`/leagues/${id}/auction`)}
-                // Same radius as `.clay .btn-premium`, its neighbour
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[1.1rem] text-sm font-bold text-white bg-linear-to-br from-indigo-600 via-violet-600 to-indigo-600 hover:from-indigo-500 hover:via-violet-500 hover:to-indigo-500 transition-all duration-200 shadow-[0_0_24px_rgba(99,102,241,0.3)] hover:shadow-[0_0_36px_rgba(124,58,237,0.45)] hover:-translate-y-0.5 active:translate-y-0"
+                // Gold is the one main action: Join holds it until this viewer has joined
+                className={cn('inline-flex h-12 cursor-pointer items-center gap-2 rounded-lg px-6 text-base font-semibold',
+                  hasJoined || liveAuction || !showAddCard ? 'tm-gold-btn' : 'border border-border bg-card transition-colors hover:bg-muted')}
               >
                 <Gavel className="w-4 h-4" />
                 {liveAuction ? 'Resume Auction' : 'Start Auction'}
@@ -834,7 +823,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             this league's screens rather than only this one. What stays here is
             what needs the roster this page has already loaded — the exports —
             plus the join code, which belongs with the league's identity. */}
-        <div className="flex flex-wrap items-center gap-2 mt-4 sm:mt-6">
+        <div className="relative mt-6 flex flex-wrap items-center gap-2">
           {data.isPublic && data.joinCode && (
             <button
               onClick={() => copyLink(`${origin}/leagues/discover`, 'Discover link')}
@@ -843,15 +832,15 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
             >
               Code
               {/* `.toolbar-btn` sets its own colour, so the accent goes inside */}
-              <span className="font-mono tracking-widest text-green-600 dark:text-green-400">{data.joinCode}</span>
+              <span className="font-mono tracking-widest text-primary">{data.joinCode}</span>
               <Copy className="w-3.5 h-3.5" />
             </button>
           )}
 
           {/* Share & Export menu */}
           {/* `static` on mobile is deliberate: it hands the menu's containing
-              block to the `relative z-10` header wrapper, so the panel spans the
-              header width instead of hanging off this button. The toolbar is
+              block to the toolbar row (`relative`), so the panel spans the row's
+              full width instead of hanging off this button. The toolbar is
               `flex-wrap`, so the button's own x-position depends on how the
               pills happen to wrap — anchoring a fixed-width panel to it pushed
               the panel off the left edge of the viewport on phones. From `sm`
@@ -946,9 +935,30 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           </div>
 
         </div>
-      </div>
 
-      <Separator className="mb-6" />
+        {!rosterHidden && (
+          <section aria-label="League summary"
+            className={cn('mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border', hasAuctionData && 'lg:grid-cols-4')}>
+            <Stat label="Registered" value={registeredPlayers} of={`of ${data.totalPlayers} slots`}>
+              {!auctionOver && (
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+                  <div className="h-full rounded-full bg-primary" style={{ width: `${fillPct}%` }} />
+                </div>
+              )}
+            </Stat>
+            <Stat label="Teams" value={data.teams.length} />
+            {hasAuctionData && (
+              <>
+                <Stat label="In a squad" value={signedCount} of={unsoldCount > 0 ? `${unsoldCount} unsold` : undefined} />
+                <Stat label="Purse spent" value={formatINR(purseSpent)} of={`of ${formatINR(purseTotal)}`} />
+              </>
+            )}
+          </section>
+        )}
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 pb-10 pt-4 sm:px-6 lg:px-8">
 
       {/* Latest awards — renders nothing until there is one */}
       <RecentAwards leagueId={id} awards={data.recentAwards} total={data.awardCount} />
@@ -1048,41 +1058,16 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           </div>
         </div>
       ) : playersHidden ? (
-        <div className="flex flex-col items-center justify-center py-0 gap-4 animate-rise-in text-center">
-          <div className="relative">
-            <div className="absolute inset-0 bg-amber-400/15 rounded-full blur-3xl scale-[2.5]" aria-hidden="true" />
-            <span className="relative text-6xl select-none">🏆</span>
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-xl sm:text-2xl font-black text-gradient-gold">Auction Completed</h2>
-            <p className="text-muted-foreground text-sm max-w-sm leading-relaxed mx-auto">
-              All {data.players.length} players have been auctioned. Browse the final squads, or view the player cards below.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
-            <button onClick={() => router.push(`/leagues/${id}/wrapped`)} className="toolbar-btn text-amber-600 dark:text-amber-400">
-              <Sparkles className="w-3.5 h-3.5" />Auction Wrapped
-            </button>
-            {(canManage || data.isPublic) && (
-              <>
-                <button onClick={() => router.push(`/leagues/${id}/teams`)} className="toolbar-btn">
-                  <Users className="w-3.5 h-3.5" />View Squads
-                </button>
-                <button onClick={() => router.push(`/leagues/${id}/leaderboard`)} className="toolbar-btn">
-                  <Trophy className="w-3.5 h-3.5" />Leaderboard
-                </button>
-              </>
-            )}
-          </div>
-          <button
-            // Mounting a whole roster of cards takes a while on a phone; as a
-            // transition the click paints its response first instead of freezing.
-            onClick={() => startTransition(() => setShowPlayers(true))}
-            className="btn-premium inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold"
-          >
-            <Images className="w-4 h-4" />View Player Cards
-          </button>
-        </div>
+        <AuctionResults
+          leagueId={id}
+          teams={data.teams}
+          players={data.players}
+          canBrowse={canManage || data.isPublic}
+          onOpenPlayer={setViewPlayer}
+          // Mounting a whole roster of cards takes a while on a phone; as a
+          // transition the click paints its response first instead of freezing.
+          onShowCards={() => startTransition(() => setShowPlayers(true))}
+        />
       ) : filteredPlayers.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-20 gap-3 animate-fade-in-up">
           <Search size={36} className="text-muted-foreground/30" />
@@ -1123,6 +1108,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
           />
         </>
       )}
+      </div>
 
       {posterPreviewOpen && (
         <SquadPosterDialog

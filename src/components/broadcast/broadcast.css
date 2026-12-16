@@ -1,0 +1,109 @@
+/* ─── Match broadcast, inside the app ────────────────────────────────
+   The landing's look for league screens: the same display face and slanted
+   straps. Gold is kept for money and the one main action. Wrap a screen
+   in `.broadcast-scope` with the font from font.ts. */
+.broadcast-scope {
+  --tm-gold: #ffc94d;
+  --tm-gold-ink: #221703;
+  --tm-night: #05091c;
+}
+
+@layer components {
+  .tm-display {
+    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+    font-stretch: 82%;
+    font-weight: 700;
+    line-height: 0.98;
+    letter-spacing: -0.01em;
+  }
+
+  /* A wash of the brand colour, or of `--tm-wash`, that fades into the page */
+  .tm-header { background: linear-gradient(to bottom, color-mix(in srgb, var(--tm-wash, var(--primary)) 9%, transparent), transparent); }
+
+  .tm-gold-btn {
+    background: var(--tm-gold);
+    color: var(--tm-gold-ink);
+    transition: background-color 0.2s ease, box-shadow 0.25s ease;
+  }
+  .tm-gold-btn:hover { background: #ffd672; box-shadow: 0 0 30px -4px rgb(255 201 77 / 0.6); }
+
+  /* The lower third: slanted pieces butted together */
+  .tm-strap { --slant: 0.75rem; display: grid; }
+  .tm-strap > * { clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+  .tm-strap > * + * { margin-left: calc(var(--slant) * -1 + 2px); }
+  .tm-strap > :first-child { clip-path: polygon(0 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+  .tm-strap > :last-child { clip-path: polygon(var(--slant) 0, 100% 0, 100% 100%, 0 100%); }
+
+  .tm-strap-tag { clip-path: polygon(0 0, 100% 0, calc(100% - 0.75rem) 100%, 0 100%); }
+
+  /* A team's poster: their colour thrown up from below, over the night */
+  .tm-poster {
+    background:
+      radial-gradient(120% 75% at 50% 100%, color-mix(in srgb, var(--team) 75%, transparent), transparent),
+      conic-gradient(from 160deg at 18% -12%, transparent, color-mix(in srgb, var(--team) 60%, transparent) 14deg, transparent 30deg),
+      conic-gradient(from 172deg at 82% -12%, transparent, color-mix(in srgb, var(--team) 60%, transparent) 14deg, transparent 30deg),
+      var(--tm-night);
+    background-origin: border-box;
+  }
+  .tm-poster-shade {
+    background:
+      linear-gradient(to top,
+        color-mix(in srgb, var(--team) 38%, var(--tm-night)) 4%,
+        color-mix(in srgb, color-mix(in srgb, var(--team) 30%, var(--tm-night)) 78%, transparent) 30%,
+        transparent 62%),
+      linear-gradient(to bottom, rgb(5 9 28 / 0.6), transparent 26%);
+  }
+  /* The leaderboard's stage: night, lit in the winner's colour. Each beam
+     swings on transform alone, so the sway never repaints the page. */
+  .tm-stage {
+    background:
+      radial-gradient(60% 55% at 50% 104%, color-mix(in srgb, var(--team) 85%, transparent), transparent),
+      radial-gradient(90% 90% at 50% 40%, color-mix(in srgb, var(--team) 42%, transparent), transparent),
+      var(--tm-night);
+  }
+  .tm-beams { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .tm-beams i {
+    position: absolute;
+    top: -12%;
+    left: calc(var(--x) - 16rem);
+    width: 32rem;
+    height: 125%;
+    clip-path: polygon(48% 0, 52% 0, 100% 100%, 0 100%);
+    background: linear-gradient(to bottom, rgb(255 255 255 / 0.5), color-mix(in srgb, var(--team) 45%, transparent) 35%, transparent 88%);
+    opacity: 0.5;
+    transform: rotate(var(--tilt));
+    transform-origin: 50% 0;
+  }
+  .tm-beams i:nth-child(1) { --x: 12%; --tilt: -24deg; }
+  .tm-beams i:nth-child(2) { --x: 48%; --tilt: 3deg; animation-delay: -4s; }
+  .tm-beams i:nth-child(3) { --x: 88%; --tilt: 26deg; animation-delay: -7s; }
+  @media (prefers-reduced-motion: no-preference) {
+    .tm-beams i { animation: tm-sway 11s ease-in-out infinite alternate; }
+  }
+
+  /* Melts a photo's edges into the stage, whatever its background was */
+  .tm-cutout {
+    mask-image:
+      linear-gradient(to top, transparent, #000 32%, #000 82%, transparent),
+      linear-gradient(to right, transparent, #000 28%, #000 72%, transparent);
+    mask-composite: intersect;
+  }
+  .tm-strip-fill {
+    background: linear-gradient(to right, color-mix(in srgb, var(--team) 10%, transparent), color-mix(in srgb, var(--team) 34%, transparent));
+    clip-path: polygon(0 0, 100% 0, calc(100% - 0.75rem) 100%, 0 100%);
+  }
+  .tm-team { transition: box-shadow 0.3s ease, border-color 0.3s ease; }
+  .tm-team:hover {
+    border-color: color-mix(in srgb, var(--team) 70%, transparent);
+    box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--team) 75%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .tm-photo { transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+    .tm-team:hover .tm-photo { transform: scale(1.05); }
+  }
+}
+
+@keyframes tm-sway {
+  from { transform: rotate(calc(var(--tilt) - 5deg)); }
+  to { transform: rotate(calc(var(--tilt) + 5deg)); }
+}
