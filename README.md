@@ -47,7 +47,7 @@ Round robin, matches per team, totals or custom ranges, validated before saving 
 Every public league gets its own shareable site: teams, fixtures, table and champion.
 
 **💬 Messages & support**<br/>
-WhatsApp-style chat with Pickbid Support: read ticks, image attachments and unread badges. Built to grow into direct and group chats.
+WhatsApp-style chat with Pickbid Support: markdown, read ticks, image attachments and unread badges. Pickbid also messages players when they're sold, and the owner can broadcast announcements to every account. Built to grow into direct and group chats.
 
 **🛡️ Platform dashboard**<br/>
 Platform-wide analytics and moderation, plus the support inbox.

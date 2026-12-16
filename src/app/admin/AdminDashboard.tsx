@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { LogOut, RefreshCw, Sun, Moon, LayoutDashboard, Trophy, Users, History, MessagesSquare } from 'lucide-react';
+import { LogOut, RefreshCw, Sun, Moon, LayoutDashboard, Trophy, Users, History, Megaphone, MessagesSquare } from 'lucide-react';
 import type { AdminOverview, AdminLeagueRow } from '@/lib/types';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { useTheme } from '@/components/ThemeProvider';
@@ -11,10 +11,11 @@ import { cn } from '@/lib/utils';
 import OverviewTab from './OverviewTab';
 import { LeaguesTab, UsersTab, ActivityTab, type LeagueAction } from './ListTabs';
 import SupportTab from './SupportTab';
+import BroadcastTab from './BroadcastTab';
 import { ago, dateTime, num } from './ui';
 
-type Tab = 'overview' | 'leagues' | 'users' | 'activity' | 'support';
-const TABS: Tab[] = ['overview', 'leagues', 'users', 'activity', 'support'];
+type Tab = 'overview' | 'leagues' | 'users' | 'activity' | 'support' | 'broadcast';
+const TABS: Tab[] = ['overview', 'leagues', 'users', 'activity', 'support', 'broadcast'];
 
 const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutDashboard }> = {
   overview: { label: 'Overview', blurb: 'The whole platform at a glance, computed live.', icon: LayoutDashboard },
@@ -22,6 +23,7 @@ const SECTIONS: Record<Tab, { label: string; blurb: string; icon: typeof LayoutD
   users: { label: 'Users', blurb: 'Every account and what it has done across leagues.', icon: Users },
   activity: { label: 'Activity', blurb: 'The auction log from every league, newest first.', icon: History },
   support: { label: 'Support', blurb: 'Conversations with users. You reply as Pickbid Support.', icon: MessagesSquare },
+  broadcast: { label: 'Broadcast', blurb: 'Announcements to every account, sent as Pickbid.', icon: Megaphone },
 };
 
 // Phone chrome heights: the top bar and the bottom tab bar. Support sizes its
@@ -220,7 +222,7 @@ export default function AdminDashboard() {
   const overview = data;
   const t = overview.totals;
   const count: Record<Tab, number | null> = {
-    overview: null, leagues: t.leagues, users: t.users, activity: t.changes, support: supportUnread || null,
+    overview: null, leagues: t.leagues, users: t.users, activity: t.changes, support: supportUnread || null, broadcast: null,
   };
   const current = SECTIONS[tab];
 
@@ -296,7 +298,7 @@ export default function AdminDashboard() {
         {/* …and the sections as a bottom tab bar, within the thumb's reach */}
         <nav
           aria-label="Console sections"
-          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden"
         >
           {TABS.map((key) => {
             const { label, icon: Icon } = SECTIONS[key];
@@ -349,6 +351,7 @@ export default function AdminDashboard() {
           {tab === 'users' && <UsersTab onMessage={messageUser} />}
           {tab === 'activity' && <ActivityTab revision={revision} />}
           {tab === 'support' && <SupportTab openId={supportOpenId} onChanged={syncSupport} />}
+          {tab === 'broadcast' && <BroadcastTab userCount={t.users} />}
         </main>
       </div>
 

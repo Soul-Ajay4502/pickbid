@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { Op, QueryTypes, UniqueConstraintError, type Transaction } from 'sequelize';
 import { sequelize } from './db';
-import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueAwardModel, LeagueCoOrganizerModel, LeagueLedgerModel } from './models';
+import { UserModel, LeagueModel, PlayerModel, TeamModel, MatchModel, MatchScorecardModel, TeamOfficialModel, AuctionLiveModel, AuctionChangeModel, SponsorModel, LeagueAwardModel, LeagueCoOrganizerModel, LeagueLedgerModel, BroadcastModel } from './models';
 import { calcStandings } from './standings';
 import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
 import { CARD_TEMPLATES } from './templates';
@@ -13,7 +13,7 @@ import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
 import { tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
-import type { ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
+import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -3425,12 +3425,18 @@ SELECT COUNT(*) OVER () AS total,
 // ── Chat ────────────────────────────────────────────────────────────────────
 // Every function takes the viewer and enforces membership itself, so a route
 // can't forget to: a conversation the viewer isn't in reads as missing. The
-// platform (the owner console) is a member of support conversations only — it
-// can never read a direct or group chat between users.
+// platform (the owner console) is a member of its own two threads with each
+// user only, support and updates — it can never read a direct or group chat
+// between users.
 
 export type ChatViewer = { kind: 'user'; userId: string } | { kind: 'platform' };
 
-const SUPPORT_NAME = 'Pickbid Support';
+/** The kinds the platform is a member of, and the name it goes by in each. */
+const PLATFORM_NAMES = { support: 'Pickbid Support', updates: 'Pickbid' } as const;
+type PlatformKind = keyof typeof PLATFORM_NAMES;
+const PLATFORM_KINDS_SQL = "c.kind IN ('support', 'updates')";
+const platformName = (kind: unknown) => PLATFORM_NAMES[kind as PlatformKind] ?? PLATFORM_NAMES.support;
+
 const CHAT_PAGE = 50;
 const CHAT_POLL_MAX = 200;
 
@@ -3453,21 +3459,23 @@ function toChatMessage(r: Record<string, unknown>, viewer: ChatViewer): ChatMess
     id: String(r.id),
     body: (r.body as string) ?? '',
     attachmentUrl: (r.attachment_url as string | null) ?? null,
+    card: (r.card as SoldMessageCard | null) ?? null,
     createdAt: isoOrNull(r.created_at as string) ?? new Date().toISOString(),
     clientId: (r.client_id as string) ?? '',
     sender: platform
-      ? { kind: 'platform', userId: null, name: SUPPORT_NAME, photo: null }
+      ? { kind: 'platform', userId: null, name: platformName(r.conversation_kind), photo: null }
       : { kind: 'user', userId: senderUserId, name: (r.sender_name as string) || 'Deleted account', photo: textOrNull(r.sender_photo) },
     mine: viewer.kind === 'platform' ? platform : !platform && senderUserId === viewer.userId,
   };
 }
 
-const MESSAGE_COLUMNS = `m.id, m.body, m.attachment_url, m.created_at, m.client_id,
-  m.sender_user_id, m.sender_is_platform, su.name AS sender_name, su.photo AS sender_photo`;
+const MESSAGE_COLUMNS = `m.id, m.body, m.attachment_url, m.card, m.created_at, m.client_id,
+  m.sender_user_id, m.sender_is_platform, su.name AS sender_name, su.photo AS sender_photo,
+  (SELECT c.kind FROM conversations c WHERE c.id = m.conversation_id) AS conversation_kind`;
 
 /**
  * Inbox rows from the viewer's side. A user sees every conversation they're
- * in; the platform sees support conversations, optionally filtered — `where`
+ * in; the platform sees its own threads, optionally filtered — `where`
  * is fixed SQL from the callers below, and search reaches it only as `:q`.
  */
 async function conversationSummaries(
@@ -3489,8 +3497,8 @@ async function conversationSummaries(
          SELECT u.id, u.name, u.email, u.photo FROM conversation_members o JOIN users u ON u.id = o.user_id
           WHERE o.conversation_id = c.id ${platform ? '' : 'AND o.user_id <> :viewerId'}
           ORDER BY o.joined_at LIMIT 1
-       ) pu ON ${platform ? "c.kind = 'support'" : "c.kind = 'direct'"}
-      ${platform ? "WHERE c.kind = 'support'" : 'WHERE TRUE'} ${where}
+       ) pu ON ${platform ? 'TRUE' : "c.kind = 'direct'"}
+      WHERE ${platform ? PLATFORM_KINDS_SQL : 'TRUE'} ${where}
       ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id
       ${tail}`,
     { type: QueryTypes.SELECT, replacements: { ...viewerReplacements(viewer), ...extra } },
@@ -3501,7 +3509,7 @@ async function conversationSummaries(
       ? { userId: r.peer_id as string, name: (r.peer_name as string) || (r.peer_email as string), email: r.peer_email as string, photo: textOrNull(r.peer_photo) }
       : null;
     const title = kind === 'group' ? ((r.title as string) || 'Group')
-      : kind === 'support' && !platform ? SUPPORT_NAME
+      : !platform && kind in PLATFORM_NAMES ? platformName(kind)
       : peer?.name ?? 'Deleted account';
     return {
       id: r.id as string,
@@ -3530,16 +3538,18 @@ export async function getConversationSummary(conversationId: string, viewer: Cha
 }
 
 export const SUPPORT_INBOX_FILTERS = {
-  open: "c.status = 'open'",
-  unread: 'c.last_message_id > me.last_read_id AND NOT lm.sender_is_platform',
-  resolved: "c.status = 'resolved'",
-  all: 'TRUE',
+  open: "c.kind = 'support' AND c.status = 'open'",
+  unread: "c.kind = 'support' AND c.last_message_id > me.last_read_id AND NOT lm.sender_is_platform",
+  resolved: "c.kind = 'support' AND c.status = 'resolved'",
+  all: "c.kind = 'support'",
+  // What went out as Pickbid, apart from the help desk so it never buries a question
+  updates: "c.kind = 'updates'",
 } as const;
 export type SupportInboxFilter = keyof typeof SUPPORT_INBOX_FILTERS;
 
 /**
- * The owner's help desk: support conversations that have at least one
- * message, a page at a time. Search matches the user's name or email.
+ * The owner's inbox: support conversations, or the updates threads, that have
+ * at least one message, a page at a time. Search matches the user's name or email.
  */
 export async function listSupportInbox(opts: { filter: SupportInboxFilter; q: string; page: number; size: number }): Promise<{
   rows: ConversationSummary[]; hasMore: boolean;
@@ -3581,22 +3591,22 @@ export async function syncChat(viewer: ChatViewer): Promise<{ unread: number }> 
 }
 
 /**
- * A user's one support conversation, created with both members on first use.
+ * A user's one conversation of a platform kind, created with both members on first use.
  * Null if there's no such account. Get-or-create is race-safe: the partial
  * unique index makes a concurrent second insert a no-op, and its select then
  * sees the first one's committed row.
  */
-export async function getOrCreateSupportConversation(userId: string): Promise<string | null> {
+async function getOrCreatePlatformConversation(userId: string, kind: PlatformKind): Promise<string | null> {
   return sequelize.transaction(async (transaction) => {
     const user = await UserModel.findByPk(userId, { attributes: ['id'], transaction });
     if (!user) return null;
     const id = uuidv4();
     const created = await sequelize.query<{ id: string }>(
       `INSERT INTO conversations (id, kind, created_by_id, status, created_at, updated_at)
-       VALUES (:id, 'support', :userId, 'open', now(), now())
-       ON CONFLICT (created_by_id) WHERE kind = 'support' DO NOTHING
+       VALUES (:id, :kind, :userId, 'open', now(), now())
+       ON CONFLICT (created_by_id) WHERE kind = '${kind}' DO NOTHING
        RETURNING id`,
-      { type: QueryTypes.SELECT, replacements: { id, userId }, transaction },
+      { type: QueryTypes.SELECT, replacements: { id, kind, userId }, transaction },
     );
     if (created.length) {
       await sequelize.query(
@@ -3608,11 +3618,28 @@ export async function getOrCreateSupportConversation(userId: string): Promise<st
       return id;
     }
     const [existing] = await sequelize.query<{ id: string }>(
-      `SELECT id FROM conversations WHERE kind = 'support' AND created_by_id = :userId`,
-      { type: QueryTypes.SELECT, replacements: { userId }, transaction },
+      'SELECT id FROM conversations WHERE kind = :kind AND created_by_id = :userId',
+      { type: QueryTypes.SELECT, replacements: { kind, userId }, transaction },
     );
     return existing?.id ?? null;
   });
+}
+
+/** A user's help desk conversation, created on first use. Null if there's no such account. */
+export function getOrCreateSupportConversation(userId: string): Promise<string | null> {
+  return getOrCreatePlatformConversation(userId, 'support');
+}
+
+/**
+ * Post a notice to one user as Pickbid, in their updates thread. False if
+ * there's no such account. `body` is the text of it even when a `card` is drawn
+ * instead: inbox previews read it.
+ */
+export async function sendPickbidNotice(userId: string, body: string, card: SoldMessageCard | null = null): Promise<boolean> {
+  const conversationId = await getOrCreatePlatformConversation(userId, 'updates');
+  if (!conversationId) return false;
+  await sendChatMessage(conversationId, { kind: 'platform' }, { body, attachmentUrl: null, card, clientId: uuidv4() });
+  return true;
 }
 
 /** The viewer's membership of a conversation, or null if they aren't in it. */
@@ -3621,7 +3648,7 @@ async function chatMember(conversationId: string, viewer: ChatViewer, transactio
     `SELECT me.id, c.kind, c.status
        FROM conversation_members me JOIN conversations c ON c.id = me.conversation_id
       WHERE me.conversation_id = :conversationId AND ${viewerMemberSql('me', viewer)}
-        ${viewer.kind === 'platform' ? "AND c.kind = 'support'" : ''}`,
+        ${viewer.kind === 'platform' ? `AND ${PLATFORM_KINDS_SQL}` : ''}`,
     { type: QueryTypes.SELECT, replacements: { conversationId, ...viewerReplacements(viewer) }, transaction },
   );
   return row ?? null;
@@ -3668,9 +3695,10 @@ export async function getChatThread(
 }
 
 /**
- * Post a message. Returns null if the viewer isn't in the conversation, and
- * 'conflict' if `clientId` already names someone else's message. A retry of
- * the viewer's own send returns the stored message instead of posting twice.
+ * Post a message. Returns null if the viewer isn't in the conversation,
+ * 'readonly' if only Pickbid posts there, and 'conflict' if `clientId` already
+ * names someone else's message. A retry of the viewer's own send returns the
+ * stored message instead of posting twice.
  *
  * The conversation row is locked before the insert, so messages in one
  * conversation take their ids in commit order — what lets a poll by id never
@@ -3678,25 +3706,27 @@ export async function getChatThread(
  */
 export async function sendChatMessage(
   conversationId: string, viewer: ChatViewer,
-  message: { body: string; attachmentUrl: string | null; clientId: string },
-): Promise<ChatMessage | 'conflict' | null> {
+  message: { body: string; attachmentUrl: string | null; card?: SoldMessageCard | null; clientId: string },
+): Promise<ChatMessage | 'conflict' | 'readonly' | null> {
   const id = await sequelize.transaction(async (transaction) => {
     const member = await chatMember(conversationId, viewer, transaction);
     if (!member) return null;
+    if (member.kind === 'updates' && viewer.kind === 'user') return 'readonly';
     await sequelize.query('SELECT id FROM conversations WHERE id = :conversationId FOR UPDATE',
       { replacements: { conversationId }, transaction });
 
     const platform = viewer.kind === 'platform';
     const inserted = await sequelize.query<{ id: string }>(
-      `INSERT INTO messages (conversation_id, sender_user_id, sender_is_platform, body, attachment_url, client_id, created_at)
-       VALUES (:conversationId, :senderUserId, :platform, :body, :attachmentUrl, :clientId, now())
+      `INSERT INTO messages (conversation_id, sender_user_id, sender_is_platform, body, attachment_url, card, client_id, created_at)
+       VALUES (:conversationId, :senderUserId, :platform, :body, :attachmentUrl, CAST(:card AS jsonb), :clientId, now())
        ON CONFLICT (conversation_id, client_id) DO NOTHING
        RETURNING id::text`,
       {
         type: QueryTypes.SELECT, transaction,
         replacements: {
           conversationId, platform, clientId: message.clientId, body: message.body,
-          attachmentUrl: message.attachmentUrl, senderUserId: viewer.kind === 'user' ? viewer.userId : null,
+          attachmentUrl: message.attachmentUrl, card: message.card ? JSON.stringify(message.card) : null,
+          senderUserId: viewer.kind === 'user' ? viewer.userId : null,
         },
       },
     );
@@ -3726,7 +3756,7 @@ export async function sendChatMessage(
     );
     return messageId;
   });
-  if (id === null || id === 'conflict') return id;
+  if (id === null || id === 'conflict' || id === 'readonly') return id;
 
   const [row] = await sequelize.query<Record<string, unknown>>(
     `SELECT ${MESSAGE_COLUMNS} FROM messages m LEFT JOIN users su ON su.id = m.sender_user_id WHERE m.id = :id`,
@@ -3746,7 +3776,7 @@ export async function markChatRead(conversationId: string, viewer: ChatViewer, u
             last_delivered_id = GREATEST(me.last_delivered_id, LEAST(CAST(:upTo AS bigint), c.last_message_id))
        FROM conversations c
       WHERE c.id = me.conversation_id AND me.conversation_id = :conversationId
-        AND ${viewerMemberSql('me', viewer)} ${viewer.kind === 'platform' ? "AND c.kind = 'support'" : ''}
+        AND ${viewerMemberSql('me', viewer)} ${viewer.kind === 'platform' ? `AND ${PLATFORM_KINDS_SQL}` : ''}
       RETURNING me.id`,
     { type: QueryTypes.SELECT, replacements: { conversationId, upTo, ...viewerReplacements(viewer) } },
   );
@@ -3761,4 +3791,88 @@ export async function setSupportStatus(conversationId: string, status: Conversat
     { type: QueryTypes.SELECT, replacements: { conversationId, status } },
   );
   return updated.length > 0;
+}
+
+function toBroadcast(r: BroadcastModel): Broadcast {
+  return {
+    id: r.id,
+    body: r.body,
+    attachmentUrl: r.attachmentUrl ?? null,
+    recipientCount: r.recipientCount,
+    createdAt: r.createdAt.toISOString(),
+  };
+}
+
+/**
+ * Send one announcement to every account, as Pickbid, in their updates thread.
+ * All or nothing, in one transaction of set-based statements, so nobody is left
+ * out by a failure halfway. `clientId` is the broadcast's id: a retry finds the
+ * first attempt's row and returns it instead of announcing twice.
+ */
+export async function sendBroadcast(
+  message: { body: string; attachmentUrl: string | null; clientId: string },
+): Promise<Broadcast> {
+  const { body, attachmentUrl, clientId } = message;
+  await sequelize.transaction(async (transaction) => {
+    const claimed = await sequelize.query(
+      `INSERT INTO broadcasts (id, body, attachment_url, created_at) VALUES (:clientId, :body, :attachmentUrl, now())
+       ON CONFLICT (id) DO NOTHING RETURNING id`,
+      { type: QueryTypes.SELECT, replacements: { clientId, body, attachmentUrl }, transaction },
+    );
+    if (!claimed.length) return;
+
+    // Open the thread for everyone who hasn't had a message from Pickbid yet
+    await sequelize.query(
+      `WITH created AS (
+         INSERT INTO conversations (id, kind, created_by_id, status, created_at, updated_at)
+         SELECT gen_random_uuid()::text, 'updates', u.id, 'open', now(), now() FROM users u
+         ON CONFLICT (created_by_id) WHERE kind = 'updates' DO NOTHING
+         RETURNING id, created_by_id
+       )
+       INSERT INTO conversation_members (id, conversation_id, user_id, is_platform, role, joined_at)
+       SELECT gen_random_uuid()::text, id, created_by_id, false, 'member', now() FROM created
+       UNION ALL
+       SELECT gen_random_uuid()::text, id, NULL, true, 'admin', now() FROM created`,
+      { transaction },
+    );
+
+    // Each conversation is locked before its message takes an id, as in
+    // `sendChatMessage`; in id order, so two broadcasts can't deadlock.
+    const [sent] = await sequelize.query<{ count: number }>(
+      `WITH target AS MATERIALIZED (
+         SELECT id FROM conversations WHERE kind = 'updates' AND created_by_id IS NOT NULL ORDER BY id FOR UPDATE
+       ), sent AS (
+         INSERT INTO messages (conversation_id, sender_is_platform, body, attachment_url, client_id, created_at)
+         SELECT id, true, :body, :attachmentUrl, :clientId, now() FROM target
+         RETURNING id
+       )
+       SELECT count(*)::int AS count FROM sent`,
+      { type: QueryTypes.SELECT, replacements: { body, attachmentUrl, clientId }, transaction },
+    );
+    await sequelize.query(
+      `UPDATE conversations c SET last_message_id = m.id, last_message_at = now(), updated_at = now()
+         FROM messages m
+        WHERE c.kind = 'updates' AND m.conversation_id = c.id AND m.client_id = :clientId`,
+      { replacements: { clientId }, transaction },
+    );
+    // The platform has read what it just sent
+    await sequelize.query(
+      `UPDATE conversation_members me SET last_read_id = m.id, last_delivered_id = m.id
+         FROM messages m JOIN conversations c ON c.id = m.conversation_id AND c.kind = 'updates'
+        WHERE me.conversation_id = c.id AND me.is_platform AND m.client_id = :clientId`,
+      { replacements: { clientId }, transaction },
+    );
+    await BroadcastModel.update({ recipientCount: num(sent?.count) }, { where: { id: clientId }, transaction });
+  });
+  return toBroadcast(await BroadcastModel.findByPk(clientId, { rejectOnEmpty: true }));
+}
+
+/** The owner's past announcements, newest first. */
+export async function listBroadcasts(opts: { page: number; size: number }): Promise<{ rows: Broadcast[]; hasMore: boolean }> {
+  const rows = await BroadcastModel.findAll({
+    order: [['createdAt', 'DESC'], ['id', 'ASC']],
+    limit: opts.size + 1,
+    offset: (opts.page - 1) * opts.size,
+  });
+  return { rows: rows.slice(0, opts.size).map(toBroadcast), hasMore: rows.length > opts.size };
 }

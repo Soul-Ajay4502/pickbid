@@ -30,7 +30,7 @@ function alignClass(style?: CSSProperties): string | undefined {
   return undefined;
 }
 
-const components: Components = {
+export const markdownComponents: Components = {
   // A ledger table can be wider than a phone. Without this wrapper the whole
   // page scrolls sideways; with it, only the table does.
   table: ({ children }) => (
@@ -53,7 +53,7 @@ const components: Components = {
 export default function Markdown({ content, className = '' }: { content: string; className?: string }) {
   return (
     <div className={`md-body ${className}`}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
+      <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
         {content}
       </ReactMarkdown>
     </div>

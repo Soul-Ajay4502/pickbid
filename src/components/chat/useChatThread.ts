@@ -43,7 +43,8 @@ function merge(current: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
   return fresh.length ? [...current, ...fresh].sort(byId) : current;
 }
 
-function newClientId(): string {
+/** The key that makes a send safe to retry. */
+export function newClientId(): string {
   return typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;

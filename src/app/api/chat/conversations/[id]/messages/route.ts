@@ -47,6 +47,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     const message = await sendChatMessage(id, { kind: 'user', userId: session.user.id }, input);
     if (!message) return NextResponse.json({ error: 'Conversation not found' }, { status: 404 });
+    if (message === 'readonly') return NextResponse.json({ error: 'Only Pickbid can post in this conversation' }, { status: 403 });
     if (message === 'conflict') return NextResponse.json({ error: 'Duplicate clientId' }, { status: 409 });
     return NextResponse.json({ message }, { status: 201, headers: NO_STORE });
   } catch (error) {

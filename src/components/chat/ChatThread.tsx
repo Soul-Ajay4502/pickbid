@@ -7,6 +7,8 @@ import type { ChatMessage } from '@/lib/types';
 import { CHAT_MESSAGE_MAX } from '@/lib/types';
 import { checkImageFile, cloudinaryImage, cn, uploadFile } from '@/lib/utils';
 import { useChatThread, type ChatEndpoints, type PendingMessage } from './useChatThread';
+import ChatMarkdown from './ChatMarkdown';
+import SoldCard from './SoldCard';
 import { clockTime, dayLabel, sameDay } from './format';
 
 type Thread = ReturnType<typeof useChatThread>;
@@ -19,6 +21,8 @@ interface Props {
   emptyHint?: ReactNode;
   /** A note above the composer, e.g. that a resolved conversation reopens */
   notice?: (thread: Thread) => ReactNode;
+  /** Shown in place of the composer where the viewer can't write; null keeps the composer */
+  readOnly?: (thread: Thread) => ReactNode;
   /** Cloudinary folder for attached images */
   uploadFolder: string;
   /** Called when the thread changes in a way the inbox should reflect */
@@ -32,8 +36,6 @@ type Row =
   | { kind: 'message'; message: ChatMessage }
   | { kind: 'pending'; message: PendingMessage };
 
-const URL_PATTERN = /(https?:\/\/[^\s<>"]+)/g;
-
 /** Consecutive rows grouped by calendar day. */
 function byDay(rows: Row[]): Row[][] {
   const days: Row[][] = [];
@@ -45,24 +47,6 @@ function byDay(rows: Row[]): Row[][] {
   return days;
 }
 
-/** Message text with bare links made clickable — the only markup a message gets. */
-function Linkified({ text }: { text: string }) {
-  const parts = text.split(URL_PATTERN);
-  return (
-    <>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
-          <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className="break-all underline underline-offset-2 hover:opacity-80">
-            {part}
-          </a>
-        ) : (
-          <Fragment key={i}>{part}</Fragment>
-        ),
-      )}
-    </>
-  );
-}
-
 /** ✓ sent, ✓✓ delivered, blue ✓✓ read — or the clock and the warning while unconfirmed. */
 function Ticks({ id, receipts }: { id: string; receipts: { read: string; delivered: string } }) {
   const n = Number(id);
@@ -71,7 +55,8 @@ function Ticks({ id, receipts }: { id: string; receipts: { read: string; deliver
   return <Check aria-label="Sent" className="h-3.75 w-3.75" />;
 }
 
-function Bubble({
+/** One message on the wallpaper. The console's broadcast preview draws with it too. */
+export function Bubble({
   mine, first, body, attachmentUrl, time, status,
 }: {
   mine: boolean; first: boolean; body: string; attachmentUrl: string | null; time: string; status?: ReactNode;
@@ -95,13 +80,9 @@ function Bubble({
             />
           </a>
         )}
-        {body && (
-          <span className="px-1 whitespace-pre-wrap wrap-break-word">
-            <Linkified text={body} />
-          </span>
-        )}
-        {/* The spacer reserves room so the time never sits on top of the last word */}
-        <span className="invisible inline-block w-18" aria-hidden />
+        {/* Either way room is kept for the time, so it never sits on the last word:
+            `.chat-md` reserves it after the text, the spacer under a bare image */}
+        {body ? <ChatMarkdown text={body} /> : <span className="invisible inline-block w-18" aria-hidden />}
         <span className="absolute right-2 bottom-1 flex items-center gap-0.5 text-[11px] text-(--chat-meta)">
           {time}
           {status}
@@ -111,7 +92,7 @@ function Bubble({
   );
 }
 
-export default function ChatThread({ endpoints, header, emptyHint, notice, uploadFolder, onActivity, placeholder = 'Type a message' }: Props) {
+export default function ChatThread({ endpoints, header, emptyHint, notice, readOnly, uploadFolder, onActivity, placeholder = 'Type a message' }: Props) {
   const thread = useChatThread(endpoints, onActivity);
   const { state, messages, pending, hasMore, loadingOlder, receipts } = thread;
 
@@ -140,6 +121,7 @@ export default function ChatThread({ endpoints, header, emptyHint, notice, uploa
   ];
   const tail = rows.at(-1);
   const tailKey = tail ? (tail.kind === 'message' ? tail.message.id : tail.message.clientId) : '';
+  const locked = readOnly?.(thread);
   const tailMine = tail ? (tail.kind === 'pending' || tail.message.mine) : false;
 
   // New at the bottom: follow it if the reader was there or sent it; else count it
@@ -243,10 +225,14 @@ export default function ChatThread({ endpoints, header, emptyHint, notice, uploa
 
                 return (
                   <Fragment key={row.kind === 'message' ? row.message.id : row.message.clientId}>
-                    <Bubble
-                      mine={mine} first={first} body={row.message.body} attachmentUrl={row.message.attachmentUrl}
-                      time={clockTime(at)} status={status}
-                    />
+                    {row.kind === 'message' && row.message.card ? (
+                      <SoldCard card={row.message.card} mine={mine} first={first} time={clockTime(at)} status={status} />
+                    ) : (
+                      <Bubble
+                        mine={mine} first={first} body={row.message.body} attachmentUrl={row.message.attachmentUrl}
+                        time={clockTime(at)} status={status}
+                      />
+                    )}
                     {row.kind === 'pending' && row.message.state === 'failed' && (
                       <div className="flex justify-end gap-3 px-3 pt-1 text-[11px] sm:px-[6%]">
                         <span className="text-red-500">Not sent.</span>
@@ -275,10 +261,12 @@ export default function ChatThread({ endpoints, header, emptyHint, notice, uploa
       </div>
 
       {notice?.(thread)}
-      <Composer
-        disabled={state !== 'ready'} placeholder={placeholder} uploadFolder={uploadFolder}
-        onSend={(body, url) => thread.send(body, url)}
-      />
+      {locked ?? (
+        <Composer
+          disabled={state !== 'ready'} placeholder={placeholder} uploadFolder={uploadFolder}
+          onSend={(body, url) => thread.send(body, url)}
+        />
+      )}
     </div>
   );
 }

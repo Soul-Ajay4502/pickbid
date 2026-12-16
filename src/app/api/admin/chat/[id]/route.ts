@@ -5,12 +5,12 @@ import { messageIdParam, messageInput, threadCursor } from '@/lib/chatInput';
 
 export const dynamic = 'force-dynamic';
 
-// The owner answers as the platform, and only ever in support conversations —
-// the store refuses a direct or group chat as if it didn't exist.
+// The owner answers as the platform, in its own threads with users (support and
+// updates) — the store refuses a direct or group chat as if it didn't exist.
 const PLATFORM = { kind: 'platform' } as const;
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 
-/** GET — a page of a support thread (`?after` to poll, `?before` for history). */
+/** GET — a page of a support or updates thread (`?after` to poll, `?before` for history). */
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { error, status } = await requireAdmin();

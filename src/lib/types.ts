@@ -1509,20 +1509,37 @@ export interface AdminPage<T, F extends string> {
 }
 
 // ── Chat ────────────────────────────────────────────────────────────────────
-// One shape for every conversation kind. The help desk ('support': a user and
-// the platform owner) ships first; 'direct' and 'group' share every table, API
-// and screen, so adding them is a create flow, not a new system.
+// One shape for every conversation kind. The platform has two with each user:
+// the help desk ('support') and the one-way 'updates' thread, where Pickbid
+// posts announcements and auction notices. 'direct' and 'group' share every
+// table, API and screen, so adding them is a create flow, not a new system.
 
-export type ConversationKind = 'support' | 'direct' | 'group';
+export type ConversationKind = 'support' | 'updates' | 'direct' | 'group';
 export type ConversationStatus = 'open' | 'resolved';
 
 /** Who sent a message, as the viewer should see them. */
 export interface ChatSender {
-  /** 'platform' is the owner, shown to users as Pickbid Support */
+  /** 'platform' is the owner, shown to users as Pickbid Support, or Pickbid in updates */
   kind: 'user' | 'platform';
   userId: string | null;
   name: string;
   photo: string | null;
+}
+
+/**
+ * A sale as Pickbid announces it to the player, kept as it was at the time.
+ * Only the server writes one, so a chat user can't send a fake.
+ */
+export interface SoldMessageCard {
+  type: 'sold';
+  playerName: string;
+  photo: string;
+  teamName: string;
+  teamColor: string;
+  leagueId: string;
+  leagueName: string;
+  /** Null when they joined for nothing */
+  price: number | null;
 }
 
 export interface ChatMessage {
@@ -1530,6 +1547,8 @@ export interface ChatMessage {
   id: string;
   body: string;
   attachmentUrl: string | null;
+  /** Drawn in place of the text when set; `body` still says the same */
+  card: SoldMessageCard | null;
   createdAt: string;
   sender: ChatSender;
   /** Sent by whoever is viewing (the platform, in the owner console) */
@@ -1545,7 +1564,7 @@ export interface ConversationSummary {
   status: ConversationStatus;
   title: string;
   photo: string | null;
-  /** The account on the other side of a support or direct chat */
+  /** The account on the other side; null for a user's own support and updates threads */
   peer: { userId: string; name: string; email: string; photo: string | null } | null;
   lastMessage: { body: string; hasAttachment: boolean; mine: boolean; at: string } | null;
   unread: number;
@@ -1563,3 +1582,13 @@ export interface ChatThreadPage {
 }
 
 export const CHAT_MESSAGE_MAX = 4000;
+
+/** An announcement the owner sent to every account. */
+export interface Broadcast {
+  id: string;
+  body: string;
+  attachmentUrl: string | null;
+  /** Accounts that existed when it was sent, and so received it */
+  recipientCount: number;
+  createdAt: string;
+}

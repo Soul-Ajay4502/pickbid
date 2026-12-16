@@ -362,18 +362,37 @@ the smaller list of screens that keep `NavBar` but drop the rail, for visitors
 who aren't in the league yet — today only the public registration form.
 
 **Chat is one model for every kind of conversation.** `conversations.kind` is
-`support` (a user and the platform owner — the help desk, which is what ships),
-`direct` or `group`; all three share `conversation_members` and `messages`,
-the store functions in the "Chat" section of `store.ts`, and the components in
+`support` (a user and the platform owner — the help desk), `updates` (one-way,
+from *Pickbid* to one user), `direct` or `group` (neither shipped yet); all
+share `conversation_members` and `messages`, the store functions in the "Chat" section of `store.ts`, and the components in
 [src/components/chat/](src/components/chat/ChatThread.tsx). Adding direct or
 group chats is a create flow plus UI, not a new system — don't fork a second
 message table or thread component. A member is a user (`user_id`) or the
 platform (`is_platform`, no user row); the owner answers as *Pickbid Support*.
 
+**Anything Pickbid itself sends goes to the `updates` thread, never `support`.**
+A user has one of each, opened on first use. Support is the owner's inbox of
+questions, so a notice there would bury them. `sendPickbidNotice` sends one
+(the player PUT uses it when a card linked to an account joins a team at a
+price, in `after()` so it can't fail the sale) and `sendBroadcast` sends one
+to every account, set-based in one transaction and idempotent on the
+browser's key, which is also the `broadcasts` row id. Users can't post to
+`updates` (`'readonly'` → 403); the owner reads them under Support's *Pickbid*
+filter.
+
+**Every message is markdown**, rendered by `ChatMarkdown` with no raw HTML and
+no inline images (they'd load from any address a sender chose). Any
+user-written name put into a message Pickbid sends must go through
+`escapeMarkdown` ([chatMarkdown.ts](src/lib/chatMarkdown.ts)), or a team name
+could post a link in Pickbid's voice. Inbox previews use `markdownPreview`.
+The sold notice also stores `messages.card`, a snapshot of the sale drawn by
+`SoldCard` instead of the text. Only the server writes `card`: never accept it
+from a request, or a user could send a fake sale.
+
 Every chat store function takes a `ChatViewer` and checks membership itself,
 so a route can't forget to: not being in a conversation reads as missing (404).
-The platform is a member of **support** conversations only, and the store
-refuses it any other kind — the owner console must never read a chat between
+The platform is a member of **support** and **updates** conversations only, and
+the store refuses it any other kind — the owner console must never read a chat between
 users. Keep `api/chat/*` (Auth.js session) and `api/admin/chat/*`
 (`requireAdmin`) separate so a browser holding both sessions can't speak as the
 wrong side.

@@ -1703,6 +1703,34 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   --chat-chip: #182229;
   --chat-accent: #21c063;
 }
+/* Markdown inside a bubble: `.md-body` tightened to message scale and coloured
+   from the bubble rather than the page. */
+.md-body.chat-md {
+  padding: 0 0.25rem;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+.chat-md :is(p, ul, ol, pre, blockquote, .md-table-wrap) { margin: 0.4rem 0; }
+.chat-md .md-table-wrap table { min-width: 0; }
+.chat-md :is(th, td) { overflow-wrap: normal; }
+.chat-md li { margin: 0.1rem 0; }
+.chat-md li > p { margin: 0; }
+.chat-md :is(h1, h2, h3, h4) { margin: 0.6rem 0 0.25rem; padding: 0; border: 0; color: inherit; font-size: 1.05em; letter-spacing: 0; }
+.chat-md h1 { font-size: 1.2em; }
+.chat-md h2 { font-size: 1.12em; }
+.md-body.chat-md a { color: inherit; font-weight: inherit; }
+.chat-md del { color: inherit; opacity: 0.7; }
+.chat-md blockquote { padding: 0.15rem 0 0.15rem 0.6rem; color: inherit; }
+.chat-md :is(blockquote, code, pre) { background: oklch(0.5 0 0 / 0.1); }
+.chat-md pre { padding: 0.5rem 0.6rem; }
+.chat-md > :first-child { margin-top: 0; }
+/* Room for the bubble's time: beside the last line of text, else under the block */
+.chat-md > :last-child { margin-bottom: 1rem; }
+.chat-md > p:last-child { margin-bottom: 0; }
+.chat-md > p:last-child::after { content: ''; display: inline-block; width: 4.5rem; }
+
 .chat-wallpaper {
   background-color: var(--chat-wall);
   background-image:

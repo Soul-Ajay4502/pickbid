@@ -1,20 +1,29 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Camera, Headset, Users } from 'lucide-react';
+import { Camera, Gavel, Headset, Users } from 'lucide-react';
 import type { ConversationSummary } from '@/lib/types';
+import { markdownPreview } from '@/lib/chatMarkdown';
 import { cloudinaryImage, cn } from '@/lib/utils';
 import { initials, listTime } from './format';
 
-/** A conversation's picture: its photo, the support mark, a group mark, or initials. */
+/** A conversation's picture: its photo, the support or Pickbid mark, a group mark, or initials. */
 export function ChatAvatar({ conversation, size = 48, support = false }: {
-  conversation: Pick<ConversationSummary, 'kind' | 'title' | 'photo'>; size?: number; support?: boolean;
+  conversation: Pick<ConversationSummary, 'kind' | 'title' | 'photo' | 'peer'>; size?: number; support?: boolean;
 }) {
   const box = { width: size, height: size };
   if (support) {
     return (
       <span style={box} className="flex shrink-0 items-center justify-center rounded-full bg-(--chat-accent) text-white">
         <Headset style={{ width: size * 0.46, height: size * 0.46 }} />
+      </span>
+    );
+  }
+  // The user's side of it: no peer, because Pickbid isn't an account
+  if (conversation.kind === 'updates' && !conversation.peer) {
+    return (
+      <span style={box} className="flex shrink-0 items-center justify-center rounded-full bg-linear-135 from-green-600 via-emerald-600 to-teal-600 text-white">
+        <Gavel style={{ width: size * 0.46, height: size * 0.46 }} />
       </span>
     );
   }
@@ -37,7 +46,7 @@ function Preview({ c }: { c: ConversationSummary }) {
     <>
       {mine && <span className="text-muted-foreground">You: </span>}
       {hasAttachment && <Camera className="mr-1 inline h-3.5 w-3.5 -translate-y-px" />}
-      {body || (hasAttachment ? 'Photo' : '')}
+      {markdownPreview(body) || (hasAttachment ? 'Photo' : '')}
     </>
   );
 }

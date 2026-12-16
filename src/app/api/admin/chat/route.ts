@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 const NO_STORE = { 'Cache-Control': 'private, no-store' };
 const PAGE_SIZE = 30;
 
-/** GET — one page of the help desk: `?filter=open|unread|resolved|all&q&page`. */
+/** GET — one page of the help desk, or of what went out as Pickbid: `?filter=open|unread|resolved|all|updates&q&page`. */
 export async function GET(request: NextRequest) {
   try {
     const { error, status } = await requireAdmin();
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     const params = request.nextUrl.searchParams;
     const rawFilter = params.get('filter') ?? 'open';
-    const filter: SupportInboxFilter = rawFilter in SUPPORT_INBOX_FILTERS ? (rawFilter as SupportInboxFilter) : 'open';
+    const filter: SupportInboxFilter = Object.hasOwn(SUPPORT_INBOX_FILTERS, rawFilter) ? (rawFilter as SupportInboxFilter) : 'open';
     const q = (params.get('q') ?? '').trim().slice(0, 100);
     const page = Math.min(Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1), 1000);
 

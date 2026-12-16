@@ -117,7 +117,7 @@ export default function MessagesClient({ initial }: { initial: string | null }) 
                     onClick={openSupport} disabled={openingSupport}
                     className="flex w-full items-center gap-3 border-b border-border/60 px-3 py-3 text-left hover:bg-foreground/4 disabled:opacity-60"
                   >
-                    <ChatAvatar conversation={{ kind: 'support', title: 'Pickbid Support', photo: null }} support />
+                    <ChatAvatar conversation={{ kind: 'support', title: 'Pickbid Support', photo: null, peer: null }} support />
                     <div className="min-w-0">
                       <p className="font-semibold">Pickbid Support</p>
                       <p className="truncate text-[13px] text-muted-foreground">Questions, problems, feedback — ask us anything</p>
@@ -153,6 +153,14 @@ export default function MessagesClient({ initial }: { initial: string | null }) 
                   This conversation was marked resolved. Send a message to reopen it.
                 </p>
               ) : null}
+              readOnly={(t) => (t.conversation ?? active)?.kind === 'updates' ? (
+                <p className="border-t border-border bg-card px-4 py-3 text-center text-sm text-muted-foreground">
+                  Only Pickbid can post here.{' '}
+                  <button onClick={openSupport} disabled={openingSupport} className="font-semibold text-(--chat-accent) hover:underline disabled:opacity-60">
+                    Message support
+                  </button>
+                </p>
+              ) : null}
               header={(t) => {
                 const c = t.conversation ?? active;
                 const isSupport = c?.kind === 'support';
@@ -165,7 +173,7 @@ export default function MessagesClient({ initial }: { initial: string | null }) 
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{c?.title ?? ' '}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {isSupport ? (t.status === 'resolved' ? 'Resolved' : 'The Pickbid team · usually replies within a day') : c?.kind === 'group' ? 'Group' : ''}
+                        {isSupport ? (t.status === 'resolved' ? 'Resolved' : 'The Pickbid team · usually replies within a day') : c?.kind === 'updates' ? 'Announcements and auction updates' : c?.kind === 'group' ? 'Group' : ''}
                       </p>
                     </div>
                   </header>

@@ -7,6 +7,7 @@ import {
   ForeignKey,
 } from 'sequelize';
 import { sequelize } from './db';
+import type { SoldMessageCard } from './types';
 
 // ── User ──────────────────────────────────────────────────────────────────────
 export class UserModel extends Model<
@@ -558,7 +559,7 @@ UserStreakModel.init(
 );
 
 // ── Chat ──────────────────────────────────────────────────────────────────────
-// Support, direct and group conversations share these three tables; see the
+// Every kind of conversation shares the first three tables; see the
 // chat migration for the model. Reads and sends are raw SQL in store.ts (the
 // send's ordering depends on its row lock), so these declare the schema only.
 export class ConversationModel extends Model<
@@ -632,6 +633,7 @@ export class MessageModel extends Model<
   declare senderIsPlatform: CreationOptional<boolean>;
   declare body: CreationOptional<string>;
   declare attachmentUrl: CreationOptional<string | null>;
+  declare card: CreationOptional<SoldMessageCard | null>;
   declare clientId: string;
   declare createdAt: CreationOptional<Date>;
 }
@@ -644,10 +646,33 @@ MessageModel.init(
     senderIsPlatform: { type: DataTypes.BOOLEAN,    allowNull: false, defaultValue: false },
     body:             { type: DataTypes.TEXT,       allowNull: false, defaultValue: '' },
     attachmentUrl:    { type: DataTypes.TEXT,       allowNull: true,  defaultValue: null },
+    card:             { type: DataTypes.JSONB,      allowNull: true,  defaultValue: null },
     clientId:         { type: DataTypes.STRING(64), allowNull: false },
     createdAt:        { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
   },
   { sequelize, modelName: 'MessageModel', tableName: 'messages', timestamps: false, underscored: true }
+);
+
+export class BroadcastModel extends Model<
+  InferAttributes<BroadcastModel>,
+  InferCreationAttributes<BroadcastModel>
+> {
+  declare id: string;
+  declare body: CreationOptional<string>;
+  declare attachmentUrl: CreationOptional<string | null>;
+  declare recipientCount: CreationOptional<number>;
+  declare createdAt: CreationOptional<Date>;
+}
+
+BroadcastModel.init(
+  {
+    id:             { type: DataTypes.STRING(64), primaryKey: true },
+    body:           { type: DataTypes.TEXT,       allowNull: false, defaultValue: '' },
+    attachmentUrl:  { type: DataTypes.TEXT,       allowNull: true,  defaultValue: null },
+    recipientCount: { type: DataTypes.INTEGER,    allowNull: false, defaultValue: 0 },
+    createdAt:      { type: DataTypes.DATE,       allowNull: false, defaultValue: DataTypes.NOW },
+  },
+  { sequelize, modelName: 'BroadcastModel', tableName: 'broadcasts', timestamps: false, underscored: true }
 );
 
 // ── Associations ──────────────────────────────────────────────────────────────
@@ -728,5 +753,5 @@ assertNoShadowedMethods([
   UserModel, LeagueModel, TeamModel, PlayerModel, MatchModel, TeamOfficialModel, SponsorModel,
   LeagueAwardModel, LeagueLedgerModel, LeagueCoOrganizerModel, AuctionLiveModel, AuctionChangeModel,
   MatchScorecardModel, UserBadgeModel, UserStreakModel,
-  ConversationModel, ConversationMemberModel, MessageModel,
+  ConversationModel, ConversationMemberModel, MessageModel, BroadcastModel,
 ]);

@@ -10,10 +10,11 @@ import ConversationList, { ChatAvatar } from '@/components/chat/ConversationList
 import type { ChatEndpoints } from '@/components/chat/useChatThread';
 import { Avatar, Pill, Segmented } from './ui';
 
-type Filter = 'open' | 'unread' | 'resolved' | 'all';
+type Filter = 'open' | 'unread' | 'resolved' | 'all' | 'updates';
 const FILTERS: { value: Filter; label: string }[] = [
   { value: 'open', label: 'Open' }, { value: 'unread', label: 'Unread' },
   { value: 'resolved', label: 'Resolved' }, { value: 'all', label: 'All' },
+  { value: 'updates', label: 'Pickbid' },
 ];
 const LIST_POLL_MS = 10_000;
 
@@ -88,6 +89,8 @@ function NewMessage({ onPick, onClose }: { onPick: (userId: string) => void; onC
 /**
  * The help desk: every user's support conversation, answered as Pickbid
  * Support. Same thread component as the user's side; only the endpoints differ.
+ * The Pickbid filter shows what each user was sent automatically or by
+ * broadcast: read-only here, since those threads take no replies.
  */
 export default function SupportTab({ openId, onChanged }: {
   /** A conversation to open, e.g. after "Message" on an account */
@@ -210,7 +213,7 @@ export default function SupportTab({ openId, onChanged }: {
                 empty={
                   <div className="flex flex-col items-center gap-2 px-6 py-14 text-center text-sm text-muted-foreground">
                     <Inbox className="h-6 w-6" />
-                    {debounced ? 'No conversations match.' : filter === 'open' ? 'No open conversations. Inbox zero.' : 'Nothing here.'}
+                    {debounced ? 'No conversations match.' : filter === 'open' ? 'No open conversations. Inbox zero.' : filter === 'updates' ? 'Pickbid hasn’t sent anything yet.' : 'Nothing here.'}
                   </div>
                 }
               />
@@ -236,8 +239,14 @@ export default function SupportTab({ openId, onChanged }: {
             onActivity={onActivity}
             placeholder="Reply as Pickbid Support"
             emptyHint={<>No messages yet. Your reply appears to them as <b>Pickbid Support</b>.</>}
+            readOnly={(t) => t.conversation?.kind === 'updates' ? (
+              <p className="border-t border-border bg-card px-4 py-3 text-center text-sm text-muted-foreground">
+                Sent as Pickbid. Use Broadcast to announce, or New message to talk to this user.
+              </p>
+            ) : null}
             header={(t) => {
               const c = t.conversation;
+              const updates = c?.kind === 'updates';
               const resolved = t.status === 'resolved';
               return (
                 <header className="flex items-center gap-3 border-b border-border bg-card px-3 py-2.5">
@@ -248,11 +257,11 @@ export default function SupportTab({ openId, onChanged }: {
                   <div className="min-w-0 flex-1">
                     <p className="flex items-center gap-2 truncate font-semibold">
                       <span className="truncate">{c?.title ?? ' '}</span>
-                      <Pill tone={resolved ? 'muted' : 'good'}>{resolved ? 'Resolved' : 'Open'}</Pill>
+                      {updates ? <Pill tone="muted">From Pickbid</Pill> : <Pill tone={resolved ? 'muted' : 'good'}>{resolved ? 'Resolved' : 'Open'}</Pill>}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">{c?.peer?.email ?? ''}</p>
                   </div>
-                  <button
+                  {!updates && <button
                     aria-label={resolved ? 'Reopen' : 'Resolve'}
                     disabled={busy || t.state !== 'ready'}
                     onClick={() => setStatus(activeId, resolved ? 'open' : 'resolved', t.setStatus)}
@@ -260,7 +269,7 @@ export default function SupportTab({ openId, onChanged }: {
                   >
                     {resolved ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                     <span className="hidden sm:inline">{resolved ? 'Reopen' : 'Resolve'}</span>
-                  </button>
+                  </button>}
                 </header>
               );
             }}

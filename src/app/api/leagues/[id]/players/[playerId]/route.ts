@@ -2,14 +2,16 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import {
   getLeague, getPlayer, updatePlayer, deletePlayer, cleanupImages,
   assignPlayerToTeam, AuctionRuleError, canManageLeague, getTeams, getOfficials,
-  recordAuctionChange, getUserDisplayName, cardTokenHash,
+  recordAuctionChange, getUserDisplayName, cardTokenHash, sendPickbidNotice,
 } from '@/lib/store';
 import { playerFieldsError } from '@/lib/playerFields';
 import { notifyPlayerSold } from '@/lib/whatsapp';
+import { soldNotice } from '@/lib/chatMarkdown';
+import { SITE_URL } from '@/lib/seo';
 import { isAdmin } from '@/lib/adminAuth';
 import { auth } from '@/auth';
 import { AUCTION_CHANGE_SOURCES, type AuctionChangeAction, type AuctionChangeSource, type League, type Player } from '@/lib/types';
-import { stripOrganizerFields } from '@/lib/utils';
+import { formatINR, stripOrganizerFields } from '@/lib/utils';
 
 /**
  * Who the caller is, relative to one player card. Resolved once per request
@@ -245,6 +247,31 @@ export async function PUT(
         }
         } catch (err) {
           console.error('[whatsapp] player-sold notification failed:', err);
+        }
+      });
+    }
+
+    // The same news in the app's own chat, from Pickbid, when the card belongs to
+    // an account. Its own deferred step, so neither channel can fail the other.
+    // No price at all is a pre-assigned icon, which isn't a sale.
+    if (isSale && updated.userId && updated.soldPrice != null) {
+      const { userId, teamId, soldPrice, name, photo } = updated;
+      after(async () => {
+        try {
+          const team = (await getTeams(id)).find((t) => t.id === teamId);
+          const teamName = team?.name ?? 'A team';
+          const price = soldPrice > 0 ? soldPrice : null;
+          await sendPickbidNotice(
+            userId,
+            soldNotice({
+              playerName: name, teamName, leagueName: league.name,
+              price: price === null ? null : formatINR(price),
+              leagueUrl: `${SITE_URL}/leagues/${id}`,
+            }),
+            { type: 'sold', playerName: name, photo, teamName, teamColor: team?.colorHex ?? '', leagueId: id, leagueName: league.name, price },
+          );
+        } catch (err) {
+          console.error('[chat] player-sold notice failed:', err);
         }
       });
     }
