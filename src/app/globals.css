@@ -655,13 +655,59 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   background: transparent;
 }
 .rail-link[aria-current='page'] {
-  background: oklch(0.62 0.19 150 / 0.12);
+  background: linear-gradient(to right, oklch(0.62 0.19 150 / 0.16), oklch(0.62 0.19 150 / 0.03));
   color: oklch(0.45 0.16 150);
   font-weight: 650;
-  box-shadow: inset 2px 0 0 oklch(0.62 0.19 150 / 0.9);
 }
 .dark .rail-link[aria-current='page'] {
   color: oklch(0.82 0.15 150);
+}
+/* A destination's icon sits in a small tile, so the rail reads as a list of
+   places at a glance; the current page's tile is filled in the brand green. */
+.rail-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin: -0.125rem 0;
+  flex-shrink: 0;
+  border-radius: 0.5rem;
+  background: var(--sidebar-accent);
+  border: 1px solid var(--sidebar-border);
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.rail-link:hover .rail-icon {
+  background: var(--background);
+}
+.rail-link[aria-current='page'] .rail-icon {
+  background: var(--sidebar-primary);
+  border-color: transparent;
+  color: var(--sidebar-primary-foreground);
+  box-shadow: 0 6px 16px -6px oklch(0.62 0.19 150 / 0.7);
+}
+/* A small heading inside the rail: the broadcast face, with a hairline running
+   out to the edge so groups separate without boxes. */
+.rail-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  /* No padding-top: unlayered, it would beat the `pt-*` a heading is given. */
+  padding-inline: 0.75rem;
+  padding-bottom: 0.375rem;
+  font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
+  font-stretch: 82%;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--muted-foreground) 75%, transparent);
+}
+.rail-heading::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--sidebar-border);
 }
 /* A switch is off, or certificates are out — states the organizer can't see
    from their own view, so the rail carries the flag. */

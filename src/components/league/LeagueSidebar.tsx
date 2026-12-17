@@ -292,11 +292,7 @@ export default function LeagueSidebar({
       <nav className="flex flex-col gap-5" aria-label="League navigation">
         {sections.map((section, i) => (
           <div key={section.heading ?? `section-${i}`}>
-            {section.heading && (
-              <p className="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/60">
-                {section.heading}
-              </p>
-            )}
+            {section.heading && <p className="rail-heading">{section.heading}</p>}
             <div className="flex flex-col gap-0.5">
               {section.items.map(({ href, label, Icon, title }) => (
                 <Link
@@ -307,7 +303,7 @@ export default function LeagueSidebar({
                   aria-current={isActive(href) ? 'page' : undefined}
                   className="rail-link"
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <span className="rail-icon"><Icon className="w-3.5 h-3.5" /></span>
                   <span className="truncate">{label}</span>
                 </Link>
               ))}
@@ -317,21 +313,33 @@ export default function LeagueSidebar({
 
         {/* Management actions — mutations, not destinations, hence the split. */}
         {nav.canManage && (
-          <div>
+          <div className={`rounded-xl border transition-colors ${manageOpen
+            ? 'border-sidebar-border bg-background/60 shadow-sm'
+            : 'border-dashed border-sidebar-border'}`}
+          >
             <button
               onClick={() => setManageOpen((v) => !v)}
               aria-expanded={manageOpen}
-              className="rail-link w-full justify-between text-muted-foreground/60 hover:text-foreground"
+              className="rail-link justify-between rounded-xl!"
             >
               <span className="flex items-center gap-2.5">
-                <Settings2 className="w-4 h-4 shrink-0" />
-                <span className="text-[10px] font-bold uppercase tracking-widest">Manage</span>
+                <span className="rail-icon"><Settings2 className="w-3.5 h-3.5" /></span>
+                <span className="font-semibold">Manage League</span>
+                {/* The collapsed group still says when one of its switches is
+                    in a state the organizer's own view won't show them. */}
+                {!manageOpen && (rosterLocked || certificatesReleased) && (
+                  <span
+                    className="w-1.5 h-1.5 rounded-full bg-amber-500"
+                    title={rosterLocked ? 'Player access is restricted' : 'Certificates are released'}
+                  />
+                )}
               </span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${manageOpen ? 'rotate-180' : ''}`} />
             </button>
 
             {manageOpen && (
-              <div className="flex flex-col gap-0.5 mt-0.5">
+              <div className="flex flex-col gap-0.5 px-1 pb-2 pt-1">
+                <p className="rail-heading pt-1">Roster</p>
                 {/* Adding a player mutates the roster, so it belongs with the
                     actions rather than beside the Add Player link above. */}
                 <button
@@ -361,6 +369,7 @@ export default function LeagueSidebar({
                   <Images className="w-4 h-4 shrink-0" />Bulk Photos
                 </button>
 
+                <p className="rail-heading pt-3">Setup</p>
                 <button onClick={() => setTemplateOpen(true)} className="rail-link">
                   <Palette className="w-4 h-4 shrink-0" />Card Design
                 </button>
@@ -382,7 +391,12 @@ export default function LeagueSidebar({
                   className={`rail-link ${rosterLocked ? 'rail-link-flagged' : ''}`}
                 >
                   {rosterLocked ? <EyeOff className="w-4 h-4 shrink-0" /> : <Eye className="w-4 h-4 shrink-0" />}
-                  Player Access
+                  <span className="truncate">Player Access</span>
+                  {rosterLocked && (
+                    <span className="ml-auto shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide">
+                      Limited
+                    </span>
+                  )}
                 </button>
 
                 {/* Only the creator manages who co-organizes — the platform
@@ -396,6 +410,14 @@ export default function LeagueSidebar({
                     <ShieldCheck className="w-4 h-4 shrink-0" />Co-Organizers
                   </button>
                 )}
+
+                <p className="rail-heading pt-3">Season</p>
+                <button onClick={handleTogglePublic} disabled={pending === 'public'} className="rail-link">
+                  {pending === 'public'
+                    ? <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />
+                    : nav.isPublic ? <Lock className="w-4 h-4 shrink-0" /> : <Globe className="w-4 h-4 shrink-0" />}
+                  {nav.isPublic ? 'Make Private' : 'Make Public'}
+                </button>
 
                 <button
                   onClick={() => (certificatesReleased ? setWithdrawOpen(true) : setCertificates(true))}
@@ -415,13 +437,6 @@ export default function LeagueSidebar({
                   </span>
                 </button>
 
-                <button onClick={handleTogglePublic} disabled={pending === 'public'} className="rail-link">
-                  {pending === 'public'
-                    ? <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />
-                    : nav.isPublic ? <Lock className="w-4 h-4 shrink-0" /> : <Globe className="w-4 h-4 shrink-0" />}
-                  {nav.isPublic ? 'Make Private' : 'Make Public'}
-                </button>
-
                 <Link
                   href={`${base}/clone`}
                   onClick={onNavigate}
@@ -431,6 +446,9 @@ export default function LeagueSidebar({
                   <CopyPlus className="w-4 h-4 shrink-0" />Clone League
                 </Link>
 
+                {(nav.hasAuctionData || nav.isCreator) && (
+                  <p className="rail-heading pt-3 text-destructive/70!">Danger Zone</p>
+                )}
                 {nav.hasAuctionData && (
                   <button
                     onClick={() => setResetOpen(true)}

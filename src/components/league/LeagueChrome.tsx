@@ -6,10 +6,54 @@ import {
 } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, Menu, X } from 'lucide-react';
+import { ArrowLeft, Globe, Lock, Menu, Users, X } from 'lucide-react';
 import { isImmersiveLeaguePath, isStandaloneLeaguePath } from '@/lib/leagueChrome';
+import { displayBroadcast } from '@/components/broadcast/font';
+import '@/components/broadcast/broadcast.css';
 import LeagueSidebar from './LeagueSidebar';
 import type { LeagueNavSummary } from '@/lib/types';
+
+/**
+ * The rail's pinned header: which league this is, in the broadcast face the
+ * league screens use, with the facts that change what the rail offers —
+ * visibility, the viewer's role, the roster size. The name comes from the
+ * server so it is in the first paint; the chip row keeps its height while the
+ * summary loads, so its arrival shifts nothing.
+ */
+function LeaguePlate({ name, nav }: { name: string | null; nav: LeagueNavSummary | null }) {
+  const role = !nav ? null
+    : nav.isCreator ? 'Creator'
+      : nav.canManage ? 'Organizer'
+        : nav.isMember ? 'Player'
+          : 'Viewer';
+  const chip = 'inline-flex items-center gap-1 rounded-full border border-sidebar-border bg-sidebar-accent px-2 text-[10px] font-semibold text-muted-foreground';
+
+  return (
+    <div className="relative overflow-hidden rounded-xl border border-sidebar-border bg-background/70 p-3 shadow-sm">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-linear-to-br from-primary/15 via-primary/[0.03] to-transparent" />
+      <span className="tm-strap-tag tm-display relative inline-block bg-primary py-0.5 pl-2 pr-4 text-[10px] uppercase tracking-[0.18em] text-primary-foreground">
+        League
+      </span>
+      <p className="tm-display relative mt-2 text-lg uppercase text-foreground line-clamp-2 break-words">
+        {name ?? 'League'}
+      </p>
+      <div className="relative mt-2.5 flex h-5 items-center gap-1.5 overflow-hidden">
+        {nav && (
+          <>
+            <span className={chip}>
+              {nav.isPublic ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+              {nav.isPublic ? 'Public' : 'Private'}
+            </span>
+            <span className={chip}>{role}</span>
+            <span className={chip} title="Players registered">
+              <Users className="w-3 h-3" />{nav.playerCount}
+            </span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Bumped whenever the sidebar mutates the league. Pages in the content column
@@ -203,36 +247,32 @@ export default function LeagueChrome({
           {/* Desktop rail. It fills the fixed-height row, so it stays put
               without being sticky, and scrolls on its own once the groups
               outrun the viewport. */}
-          <aside className="hidden lg:block w-60 shrink-0">
+          <aside className={`hidden lg:block w-64 shrink-0 broadcast-scope ${displayBroadcast.variable}`}>
             {/* A fixed-height flex column, not a max-height block: the header
                 below has to stay put while only the nav scrolls, and `flex-1`
                 can't size against a max-height. */}
-            <div className="h-full flex flex-col py-6 pl-4 pr-2 xl:pl-6">
+            <div className="h-full flex flex-col py-5 pl-4 pr-2 xl:pl-6">
               {/* Pinned. Which league you're in is the one thing that must
                   never scroll away — it's the only place the name appears once
                   the page header is out of view. */}
               <div className="shrink-0 pr-2">
                 <Link
                   href="/"
-                  className="rail-link mb-3 text-muted-foreground hover:text-foreground group"
+                  className="rail-link mb-2 text-xs! group"
                 >
-                  <ArrowLeft className="w-4 h-4 shrink-0 transition-transform group-hover:-translate-x-0.5" />
+                  <ArrowLeft className="w-3.5 h-3.5 shrink-0 transition-transform group-hover:-translate-x-0.5" />
                   All Leagues
                 </Link>
-                {name && (
-                  <p className="px-3 pb-4 mb-1 text-sm font-black tracking-tight text-gradient-green line-clamp-2 border-b border-border/50">
-                    {name}
-                  </p>
-                )}
+                <LeaguePlate name={name} nav={nav} />
               </div>
 
               {/* `min-h-0` lets this shrink below its content inside the flex
                   column — without it the box grows and the page scrolls instead. */}
-              <div className="rail-scroll min-h-0 flex-1 pt-3 pr-1">
+              <div className="rail-scroll min-h-0 flex-1 pt-5 pr-1">
                 {nav ? sidebar : (
                   <div className="flex flex-col gap-2 px-3" aria-hidden="true">
                     {[...Array(7)].map((_, i) => (
-                      <div key={i} className="h-7 rounded-lg bg-sidebar-accent shimmer" />
+                      <div key={i} className="h-8 rounded-lg bg-sidebar-accent shimmer" />
                     ))}
                   </div>
                 )}
@@ -269,28 +309,28 @@ export default function LeagueChrome({
             role="dialog"
             aria-modal="true"
             aria-label="League menu"
-            className="relative w-72 max-w-[85vw] h-full flex flex-col border-r border-border bg-card/95 backdrop-blur-xl p-4 shadow-2xl animate-slide-in-left"
+            className={`relative w-72 max-w-[85vw] h-full flex flex-col border-r border-sidebar-border bg-sidebar p-4 shadow-2xl animate-slide-in-left broadcast-scope ${displayBroadcast.variable}`}
           >
-            <div className="shrink-0 flex items-start justify-between gap-2 mb-4">
-              <p className="px-3 text-sm font-black tracking-tight text-gradient-green line-clamp-2">
-                {name ?? 'League'}
-              </p>
+            <div className="shrink-0 flex items-center justify-between gap-2 mb-2">
+              <Link
+                href="/"
+                onClick={() => setDrawerOpen(false)}
+                className="rail-link w-auto! text-xs!"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                All Leagues
+              </Link>
               <button
                 onClick={() => setDrawerOpen(false)}
-                className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+                className="shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-sidebar-accent transition-colors"
                 aria-label="Close league menu"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <Link
-              href="/"
-              onClick={() => setDrawerOpen(false)}
-              className="rail-link shrink-0 mb-3 pb-3 text-muted-foreground hover:text-foreground border-b border-border/50"
-            >
-              <ArrowLeft className="w-4 h-4 shrink-0" />
-              All Leagues
-            </Link>
+            <div className="shrink-0 mb-4">
+              <LeaguePlate name={name} nav={nav} />
+            </div>
             <div className="rail-scroll min-h-0 flex-1 pr-1">{sidebar}</div>
           </div>
         </div>
