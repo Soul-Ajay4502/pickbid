@@ -305,6 +305,14 @@ write it). The certificate PNG is **not** public like `/wrapped/poster` — it
 names an individual, so serve it only to that player or a league manager, and
 404 anything unreleased.
 
+The design is `leagues.certificateStyle` ([certificateStyles.ts](src/lib/certificateStyles.ts)),
+chosen beside a live render in the sidebar's *Certificates* dialog and read at
+render time, so changing it after release redraws every download but keeps the
+issue date. `classic` is the original artwork — keep it unchanged, since
+leagues released before styles existed are on it. A new design is an entry
+there plus a renderer in `certificate.tsx`; ids are stored, so never rename one.
+Every design prints on light paper.
+
 **The live auction board is edge-cached on purpose.** Every spectator on
 `/watch` polls `api/leagues/[id]/auction/live` on a 1s beat, so origin load
 would otherwise scale linearly with the crowd — one function invocation and one

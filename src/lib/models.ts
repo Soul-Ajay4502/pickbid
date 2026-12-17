@@ -66,6 +66,7 @@ export class LeagueModel extends Model<
   declare registrationClosed: CreationOptional<boolean>;
   declare pickPreference: CreationOptional<string[] | null>;
   declare certificatesReleasedAt: CreationOptional<Date | null>;
+  declare certificateStyle: CreationOptional<string>;
   declare idProofRequired: CreationOptional<boolean>;
   declare paymentProofRequired: CreationOptional<boolean>;
   declare rosterVisibleToPlayers: CreationOptional<boolean>;
@@ -104,6 +105,7 @@ LeagueModel.init(
     registrationClosed: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     pickPreference:     { type: DataTypes.JSONB,   allowNull: true,  defaultValue: null },
     certificatesReleasedAt: { type: DataTypes.DATE, allowNull: true, defaultValue: null },
+    certificateStyle:   { type: DataTypes.STRING,  allowNull: false, defaultValue: 'classic' },
     idProofRequired:    { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     paymentProofRequired: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     // Both default true — that's how every league behaved before these existed

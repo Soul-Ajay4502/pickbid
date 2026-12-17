@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getPlayers, updateLeague, setCertificatesReleased, deleteLeague, cleanupImages, AuctionRuleError } from '@/lib/store';
 import { isCardStyleId } from '@/lib/cardStyles';
+import { isCertificateStyleId } from '@/lib/certificateStyles';
 import { validSquadRange } from '@/lib/auctionRules';
 import { getLeagueView } from '@/lib/leagueView';
 import { requireLeagueManager, requireLeagueCreator } from '@/lib/leagueAuth';
@@ -56,6 +57,14 @@ export async function PATCH(
         return NextResponse.json({ error: 'Unknown card style' }, { status: 400 });
       }
       patch.cardStyle = body.cardStyle;
+    }
+    // A plain setting, unlike the release stamp below: changing the design
+    // after release re-draws every certificate but keeps its issue date
+    if ('certificateStyle' in body) {
+      if (!isCertificateStyleId(body.certificateStyle)) {
+        return NextResponse.json({ error: 'Unknown certificate style' }, { status: 400 });
+      }
+      patch.certificateStyle = body.certificateStyle;
     }
     // The auction's base price: whole rupees, or null to switch the reserve
     // rule off. `assignPlayerToTeam` trusts this number, so it is clamped here.

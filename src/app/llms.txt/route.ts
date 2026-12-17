@@ -95,9 +95,10 @@ shared with a single link. It runs in any modern browser with no app install.
   also tick off each entry fee as it lands and export paid / unpaid player lists
   as a PDF — flat, or grouped team by team with each squad's paid count. Only a
   league's organizers can open them; they never appear on cards or downloads.
-- **Participation certificates** — organizers release certificates for a league
-  in one click, and every player downloads their own as a print-ready PNG or PDF
-  from their profile.
+- **Participation certificates** — organizers pick one of five designs
+  (Classic, Heritage, Modern, Stadium, Minimal) from a live preview and release
+  certificates for a league, and every player downloads their own as a
+  print-ready PNG or PDF from their profile.
 - **Badges and streaks** — every account has a trophy cabinet of 100 badges,
   most in bronze, silver and gold, in six groups: career (joining leagues,
   teammates, playing for different organizers), auction (being bought, by role,

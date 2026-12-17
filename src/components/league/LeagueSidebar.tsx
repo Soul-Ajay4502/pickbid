@@ -26,6 +26,8 @@ import type { CardStyleId } from '@/lib/cardStyles';
 const CardStyleSelector = dynamic(() => import('@/components/CardStyleSelector'), {
   loading: () => <p className="py-8 text-center text-sm text-muted-foreground">Loading styles…</p>,
 });
+// Opened rarely, and only by organizers — keep it out of the rail's bundle
+const CertificatesDialog = dynamic(() => import('@/components/league/CertificatesDialog'));
 
 /** One navigation destination in the rail. */
 interface NavLink {
@@ -85,8 +87,8 @@ export default function LeagueSidebar({
   const [squadSaving, setSquadSaving] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
-  const [withdrawOpen, setWithdrawOpen] = useState(false);
-  const [pending, setPending] = useState<'public' | 'certificates' | null>(null);
+  const [certificatesOpen, setCertificatesOpen] = useState(false);
+  const [pending, setPending] = useState<'public' | null>(null);
 
   const certificatesReleased = !!nav.certificatesReleasedAt;
   const rosterLocked = !nav.rosterVisibleToPlayers || !nav.playersCanDeleteCards;
@@ -238,25 +240,6 @@ export default function LeagueSidebar({
         : 'League set to private');
       changed();
     } catch { toast.error('Failed to update visibility'); }
-    finally { setPending(null); }
-  }
-
-  /**
-   * Release participation certificates to every player, or withdraw them.
-   * Releasing is only the gate — nothing is generated up front — so it goes
-   * through without a prompt. Withdrawing takes a download away from people who
-   * may already have been told it's there, so that one confirms first.
-   */
-  async function setCertificates(next: boolean) {
-    setPending('certificates');
-    try {
-      await patchLeague({ certificatesReleased: next });
-      toast.success(next
-        ? 'Certificates released — players can download theirs from their profile'
-        : 'Certificates withdrawn');
-      changed();
-      setWithdrawOpen(false);
-    } catch { toast.error('Failed to update certificates'); }
     finally { setPending(null); }
   }
 
@@ -419,19 +402,16 @@ export default function LeagueSidebar({
                   {nav.isPublic ? 'Make Private' : 'Make Public'}
                 </button>
 
+                {/* Release, design and withdraw all live in one dialog, so a
+                    release always happens in front of the artwork it hands out */}
                 <button
-                  onClick={() => (certificatesReleased ? setWithdrawOpen(true) : setCertificates(true))}
-                  disabled={pending === 'certificates' || nav.playerCount === 0}
+                  onClick={() => setCertificatesOpen(true)}
                   className={`rail-link ${certificatesReleased ? 'rail-link-flagged' : ''}`}
-                  title={nav.playerCount === 0
-                    ? 'Add players before releasing certificates'
-                    : certificatesReleased
-                      ? `Released ${new Date(nav.certificatesReleasedAt!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} — click to withdraw`
-                      : 'Let every player download a participation certificate from their profile'}
+                  title={certificatesReleased
+                    ? `Released ${new Date(nav.certificatesReleasedAt!).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })} — change the design or withdraw`
+                    : 'Choose a design and let every player download a participation certificate'}
                 >
-                  {pending === 'certificates'
-                    ? <span className="w-4 h-4 shrink-0 border-2 border-current/30 border-t-current rounded-full animate-spin" />
-                    : <Award className="w-4 h-4 shrink-0" />}
+                  <Award className="w-4 h-4 shrink-0" />
                   <span className="truncate">
                     {certificatesReleased ? 'Certificates Released' : 'Release Certificates'}
                   </span>
@@ -567,15 +547,19 @@ export default function LeagueSidebar({
         />
       )}
 
-      <ConfirmDialog
-        open={withdrawOpen}
-        title="Withdraw certificates?"
-        description="Players lose the download from their profile until you release again."
-        confirmLabel="Withdraw"
-        pendingLabel="Withdrawing…"
-        onConfirm={() => setCertificates(false)}
-        onClose={() => setWithdrawOpen(false)}
-      />
+      {certificatesOpen && (
+        <CertificatesDialog
+          leagueId={leagueId}
+          leagueName={nav.name}
+          templateId={nav.templateId}
+          certificatesReleasedAt={nav.certificatesReleasedAt}
+          certificateStyle={nav.certificateStyle}
+          playerCount={nav.playerCount}
+          patchLeague={patchLeague}
+          onChanged={changed}
+          onClose={() => setCertificatesOpen(false)}
+        />
+      )}
 
       <ConfirmDialog
         open={resetOpen}

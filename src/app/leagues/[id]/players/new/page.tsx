@@ -1,27 +1,34 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import PlayerForm, { type PlayerFormData } from '@/components/PlayerForm';
-import PlayerSearchPicker from '@/components/PlayerSearchPicker';
+import PlayerForm, { type CardDraft, type PlayerFormData } from '@/components/PlayerForm';
+import PlayerCard from '@/components/PlayerCard';
+import { CARD_H, CARD_W } from '@/components/player-card/shared';
+import { displayBroadcast } from '@/components/broadcast/font';
+import PlayerSearchPicker, { type SearchPick } from '@/components/PlayerSearchPicker';
 import { generateToken, sanitizeFolder, uploadFile } from '@/lib/utils';
 import type { LeagueWithPlayers, UserProfile, Player } from '@/lib/types';
 import { toast } from 'sonner';
 import { useLeagueScroller } from '@/components/league/LeagueChrome';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { requestRewardsCheck } from '@/components/rewards/rewardsStore';
-import { ArrowLeft, Check, Sparkles, UserPlus, Users, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Check, ShieldCheck } from 'lucide-react';
+import '@/components/broadcast/broadcast.css';
 
 /** Lets the header's action button submit the form it sits outside of. */
 const FORM_ID = 'player-card-form';
 
 const SkeletonFallback = () => (
-  <div className="max-w-5xl mx-auto px-4 py-6">
-    <div className="h-5 w-32 bg-muted rounded-lg mb-4 shimmer" />
-    <div className="h-8 w-56 bg-muted rounded-lg mb-2 shimmer" />
-    <div className="h-4 w-72 bg-muted rounded-lg mb-6 shimmer" />
-    <div className="h-[26rem] bg-muted rounded-2xl shimmer" />
+  <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6">
+    <div className="mb-3 h-4 w-40 rounded-lg bg-muted shimmer" />
+    <div className="mb-5 h-10 w-56 rounded-xl bg-muted shimmer" />
+    <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+      <div className="h-40 w-28 rounded-xl bg-muted shimmer lg:h-[21rem] lg:w-60" />
+      <div className="h-80 rounded-2xl bg-muted shimmer" />
+    </div>
   </div>
 );
 
@@ -40,7 +47,7 @@ function NewPlayerPageInner() {
   const [formKey, setFormKey] = useState(0);
   const [addedCount, setAddedCount] = useState(0);
   // Player picked from search — prefills the form below instead of a blank one
-  const [searchSelection, setSearchSelection] = useState<Player | null>(null);
+  const [searchSelection, setSearchSelection] = useState<SearchPick | null>(null);
   // A card the API held back as a likely duplicate, waiting on "add anyway".
   // It keeps the finished request — photo and receipt already uploaded — so
   // confirming re-sends that instead of uploading everything a second time.
@@ -111,8 +118,9 @@ function NewPlayerPageInner() {
           contactNumber: data.contactNumber.trim() || null,
           paymentProofUrl: paymentProofUrl || null,
           creatorToken,
-          // Picking an existing player reuses their account — don't also send an email
-          ...(searchSelection ? { sourcePlayerId: searchSelection.id } : { email: data.email }),
+          // An earlier card reuses its account — don't also send an email. An
+          // account pick carries its email in the field, which links the card to it.
+          ...(searchSelection?.kind === 'card' ? { sourcePlayerId: searchSelection.player.id } : { email: data.email }),
       }, data.name, false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Something went wrong');
@@ -169,9 +177,40 @@ function NewPlayerPageInner() {
     }
   }
 
-  function handleSelectExisting(player: Player) {
-    setSearchSelection(player);
+  function handleSelectExisting(pick: SearchPick) {
+    setSearchSelection(pick);
     setFormKey((k) => k + 1);
+  }
+
+  /** The form's starting values: a search pick, else the joiner's own profile, else blank. */
+  function initialValues() {
+    if (searchSelection) {
+      const src = searchSelection.kind === 'card' ? searchSelection.player : searchSelection.account;
+      return {
+        name: src.name,
+        photo: src.photo,
+        battingType: src.battingType,
+        bowlingType: src.bowlingType,
+        role: src.role,
+        isWicketKeeper: src.isWicketKeeper,
+        contactNumber: src.contactNumber ?? '',
+        email: searchSelection.kind === 'account' ? searchSelection.account.email : '',
+      };
+    }
+    if (!isCreatorMode && profile) {
+      return {
+        name: profile.name,
+        photo: profile.photo,
+        battingType: profile.battingType,
+        bowlingType: profile.bowlingType,
+        role: profile.role,
+        isWicketKeeper: profile.isWicketKeeper,
+        // The phone is a required field, so leaving it out of the
+        // prefill made every joiner retype what their profile already has
+        contactNumber: profile.contactNumber ?? '',
+      };
+    }
+    return undefined;
   }
 
   function handleStartBlank() {
@@ -185,28 +224,22 @@ function NewPlayerPageInner() {
     // Keep the self-register flag across the trip to /profile and back
     const back = `/leagues/${id}/players/new${selfRegister ? '?self=1' : ''}`;
     return (
-      <div className="max-w-lg mx-auto px-4 py-8 animate-fade-in-up">
-        <button
-          onClick={() => router.push(`/leagues/${id}`)}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-5 group"
-        >
-          <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
-          Back to League
-        </button>
-        <div className="rounded-2xl border border-border bg-card p-8 text-center">
-          <div className="w-12 h-12 mx-auto rounded-2xl bg-green-500/10 border border-green-500/20 flex items-center justify-center">
-            <ShieldCheck className="w-5 h-5 text-green-600 dark:text-green-400" />
-          </div>
-          <h1 className="text-lg font-bold mt-4">{league?.name} needs an identity proof</h1>
-          <p className="text-sm text-muted-foreground mt-1.5">
+      <div className={`broadcast-scope ${displayBroadcast.variable} mx-auto max-w-lg px-4 py-8 animate-fade-in-up`}>
+        <BackLink leagueId={id} />
+        <div className="mt-6 rounded-2xl border border-border bg-card p-8 text-center">
+          <span className="mx-auto flex size-12 -skew-x-6 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/25">
+            <ShieldCheck className="size-5 skew-x-6" />
+          </span>
+          <h1 className="tm-display mt-4 text-3xl">{league?.name} needs an identity proof</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
             Add a photo of your ID to your profile once and every league you join can use it.
             Only a league&apos;s organizers can open it — it never appears on your player card.
           </p>
           <button
             onClick={() => router.push(`/profile?redirect=${encodeURIComponent(back)}`)}
-            className="btn-premium inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-sm mt-6"
+            className="tm-gold-btn mt-6 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold"
           >
-            <ShieldCheck className="w-4 h-4" />Add identity proof
+            <ShieldCheck className="size-4" />Add identity proof
           </button>
         </div>
       </div>
@@ -214,77 +247,76 @@ function NewPlayerPageInner() {
   }
 
   const submitLabel = isCreatorMode ? 'Add Player' : 'Add Card';
+  const filled = league?.players.length ?? 0;
+  const capacity = league?.totalPlayers ?? 0;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 animate-fade-in-up">
+    <div className={`broadcast-scope ${displayBroadcast.variable}`}>
       {/* Phones can't see the form's own submit button without scrolling past
-          every field, so the action rides along in a bar that sticks under the
-          navbar. Above `lg` the two-column form puts the button in view anyway. */}
-      <div className="sticky top-16 z-30 -mx-4 mb-3 flex items-center justify-between gap-3 border-b border-border/60 bg-background/90 px-4 py-2 backdrop-blur-xl lg:static lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
-        <button
-          type="button"
-          onClick={() => router.push(`/leagues/${id}`)}
-          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors group"
-        >
-          <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
-          Back to League
-        </button>
+          every field, so the action rides along in a bar that sticks to the
+          top. From `lg` the card column keeps the button in view anyway. */}
+      <div className="sticky top-16 z-30 flex items-center justify-between gap-3 border-b border-border/60 bg-background/90 px-4 py-2 backdrop-blur-xl lg:hidden">
+        <BackLink leagueId={id} />
         <button
           type="submit"
           form={FORM_ID}
           disabled={loading}
-          className="btn-premium lg:hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg font-semibold text-xs shrink-0"
+          className="btn-premium inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold"
         >
           {loading
-            ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-            : <Check className="w-3.5 h-3.5" />}
+            ? <span className="size-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            : <Check className="size-3.5" />}
           {loading ? 'Saving…' : submitLabel}
         </button>
       </div>
 
-      {/* Title and league context share one row so the form starts near the top
-          of the viewport — the whole card should fit without scrolling. */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-2xl font-black tracking-tight text-gradient-green">
-              {isCreatorMode ? 'Add a Player' : 'Add Your Player Card'}
-            </h1>
-            {isCreatorMode && addedCount > 0 && (
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20 animate-badge-pop">
-                {addedCount} added
-              </span>
+      <header className="tm-header">
+        <div className="mx-auto max-w-5xl px-4 pb-4 pt-4 sm:px-6 lg:pt-5">
+          <div className="hidden lg:block"><BackLink leagueId={id} /></div>
+          <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 lg:mt-3">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-semibold text-muted-foreground">{league?.name ?? 'Player card'}</p>
+              <h1 className="tm-display mt-1 text-4xl">
+                {isCreatorMode ? 'Add a player' : 'Your player card'}
+              </h1>
+            </div>
+            {isCreatorMode && league && (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
+                <span><span className="font-semibold text-foreground">{filled}</span>{capacity > 0 && ` / ${capacity}`} cards</span>
+                {addedCount > 0 && (
+                  <span key={addedCount} className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary animate-badge-pop">
+                    +{addedCount} now
+                  </span>
+                )}
+              </p>
             )}
           </div>
-          <p className="text-muted-foreground text-sm mt-0.5">
-            {isCreatorMode
-              ? 'Add players on their behalf — they don’t need an account. The form clears after each one.'
-              : profile
-              ? 'Pre-filled from your cricket profile — edit anything before saving.'
-              : 'Fill in your cricket details and upload a photo.'}
-          </p>
-        </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-8 h-8 rounded-xl bg-linear-to-br from-green-500/20 to-emerald-600/20 border border-green-500/20 flex items-center justify-center">
-            {isCreatorMode || !profile
-              ? <UserPlus className="w-4 h-4 text-green-600 dark:text-green-400" />
-              : <Sparkles className="w-4 h-4 text-green-600 dark:text-green-400" />}
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate">{league?.name ?? 'Player Details'}</p>
-            <p className="text-xs text-muted-foreground">
-              {isCreatorMode ? 'Adding as league organizer' : profile ? 'Auto-filled from your profile' : 'Your card appears in the league grid'}
-            </p>
-          </div>
-          {isCreatorMode && league && (
-            <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums shrink-0 pl-2.5 ml-0.5 border-l border-border">
-              <Users className="w-3.5 h-3.5" />
-              {league.players.length}/{league.totalPlayers}
-            </span>
+          {isCreatorMode && (
+            <div className="mt-4 space-y-2">
+              <PlayerSearchPicker leagueId={id} onSelect={handleSelectExisting} />
+              {searchSelection && (
+                <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/25 bg-primary/8 px-3 py-2 text-xs">
+                  <span className="text-foreground">
+                    {searchSelection.kind === 'card' ? (
+                      <>Prefilled from <span className="font-semibold">{searchSelection.player.name}</span>&apos;s earlier card — review and add.</>
+                    ) : (
+                      <>Prefilled from <span className="font-semibold">{searchSelection.account.name}</span>&apos;s Pickbid profile — the card will be linked to their account.</>
+                    )}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleStartBlank}
+                    className="shrink-0 text-muted-foreground underline underline-offset-2 hover:text-foreground"
+                  >
+                    Start blank
+                  </button>
+                </div>
+              )}
+            </div>
           )}
         </div>
-      </div>
+      </header>
 
       <ConfirmDialog
         open={!!duplicate}
@@ -312,51 +344,15 @@ function NewPlayerPageInner() {
         onClose={() => setDuplicate(null)}
       />
 
-      <div className="rounded-2xl border border-border bg-card shadow-sm p-5 sm:p-6">
-        {isCreatorMode && (
-          <div className="mb-5 space-y-2">
-            <PlayerSearchPicker leagueId={id} onSelect={handleSelectExisting} />
-            {searchSelection && (
-              <div className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-green-500/20 bg-green-500/8 text-xs">
-                <span className="text-foreground">
-                  Prefilled from <span className="font-semibold">{searchSelection.name}</span>&apos;s earlier card — review and add.
-                </span>
-                <button
-                  type="button"
-                  onClick={handleStartBlank}
-                  className="text-muted-foreground hover:text-foreground shrink-0 underline underline-offset-2"
-                >
-                  Start blank
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+      <div className="mx-auto max-w-5xl px-4 pb-10 pt-1 sm:px-6">
         <PlayerForm
           key={formKey}
           layout="grid"
           formId={FORM_ID}
-          initial={
-            searchSelection ? {
-              name: searchSelection.name,
-              photo: searchSelection.photo,
-              battingType: searchSelection.battingType,
-              bowlingType: searchSelection.bowlingType,
-              role: searchSelection.role,
-              isWicketKeeper: searchSelection.isWicketKeeper,
-              contactNumber: searchSelection.contactNumber ?? '',
-            } : !isCreatorMode && profile ? {
-              name: profile.name,
-              photo: profile.photo,
-              battingType: profile.battingType,
-              bowlingType: profile.bowlingType,
-              role: profile.role,
-              isWicketKeeper: profile.isWicketKeeper,
-              // The phone is a required field, so leaving it out of the
-              // prefill made every joiner retype what their profile already has
-              contactNumber: profile.contactNumber ?? '',
-            } : undefined
-          }
+          renderPreview={(draft) => (
+            <CardPreview draft={draft} league={league} placeholderName={isCreatorMode ? 'Player Name' : profile?.name || 'Your Name'} />
+          )}
+          initial={initialValues()}
           showPaymentProof={!!league?.paymentProofRequired}
           requirePaymentProof={!!league?.paymentProofRequired && heldToRequirements}
           // Every card needs a face, whoever is adding it — unlike the document
@@ -365,10 +361,60 @@ function NewPlayerPageInner() {
           onSubmit={handleSubmit}
           submitLabel={submitLabel}
           loading={loading}
-          showEmailField={isCreatorMode && !searchSelection}
+          // An earlier card already knows its account; an account pick shows the email it links by
+          showEmailField={isCreatorMode && searchSelection?.kind !== 'card'}
         />
       </div>
     </div>
+  );
+}
+
+function BackLink({ leagueId }: { leagueId: string }) {
+  return (
+    <Link href={`/leagues/${leagueId}`}
+      className="group inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+      <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to League
+    </Link>
+  );
+}
+
+/**
+ * The league's own card — its style and colours — drawn from the form as it
+ * stands, so what you see is what goes in the grid. Scaled from the card's
+ * fixed 340px to fit the column.
+ */
+function CardPreview({ draft, league, placeholderName }: { draft: CardDraft; league: LeagueWithPlayers | null; placeholderName: string }) {
+  const player: Player = {
+    id: 'preview',
+    leagueId: league?.id ?? 'preview',
+    name: draft.name.trim() || placeholderName,
+    photo: draft.photo,
+    battingType: draft.battingType,
+    bowlingType: draft.bowlingType,
+    role: draft.role,
+    isWicketKeeper: draft.isWicketKeeper,
+    creatorTokenHash: '',
+    // The card prints its season from this, so a new card reads as this year's
+    createdAt: new Date().toISOString(),
+  };
+  return (
+    <figure aria-label="Card preview" className="shrink-0 self-start lg:self-center">
+      <div className="[--s:0.32] sm:[--s:0.38] lg:[--s:0.705]"
+        style={{ width: `calc(${CARD_W}px * var(--s))`, height: `calc(${CARD_H}px * var(--s))` }}>
+        <div className="drop-shadow-[0_24px_40px_rgb(0_0_0/0.35)]"
+          style={{ width: CARD_W, height: CARD_H, transform: 'scale(var(--s))', transformOrigin: 'top left' }}>
+          <PlayerCard
+            player={player}
+            templateId={league?.templateId}
+            cardStyle={league?.cardStyle}
+            leagueName={league?.name}
+            conductedBy={league?.conductedBy}
+            logoUrl={league?.logoUrl}
+            pdfMode
+          />
+        </div>
+      </div>
+    </figure>
   );
 }
 

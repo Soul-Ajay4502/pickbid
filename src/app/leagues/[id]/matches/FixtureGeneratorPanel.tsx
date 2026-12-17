@@ -21,7 +21,7 @@ const inputClass = 'w-full min-w-0 h-10 px-3 rounded-xl border border-border bg-
  * teams rather than generating its own, so what you see is what you get.
  * Knockout rounds are posted as their config, which builds only one bracket.
  */
-export default function FixtureGeneratorPanel({ leagueId, leagueName, conductedBy, teams, existingMatches, openMatches, onCreated }: {
+export default function FixtureGeneratorPanel({ leagueId, leagueName, conductedBy, teams, existingMatches, openMatches, open, onOpenChange, onCreated }: {
   leagueId: string;
   leagueName: string;
   conductedBy: string;
@@ -29,10 +29,11 @@ export default function FixtureGeneratorPanel({ leagueId, leagueName, conductedB
   existingMatches: number;
   /** Unfinished matches, which a hand-written one can follow: "Winner of M5". */
   openMatches: SavedMatchRef[];
+  /** Held by the page, so its header can open the builder too. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onCreated: (created: Match[]) => void;
 }) {
-  // Open by default only while the league has no matches — that's when it's the next step.
-  const [open, setOpen] = useState(existingMatches === 0);
   const [form, setForm] = useState<FixtureFormState>(() => ({
     ...DEFAULT_FIXTURE_FORM,
     // With a league stage already in, knockouts on their own follow its table
@@ -112,8 +113,8 @@ export default function FixtureGeneratorPanel({ leagueId, leagueName, conductedB
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card overflow-hidden mb-6 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open}
+    <div id="fixture-generator" className="scroll-mt-4 rounded-2xl border border-border bg-card overflow-hidden">
+      <button type="button" onClick={() => onOpenChange(!open)} aria-expanded={open}
         className={`w-full px-5 py-4 bg-muted/40 flex items-center gap-2.5 text-left ${open ? 'border-b border-border' : ''}`}>
         <div className="w-8 h-8 rounded-xl bg-linear-to-br from-sky-500/20 to-indigo-600/20 border border-sky-500/20 flex items-center justify-center shrink-0">
           <CalendarRange className="w-4 h-4 text-sky-600 dark:text-sky-400"/>

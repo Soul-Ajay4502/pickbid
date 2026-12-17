@@ -417,7 +417,7 @@ export function teamForm(teamId: string, matches: readonly HubMatch[]): ('W' | '
     .slice(-5);
 }
 
-function FormChips({ form }: { form: ('W' | 'L' | 'T')[] }) {
+export function FormChips({ form }: { form: ('W' | 'L' | 'T')[] }) {
   if (form.length === 0) return <span className="text-muted-foreground">—</span>;
   return (
     <span className="inline-flex gap-1">

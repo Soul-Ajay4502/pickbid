@@ -1,20 +1,37 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Search, X, UserCheck } from 'lucide-react';
-import type { Player } from '@/lib/types';
+import { Search, X, UserCheck, History } from 'lucide-react';
+import type { LeagueUserCandidate, Player } from '@/lib/types';
 import { cloudinaryImage } from '@/lib/utils';
+
+/** What the organizer picked: a card from one of their earlier leagues, or a Pickbid account. */
+export type SearchPick =
+  | { kind: 'card'; player: Player }
+  | { kind: 'account'; account: LeagueUserCandidate };
 
 interface PlayerSearchPickerProps {
   leagueId: string;
-  onSelect: (player: Player) => void;
+  onSelect: (pick: SearchPick) => void;
 }
 
-/** Lets the league creator search their own player history (other leagues they
- * run) and select a recurring player instead of retyping their details. */
+const fetchList = <T,>(url: string): Promise<T[]> =>
+  fetch(url)
+    .then((r) => (r.ok ? r.json() : []))
+    .then((data) => (Array.isArray(data) ? data : []))
+    .catch(() => []);
+
+/**
+ * Finds a player to prefill the form from, in two places at once: cards in
+ * other leagues this organizer created (`players/search`), and Pickbid
+ * accounts not yet in this league (`players/candidates`, the same list as
+ * *Add from Accounts*). Searching only earlier cards found nothing at all for
+ * an organizer's first league, which read as a broken search.
+ */
 export default function PlayerSearchPicker({ leagueId, onSelect }: PlayerSearchPickerProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<Player[]>([]);
+  const [cards, setCards] = useState<Player[]>([]);
+  const [accounts, setAccounts] = useState<LeagueUserCandidate[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -22,26 +39,43 @@ export default function PlayerSearchPicker({ leagueId, onSelect }: PlayerSearchP
   useEffect(() => {
     const q = query.trim();
     if (q.length < 2) return;
+    // A slower earlier search must not overwrite a newer one's results
+    let current = true;
     const handle = setTimeout(() => {
       setLoading(true);
-      fetch(`/api/leagues/${leagueId}/players/search?q=${encodeURIComponent(q)}`)
-        .then((r) => (r.ok ? r.json() : []))
-        .then((data: Player[]) => {
-          setResults(data);
-          setOpen(true);
-        })
-        .catch(() => setResults([]))
-        .finally(() => setLoading(false));
+      setOpen(true);
+      const param = encodeURIComponent(q);
+      Promise.all([
+        fetchList<Player>(`/api/leagues/${leagueId}/players/search?q=${param}`),
+        fetchList<LeagueUserCandidate>(`/api/leagues/${leagueId}/players/candidates?q=${param}`),
+      ]).then(([foundCards, foundAccounts]) => {
+        if (!current) return;
+        setCards(foundCards);
+        // An account whose earlier card is already listed would be the same person twice
+        const linked = new Set(foundCards.map((p) => p.userId).filter(Boolean));
+        setAccounts(foundAccounts.filter((a) => !linked.has(a.userId)));
+        setLoading(false);
+      });
     }, 300);
-    return () => clearTimeout(handle);
+    return () => { current = false; clearTimeout(handle); };
   }, [query, leagueId]);
+
+  function reset() {
+    setQuery('');
+    setCards([]);
+    setAccounts([]);
+    setOpen(false);
+    setLoading(false);
+  }
 
   function handleQueryChange(e: React.ChangeEvent<HTMLInputElement>) {
     const value = e.target.value;
     setQuery(value);
     if (value.trim().length < 2) {
-      setResults([]);
+      setCards([]);
+      setAccounts([]);
       setOpen(false);
+      setLoading(false);
     }
   }
 
@@ -55,29 +89,30 @@ export default function PlayerSearchPicker({ leagueId, onSelect }: PlayerSearchP
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  function handleSelect(player: Player) {
-    onSelect(player);
-    setQuery('');
-    setResults([]);
-    setOpen(false);
+  function pick(choice: SearchPick) {
+    onSelect(choice);
+    reset();
   }
 
+  const hasResults = cards.length > 0 || accounts.length > 0;
+
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef} className="relative z-30">
       <div className="relative">
         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
         <input
           type="text"
           value={query}
           onChange={handleQueryChange}
-          onFocus={() => results.length > 0 && setOpen(true)}
-          placeholder="Search a player you've added before…"
-          className="w-full h-10 pl-9 pr-9 rounded-xl border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none transition-colors"
+          onFocus={() => hasResults && setOpen(true)}
+          placeholder="Search a player by name, email or phone…"
+          aria-label="Search for a player to prefill the form"
+          className="w-full h-10 pl-9 pr-9 rounded-xl border border-border bg-card text-sm text-foreground placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary/30 transition-colors"
         />
         {query && (
           <button
             type="button"
-            onClick={() => { setQuery(''); setResults([]); setOpen(false); }}
+            onClick={reset}
             className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
             aria-label="Clear search"
           >
@@ -87,40 +122,71 @@ export default function PlayerSearchPicker({ leagueId, onSelect }: PlayerSearchP
       </div>
 
       {open && (
-        <div className="absolute z-20 mt-1.5 w-full rounded-xl border border-border bg-card shadow-lg overflow-hidden max-h-80 overflow-y-auto">
-          {loading ? (
+        <div className="absolute mt-1.5 w-full rounded-xl border border-border bg-popover shadow-xl overflow-hidden max-h-96 overflow-y-auto">
+          {loading && !hasResults ? (
             <p className="px-4 py-3 text-sm text-muted-foreground">Searching…</p>
-          ) : results.length === 0 ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">No matches — add them manually below.</p>
+          ) : !hasResults ? (
+            <p className="px-4 py-3 text-sm text-muted-foreground">No player or account matches — fill in the form below.</p>
           ) : (
-            results.map((player) => (
-              <button
-                key={player.id}
-                type="button"
-                onClick={() => handleSelect(player)}
-                className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/60 transition-colors border-b border-border last:border-b-0"
-              >
-                {player.photo ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={cloudinaryImage(player.photo, { w: 96, h: 96 })} alt=""
-                    loading="lazy" decoding="async" className="w-9 h-9 rounded-full object-cover shrink-0" />
-                ) : (
-                  <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center shrink-0 text-xs font-semibold text-muted-foreground">
-                    {player.name.slice(0, 1).toUpperCase()}
-                  </div>
-                )}
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-medium text-foreground truncate">{player.name}</span>
-                  <span className="block text-xs text-muted-foreground truncate">
-                    {player.role}{player.isWicketKeeper ? ' · WK' : ''}
-                  </span>
-                </span>
-                <UserCheck className="w-4 h-4 text-muted-foreground shrink-0" />
-              </button>
-            ))
+            <>
+              {cards.length > 0 && (
+                <Group label="Your earlier cards">
+                  {cards.map((p) => (
+                    <Row key={p.id} name={p.name} photo={p.photo}
+                      detail={`${p.role}${p.isWicketKeeper ? ' · WK' : ''}`}
+                      icon={<History className="w-4 h-4" />}
+                      onClick={() => pick({ kind: 'card', player: p })} />
+                  ))}
+                </Group>
+              )}
+              {accounts.length > 0 && (
+                <Group label="Pickbid accounts">
+                  {accounts.map((a) => (
+                    <Row key={a.userId} name={a.name} photo={a.photo}
+                      detail={[a.role, a.email].filter(Boolean).join(' · ')}
+                      icon={<UserCheck className="w-4 h-4" />}
+                      onClick={() => pick({ kind: 'account', account: a })} />
+                  ))}
+                </Group>
+              )}
+            </>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div role="group" aria-label={label}>
+      <p className="sticky top-0 bg-muted/90 px-4 py-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground backdrop-blur">{label}</p>
+      {children}
+    </div>
+  );
+}
+
+function Row({ name, photo, detail, icon, onClick }: { name: string; photo: string; detail: string; icon: React.ReactNode; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-muted/60 transition-colors border-b border-border last:border-b-0"
+    >
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={cloudinaryImage(photo, { w: 96, h: 96 })} alt=""
+          loading="lazy" decoding="async" className="w-9 h-9 rounded-full object-cover shrink-0" />
+      ) : (
+        <div className="w-9 h-9 rounded-full bg-muted flex items-center justify-center shrink-0 text-xs font-semibold text-muted-foreground">
+          {name.slice(0, 1).toUpperCase()}
+        </div>
+      )}
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium text-foreground truncate">{name}</span>
+        <span className="block text-xs text-muted-foreground truncate">{detail}</span>
+      </span>
+      <span className="text-muted-foreground shrink-0">{icon}</span>
+    </button>
   );
 }

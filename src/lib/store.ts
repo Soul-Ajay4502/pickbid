@@ -9,6 +9,7 @@ import { calcStandings } from './standings';
 import { EARLY_ADOPTER_CUTOFF, BADGES } from './badges';
 import { CARD_TEMPLATES } from './templates';
 import { toCardStyleId } from './cardStyles';
+import { toCertificateStyleId } from './certificateStyles';
 import { playerNameKey, localPhoneDigits, formatINR } from './utils';
 import { auctionLimits, reserveRuleMessage, squadLimits, validSquadRange } from './auctionRules';
 import { LIVE_AUCTION_TTL_MS, ADMIN_TOTAL_KEYS } from './types';
@@ -35,6 +36,7 @@ function toLeague(row: LeagueModel): League {
     registrationClosed: row.registrationClosed ?? false,
     pickPreference: (row.pickPreference as League['pickPreference']) ?? null,
     certificatesReleasedAt: row.certificatesReleasedAt?.toISOString() ?? null,
+    certificateStyle: toCertificateStyleId(row.certificateStyle),
     idProofRequired: row.idProofRequired ?? false,
     paymentProofRequired: row.paymentProofRequired ?? false,
     rosterVisibleToPlayers: row.rosterVisibleToPlayers ?? true,
@@ -564,6 +566,8 @@ export async function cloneLeague(
         registrationClosed: false,
         // A clone is a fresh season, so its players start with no certificate
         certificatesReleasedAt: null,
+        // …but it hands out the same design when it does release
+        certificateStyle: source.certificateStyle,
         // Pick preference carries over from the source league by default
         pickPreference: overrides.pickPreference !== undefined ? overrides.pickPreference : (source.pickPreference as League['pickPreference']),
         // A league that vets its players keeps doing so in the next season
@@ -1225,6 +1229,7 @@ function toCertificate(
     conductedBy:  league.conductedBy,
     logoUrl:      league.logoUrl ?? '',
     templateId:   league.templateId ?? 'classic-green',
+    style:        toCertificateStyleId(league.certificateStyle),
     playerId:     player.id,
     playerName:   player.name,
     role:         player.role as LeagueCertificate['role'],

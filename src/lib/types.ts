@@ -1,4 +1,5 @@
 import type { CardStyleId } from './cardStyles';
+import type { CertificateStyleId } from './certificateStyles';
 import type { LeagueStats, MatchAwards, MatchScoreSummary, MatchSetup, ScoringEvent } from './scoring';
 
 export type PlayerRole = 'Batter' | 'Bowler' | 'All-Rounder' | 'Wicket-Keeper Batter';
@@ -89,6 +90,8 @@ export interface League {
    * only download one once this is set. See `LeagueCertificate`.
    */
   certificatesReleasedAt: string | null;
+  /** Certificate design, drawn in the template's accent colour. */
+  certificateStyle: CertificateStyleId;
   /**
    * When true, a player can't self-register a card here without an identity
    * proof on their profile. Opt-in per league and false by default, so leagues
@@ -501,6 +504,8 @@ export interface LeagueCertificate {
   conductedBy: string;
   logoUrl: string;
   templateId: string;
+  /** The design the league picked — read at render time, so a change reaches every download. */
+  style: CertificateStyleId;
   playerId: string;
   playerName: string;
   role: PlayerRole;
@@ -577,6 +582,7 @@ export interface LeagueNavSummary {
   /** Card layout, drawn in the template's colours. */
   cardStyle: CardStyleId;
   certificatesReleasedAt: string | null;
+  certificateStyle: CertificateStyleId;
   rosterVisibleToPlayers: boolean;
   playersCanDeleteCards: boolean;
   minSquadSize: number | null;
