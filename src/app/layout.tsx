@@ -100,7 +100,12 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: SITE_NAME,
   },
-  other: { 'mobile-web-app-capable': 'yes' },
+  other: {
+    'mobile-web-app-capable': 'yes',
+    // AdSense site ownership. Public by design, like the Search Console token,
+    // and must stay in every page's HTML or AdSense un-verifies the site.
+    'google-adsense-account': 'ca-pub-2961506807831464',
+  },
   verification: { google: GOOGLE_SITE_VERIFICATION },
 };
 
