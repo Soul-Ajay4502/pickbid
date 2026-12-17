@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { CalendarClock, Gavel, IndianRupee, ShieldCheck, Swords, UserPlus, Users } from 'lucide-react';
+import { CalendarClock, ShieldCheck, Trophy, UserPlus } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import {
+  MATCH_STAGE_LABEL,
   formatAuctionTime,
   formatDateRange,
+  resultLine,
   tournamentPath,
   tournamentTitle,
   tournamentUrl,
@@ -19,12 +21,21 @@ import {
 } from '@/lib/tournamentHub';
 import type { HubSection, TournamentHub, TournamentStatus } from '@/lib/types';
 import { HubHero, type HeroAction } from '@/components/tournament/HubChrome';
-import { ContentSection, EmptyState, MatchCard, MetricTile, StandingsTable } from '@/components/tournament/HubUi';
+import {
+  ContentSection,
+  EmptyState,
+  MatchCard,
+  ScoreStrip,
+  StandingsTable,
+  TeamCrest,
+  TopBuyStrap,
+  matchHref,
+  type ScoreItem,
+} from '@/components/tournament/HubUi';
 import {
   AboutTournament,
   AuctionHighlights,
   AwardTile,
-  ChampionBanner,
   StatLeaders,
   TeamsGrid,
 } from '@/components/tournament/HubBlocks';
@@ -43,22 +54,33 @@ export async function generateMetadata({ params }: Params) {
 }
 
 /**
- * What the overview leads with at each point in the tournament's life. Blocks
- * a tournament has nothing for (or whose section is switched off) simply drop
- * out, so the order is a priority, not a promise.
+ * What the overview leads with, below the hero, at each point in the
+ * tournament's life. Blocks a tournament has nothing for (or whose section is
+ * switched off) simply drop out, so the order is a priority, not a promise.
+ * The single most important thing — the countdown, the live match, the top
+ * buy, the champions — is the hero's spotlight instead, so it isn't repeated.
  */
 type Block =
-  | 'countdown' | 'register' | 'liveAuction' | 'liveMatches' | 'champion' | 'awards'
+  | 'register' | 'liveAuction' | 'liveMatches' | 'awards'
   | 'auction' | 'fixtures' | 'results' | 'standings' | 'leaders' | 'teams' | 'about';
 
 const PRIORITY: Record<TournamentStatus, Block[]> = {
-  upcoming:              ['countdown', 'register', 'about', 'teams', 'fixtures'],
+  upcoming:              ['register', 'about', 'teams', 'fixtures'],
   'auction-live':        ['liveAuction', 'auction', 'teams', 'about'],
   'auction-in-progress': ['auction', 'teams', 'fixtures', 'about'],
   'auction-completed':   ['auction', 'teams', 'fixtures', 'about'],
   live:                  ['liveMatches', 'fixtures', 'standings', 'results', 'leaders', 'auction', 'about'],
-  completed:             ['champion', 'awards', 'standings', 'results', 'leaders', 'auction', 'about'],
+  completed:             ['awards', 'standings', 'results', 'leaders', 'auction', 'about'],
 };
+
+/** A label over the spotlight, as on a broadcast's corner graphic. */
+function SpotlightLabel({ children }: { children: ReactNode }) {
+  return (
+    <p className="mb-2.5 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.16em] text-(--tm-gold)">
+      {children}
+    </p>
+  );
+}
 
 function heroActions(hub: TournamentHub): HeroAction[] {
   const slug = hub.league.slug;
@@ -125,25 +147,78 @@ export default async function TournamentOverview({ params }: Params) {
   const auctionAhead = league.auctionAt;
   const startAhead = !auctionAhead && league.startDate ? `${league.startDate}T00:00:00+05:30` : null;
 
-  const blocks: Record<Block, ReactNode> = {
-    countdown: auctionAhead || startAhead ? (
-      <div className="rounded-2xl border border-border bg-card p-5 sm:flex sm:items-center sm:justify-between sm:gap-6">
-        <div className="mb-4 sm:mb-0">
-          <p className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] text-primary">
-            <CalendarClock className="h-3.5 w-3.5" />{auctionAhead ? 'Player auction' : 'First ball'}
-          </p>
-          <p className="mt-1 text-lg font-black tracking-tight">
-            {auctionAhead ? formatAuctionTime(auctionAhead) : formatDateRange(league.startDate, league.endDate)}
-          </p>
-        </div>
-        <Countdown
-          target={(auctionAhead ?? startAhead)!}
-          fallback={auctionAhead ? formatAuctionTime(auctionAhead) : formatDateRange(league.startDate, null) ?? ''}
-          doneLabel={auctionAhead ? 'The auction is about to begin' : 'The tournament is under way'}
-        />
-      </div>
-    ) : null,
+  const teamById = new Map(hub.teams.map((t) => [t.id, t]));
+  const topBuy = league.soldPlayers[0];
+  const topBuyTeam = topBuy?.teamId ? teamById.get(topBuy.teamId) : undefined;
+  const matchesShown = on('fixtures') || on('results');
 
+  // The hero's spotlight: the one thing that matters most at this stage
+  const spotlight: ReactNode = (() => {
+    switch (hub.status) {
+      case 'upcoming':
+        return auctionAhead || startAhead ? (
+          <div>
+            <SpotlightLabel><CalendarClock className="h-3.5 w-3.5" />{auctionAhead ? 'Player auction in' : 'First ball in'}</SpotlightLabel>
+            <Countdown
+              target={(auctionAhead ?? startAhead)!}
+              fallback={auctionAhead ? formatAuctionTime(auctionAhead) : formatDateRange(league.startDate, null) ?? ''}
+              doneLabel={auctionAhead ? 'The auction is about to begin' : 'The tournament is under way'}
+            />
+            <p className="mt-2.5 text-sm text-white/75">
+              {auctionAhead ? formatAuctionTime(auctionAhead) : formatDateRange(league.startDate, league.endDate)}
+            </p>
+          </div>
+        ) : null;
+      case 'auction-live':
+      case 'auction-in-progress':
+      case 'auction-completed':
+        return topBuy?.soldPrice ? (
+          <TopBuyStrap name={topBuy.name} photo={topBuy.photo} price={topBuy.soldPrice}
+            teamName={topBuyTeam?.name} teamColor={topBuyTeam?.colorHex}
+            label={hub.status === 'auction-completed' ? 'Top buy' : 'Top buy so far'} />
+        ) : null;
+      case 'live': {
+        if (liveMatches[0]) {
+          return (
+            <div>
+              <SpotlightLabel><span className="h-1.5 w-1.5 rounded-full bg-[#ff4d6a] animate-pulse" />On air now</SpotlightLabel>
+              <MatchCard slug={slug} match={liveMatches[0]} venue={league.venue} />
+            </div>
+          );
+        }
+        // Between matches: what's next, else the last thing that happened
+        const next = upcoming[0];
+        const last = completed.at(-1);
+        if (!matchesShown || !(next || last)) return null;
+        return (
+          <div>
+            <SpotlightLabel>{next ? 'Next match' : 'Latest result'}</SpotlightLabel>
+            {next
+              ? <MatchCard slug={slug} match={next} venue={league.venue} />
+              : <MatchCard slug={slug} match={last!} potm={potmName(last!.id)} />}
+          </div>
+        );
+      }
+      case 'completed':
+        return hub.champion && hub.final ? (
+          <div className="text-center lg:text-left">
+            <SpotlightLabel><Trophy className="h-3.5 w-3.5" />Champions</SpotlightLabel>
+            <div className="flex items-center justify-center gap-4 lg:justify-start">
+              <TeamCrest name={hub.champion.name} color={hub.champion.colorHex} size={64} className="rounded-2xl ring-2 ring-(--tm-gold)/60" />
+              <p className="tm-display min-w-0 text-4xl uppercase wrap-anywhere sm:text-5xl">{hub.champion.name}</p>
+            </div>
+            {matchesShown ? (
+              <Link href={matchHref(slug, hub.final)} className="mt-4 block text-sm text-white/80 hover:text-white">
+                {MATCH_STAGE_LABEL.final}: {resultLine(hub.final)}
+              </Link>
+            ) : null}
+            {hub.runnerUp ? <p className="mt-1 text-xs text-white/60">Runner-up: {hub.runnerUp.name}</p> : null}
+          </div>
+        ) : null;
+    }
+  })();
+
+  const blocks: Record<Block, ReactNode> = {
     register: !league.registrationClosed ? (
       <div className="flex flex-col gap-4 rounded-2xl border border-primary/25 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -171,15 +246,14 @@ export default async function TournamentOverview({ params }: Params) {
       </div>
     ),
 
-    liveMatches: liveMatches.length > 0 ? (
-      <ContentSection id="live" title="Live now">
-        <div className="grid gap-3 md:grid-cols-2">
-          {liveMatches.map((m) => <MatchCard key={m.id} slug={slug} match={m} venue={league.venue} />)}
+    // The first live match is the hero's spotlight; any others are listed here
+    liveMatches: liveMatches.length > 1 ? (
+      <ContentSection id="live" title="Also live">
+        <div className="grid gap-4 md:grid-cols-2">
+          {liveMatches.slice(1).map((m) => <MatchCard key={m.id} slug={slug} match={m} venue={league.venue} />)}
         </div>
       </ContentSection>
     ) : null,
-
-    champion: hub.final ? <ChampionBanner hub={hub} /> : null,
 
     awards: on('awards') && stats && (stats.stats.mvp.length > 0 || stats.stats.batting.length > 0) ? (() => {
       const mvp = stats.stats.mvp[0];
@@ -245,27 +319,30 @@ export default async function TournamentOverview({ params }: Params) {
     ),
   };
 
-  const metrics = [
-    hub.teams.length > 0 && { label: 'Teams', value: String(hub.teams.length), icon: ShieldCheck },
-    league.registeredPlayers > 0 && { label: 'Players', value: String(league.registeredPlayers), icon: Users },
-    league.soldPlayers.length > 0 && { label: 'Players sold', value: String(league.soldPlayers.length), icon: Gavel },
-    league.totalSpend > 0 && { label: 'Auction value', value: formatINR(league.totalSpend), icon: IndianRupee },
-    completed.length > 0 && { label: 'Matches played', value: String(completed.length), icon: Swords },
-  ].filter((m): m is { label: string; value: string; icon: typeof Users } => !!m);
+  // Only figures the tournament actually has — never a placeholder zero
+  const metrics = ([
+    hub.teams.length > 0 && { label: 'Teams', value: hub.teams.length },
+    league.registeredPlayers > 0 && { label: 'Players registered', value: league.registeredPlayers },
+    league.soldPlayers.length > 0 && { label: 'Players sold', value: league.soldPlayers.length },
+    league.totalSpend > 0 && { label: 'Auction value', value: formatINR(league.totalSpend) },
+    completed.length > 0 && { label: 'Matches played', value: completed.length, of: `of ${hub.matches.length}` },
+  ] as (ScoreItem | false)[]).filter((m): m is ScoreItem => !!m);
 
   const shown = PRIORITY[hub.status].filter((b) => blocks[b]);
 
   return (
     <>
-      <HubHero hub={hub} url={tournamentUrl(slug)} actions={heroActions(hub)} pulsing={liveMatches.length > 0} />
+      <HubHero
+        hub={hub}
+        url={tournamentUrl(slug)}
+        actions={heroActions(hub)}
+        pulsing={liveMatches.length > 0}
+        light={hub.champion?.colorHex ?? (hub.status.startsWith('auction') ? topBuyTeam?.colorHex : null)}
+        spotlight={spotlight}
+        scoreboard={<ScoreStrip label="Tournament in numbers" items={metrics} />}
+      />
 
-      {metrics.length > 0 && (
-        <section aria-label="Tournament in numbers" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {metrics.map((m) => <MetricTile key={m.label} label={m.label} value={m.value} icon={m.icon} />)}
-        </section>
-      )}
-
-      <div className="mt-8 space-y-10">
+      <div className="mt-12 space-y-14">
         {shown.map((b) => <div key={b}>{blocks[b]}</div>)}
         {hub.status === 'upcoming' && hub.teams.length === 0 && hub.matches.length === 0 && (
           <EmptyState icon={ShieldCheck} title="Teams and fixtures are on their way">

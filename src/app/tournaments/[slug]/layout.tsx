@@ -6,6 +6,8 @@ import { hubAddressForLeagueId, loadTournament, overviewDescription } from '@/li
 import HubNav from '@/components/tournament/HubNav';
 import ShareTournament from '@/components/tournament/ShareTournament';
 import { HubFooter, shareMessage } from '@/components/tournament/HubChrome';
+import { displayBroadcast } from '@/components/broadcast/font';
+import '@/components/broadcast/broadcast.css';
 
 /**
  * Every `/tournaments/{slug}/*` page: the tournament's own navigation above,
@@ -62,7 +64,8 @@ export default async function TournamentLayout({
   const firstFixture = hub.matches.find((m) => m.matchDate)?.matchDate ?? null;
 
   return (
-    <div className="pb-2">
+    // The match-broadcast look of the app's league screens: its display face and `tm-*` classes
+    <div className={`broadcast-scope ${displayBroadcast.variable} pb-2`}>
       <JsonLd
         data={[
           sportsEventSchema({

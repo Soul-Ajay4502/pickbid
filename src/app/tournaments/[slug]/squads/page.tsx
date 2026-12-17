@@ -62,11 +62,15 @@ export default async function SquadsPage({ params }: Params) {
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {hub.teams.map((team) => (
-            <section key={team.id} id={team.slug} aria-labelledby={`${team.slug}-name`} className="scroll-mt-32 rounded-2xl border border-border bg-card">
-              <header className="flex items-center gap-3 border-b border-border px-4 py-3">
-                <TeamCrest name={team.name} color={team.colorHex} size={36} />
+            <section key={team.id} id={team.slug} aria-labelledby={`${team.slug}-name`} className="scroll-mt-32 overflow-hidden rounded-2xl border border-border bg-card">
+              <header className="flex items-center gap-3 border-b border-border px-4 py-3.5"
+                style={{
+                  background: `linear-gradient(to right, color-mix(in srgb, ${team.colorHex} 22%, transparent), transparent 70%)`,
+                  boxShadow: `inset 4px 0 0 ${team.colorHex}`,
+                }}>
+                <TeamCrest name={team.name} color={team.colorHex} size={44} />
                 <div className="min-w-0 flex-1">
-                  <h2 id={`${team.slug}-name`} className="truncate font-black tracking-tight">
+                  <h2 id={`${team.slug}-name`} className="tm-display truncate text-2xl uppercase">
                     {teamLinks ? <Link href={tournamentPath(slug, 'teams', team.slug)} className="hover:text-primary">{team.name}</Link> : team.name}
                   </h2>
                   <p className="text-xs text-muted-foreground">

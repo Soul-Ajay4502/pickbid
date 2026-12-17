@@ -1,4 +1,4 @@
-import { Gavel, IndianRupee, TrendingUp, UserX, Users } from 'lucide-react';
+import { Gavel } from 'lucide-react';
 import { formatINR } from '@/lib/utils';
 import { formatAuctionTime, tournamentTitle } from '@/lib/tournament';
 import { hubMetadata, requireTournament, tournamentPageMetadata } from '@/lib/tournamentHub';
@@ -7,7 +7,7 @@ import {
   EmptyState,
   HubPageHeader,
   LeaderList,
-  MetricTile,
+  ScoreStrip,
   PlayerAvatar,
   StatusBadge,
   TeamDot,
@@ -65,12 +65,12 @@ export default async function AuctionPage({ params }: Params) {
         </div>
       ) : (
         <>
-          <section aria-label="Auction in numbers" className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <MetricTile label="Players sold" value={String(soldPlayers.length)} icon={Users} />
-            <MetricTile label="Unsold" value={String(unsoldPlayers.length)} icon={UserX} />
-            <MetricTile label="Total value" value={formatINR(totalSpend)} icon={IndianRupee} hint={average > 0 ? `Average ${formatINR(average)}` : undefined} />
-            {top ? <MetricTile label="Highest buy" value={formatINR(top.soldPrice ?? 0)} icon={TrendingUp} hint={`${top.name}${top.teamId && teamById.get(top.teamId) ? ` → ${teamById.get(top.teamId)!.name}` : ''}`} /> : null}
-          </section>
+          <ScoreStrip label="Auction in numbers" className="mt-4" items={[
+            { label: 'Players sold', value: soldPlayers.length },
+            { label: 'Unsold', value: unsoldPlayers.length },
+            { label: 'Total value', value: formatINR(totalSpend), of: average > 0 ? `avg ${formatINR(average)}` : undefined },
+            ...(top ? [{ label: 'Highest buy', value: formatINR(top.soldPrice ?? 0), of: top.name }] : []),
+          ]} />
 
           {soldPlayers.length > 0 && (
             <ContentSection id="highlights" title="Highlights" className="mt-8">
@@ -112,7 +112,7 @@ export default async function AuctionPage({ params }: Params) {
                           <td className="px-3 py-2">
                             {team ? <span className="flex min-w-0 items-center gap-2"><TeamDot color={team.colorHex} /><span className="truncate">{team.name}</span></span> : '—'}
                           </td>
-                          <td className="px-4 py-2 text-right font-black tabular-nums text-primary">{formatINR(p.soldPrice ?? 0)}</td>
+                          <td className="px-4 py-2 text-right"><span className="tm-display text-lg tabular-nums">{formatINR(p.soldPrice ?? 0)}</span></td>
                         </tr>
                       );
                     })}

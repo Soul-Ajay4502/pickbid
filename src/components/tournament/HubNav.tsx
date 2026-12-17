@@ -60,16 +60,18 @@ export default function HubNav({
             // eslint-disable-next-line @next/next/no-img-element
             <img src={cloudinaryImage(logoUrl, { w: 56, h: 56, mode: 'fit' })} alt="" width={28} height={28} className="h-7 w-7 rounded-lg object-contain" />
           ) : null}
-          <span className="max-w-40 truncate text-sm font-black tracking-tight">{title}</span>
+          <span className="tm-display max-w-44 truncate text-lg uppercase">{title}</span>
         </Link>
-        <div ref={strip} className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div ref={strip} className="flex min-w-0 flex-1 items-center gap-0.5 self-stretch overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {items.map((item) => {
             const current = active(item.href);
             return (
               <Link key={item.href} href={item.href} aria-current={current ? 'page' : undefined}
                 className={cn(
-                  'relative inline-flex h-9 shrink-0 items-center rounded-lg px-3 text-sm font-semibold transition-colors',
-                  current ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                  'relative inline-flex h-12 shrink-0 items-center px-3 text-sm font-semibold transition-colors',
+                  // The active tab sits on a slanted bar, like a broadcast's section marker
+                  'after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:-skew-x-12 after:bg-primary after:transition-transform after:duration-300',
+                  current ? 'text-foreground after:scale-x-100' : 'text-muted-foreground after:scale-x-0 hover:text-foreground',
                 )}>
                 {item.label}
               </Link>

@@ -26,11 +26,11 @@ export default function Countdown({ target, fallback, doneLabel }: { target: str
     { value: left % 60, label: 'Secs' },
   ];
   return (
-    <div className="flex gap-2" role="timer" aria-label={fallback}>
+    <div className="grid grid-cols-4 gap-1.5" role="timer" aria-label={fallback}>
       {parts.map((p) => (
-        <div key={p.label} className="min-w-14 rounded-xl border border-border bg-background/70 px-2 py-2 text-center">
-          <p className="text-2xl font-black tabular-nums text-foreground">{p.label === 'Days' ? p.value : pad(p.value)}</p>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{p.label}</p>
+        <div key={p.label} className="min-w-16 overflow-hidden rounded-lg border border-border bg-card text-center">
+          <p className="tm-display px-2 pb-1 pt-2.5 text-4xl tabular-nums text-foreground">{p.label === 'Days' ? p.value : pad(p.value)}</p>
+          <p className="bg-muted/60 py-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{p.label}</p>
         </div>
       ))}
     </div>
