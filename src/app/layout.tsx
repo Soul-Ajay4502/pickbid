@@ -43,6 +43,9 @@ const geistMono = Geist_Mono({
  * `GOOGLE_SITE_VERIFICATION` keeps the older `pickbid.vercel.app` property
  * verified alongside it — the Change of Address tool needs both.
  */
+/** AdSense publisher id: public by design, it sits in every page's HTML. */
+const ADSENSE_CLIENT = 'ca-pub-2961506807831464';
+
 const GOOGLE_SITE_VERIFICATION = [
   ...new Set(
     [
@@ -104,7 +107,7 @@ export const metadata: Metadata = {
     'mobile-web-app-capable': 'yes',
     // AdSense site ownership. Public by design, like the Search Console token,
     // and must stay in every page's HTML or AdSense un-verifies the site.
-    'google-adsense-account': 'ca-pub-2961506807831464',
+    'google-adsense-account': ADSENSE_CLIENT,
   },
   verification: { google: GOOGLE_SITE_VERIFICATION },
 };
@@ -157,6 +160,14 @@ export default function RootLayout({
           }}
         />
         <JsonLd data={siteJsonLd} />
+        {/* A plain async tag, not next/script: AdSense rejects the
+            data-nscript attribute next/script adds. Async, so it never
+            blocks the first paint. */}
+        <script
+          async
+          src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${ADSENSE_CLIENT}`}
+          crossOrigin="anonymous"
+        />
       </head>
       <body className="min-h-full flex flex-col bg-background text-foreground selection:bg-green-500/25 selection:text-green-100">
         <Providers>
