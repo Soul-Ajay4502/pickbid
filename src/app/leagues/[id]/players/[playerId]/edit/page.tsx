@@ -24,9 +24,8 @@ export default function EditPlayerPage() {
         const token = typeof window !== 'undefined'
           ? localStorage.getItem(`creator_player_${playerId}`)
           : null;
-        const qs = token ? `?creatorToken=${encodeURIComponent(token)}` : '';
         const [playerRes, leagueRes] = await Promise.all([
-          fetch(`/api/leagues/${id}/players/${playerId}${qs}`),
+          fetch(`/api/leagues/${id}/players/${playerId}`, { headers: token ? { 'X-Card-Token': token } : undefined }),
           fetch(`/api/leagues/${id}`),
         ]);
 

@@ -37,11 +37,29 @@ function memoryHit(key: string, windowMs: number): number {
   return entry.count;
 }
 
-/** The caller's IP as Vercel reports it. Vercel sets these, so a client can't. */
+/**
+ * The caller's IP as Vercel reports it — Vercel sets these, so a client can't.
+ * An IPv6 address is cut to its /64: one phone or home line is handed a whole
+ * /64, so keyed by full address it could take a fresh limit per request.
+ */
 export function clientIp(request: NextRequest): string {
-  return request.headers.get('x-real-ip')
+  const ip = request.headers.get('x-real-ip')
     || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
     || 'unknown';
+  // An IPv4 address written as IPv6 ("::ffff:1.2.3.4") is still one IPv4 caller
+  const mappedV4 = ip.match(/:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mappedV4) return mappedV4[1];
+  return ip.includes(':') ? ipv6Prefix64(ip) : ip;
+}
+
+/** "2001:db8:1:2:aa:bb:cc:dd" or "2001:db8:1::5" → "2001:db8:1:0::/64". */
+function ipv6Prefix64(ip: string): string {
+  const [head, tail] = ip.split('%')[0].split('::');
+  const left = head ? head.split(':') : [];
+  const right = tail === undefined ? [] : tail ? tail.split(':') : [];
+  const zeros = tail === undefined ? [] : Array(Math.max(0, 8 - left.length - right.length)).fill('0');
+  const full = [...left, ...zeros, ...right];
+  return `${full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, '')).join(':')}::/64`;
 }
 
 /**

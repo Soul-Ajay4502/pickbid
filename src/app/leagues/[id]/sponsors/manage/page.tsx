@@ -80,7 +80,7 @@ export default function ManageSponsorsPage() {
   return (
     <div className={`broadcast-scope ${displayBroadcast.variable}`}>
       {/* The stage stays night in both themes, like the wall it stands for */}
-      <header className="sponsor-stage">
+      <header className="night-stage">
         <div className="relative mx-auto max-w-5xl px-4 pb-6 pt-5 sm:px-6 sm:pb-8">
           <Link href={`/leagues/${id}`}
             className="group inline-flex items-center gap-1.5 text-sm font-medium text-white/65 transition-colors hover:text-white">

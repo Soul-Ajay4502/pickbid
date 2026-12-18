@@ -15,7 +15,10 @@ cloudinary.config({
 export async function uploadToCloudinary(buffer: Buffer, folder: string): Promise<string> {
   return new Promise<string>((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
-      { folder, resource_type: 'image' },
+      // The upload route checks the type the browser declared, which a script
+      // can set to anything; Cloudinary checks the bytes, so an SVG (script it
+      // would serve from a host we trust) is refused here whatever it claims.
+      { folder, resource_type: 'image', allowed_formats: ['jpg', 'png', 'webp', 'gif', 'avif'] },
       (error: Error | undefined, result: UploadApiResponse | undefined) => {
         if (error || !result) reject(error ?? new Error('Cloudinary upload failed'));
         else resolve(result.secure_url);

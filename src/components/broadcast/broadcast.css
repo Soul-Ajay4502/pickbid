@@ -164,10 +164,11 @@
   to { transform: rotate(calc(var(--tilt) + 5deg)); }
 }
 
-/* Sponsors manage page: a night stage in both themes, since it stands for
-   the wall on the projector — gold thrown up from below, two floodlight beams. */
+/* A night stage, dark in both themes: the header of the Sponsors page (it
+   stands for the wall on the projector) and of the public registration form.
+   Gold thrown up from below, two floodlight beams. */
 @layer components {
-  .sponsor-stage {
+  .night-stage {
     position: relative;
     overflow: hidden;
     color: #f5f5f5;
@@ -176,8 +177,8 @@
       radial-gradient(80% 80% at 50% 0%, rgb(22 163 74 / 0.2), transparent),
       #05091c;
   }
-  .sponsor-stage::before,
-  .sponsor-stage::after {
+  .night-stage::before,
+  .night-stage::after {
     content: '';
     position: absolute;
     top: -3rem;
@@ -187,8 +188,8 @@
     background: linear-gradient(to bottom, rgb(255 255 255 / 0.1), transparent 80%);
     clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
   }
-  .sponsor-stage::before { left: 12%; transform: rotate(-18deg); }
-  .sponsor-stage::after { right: 12%; transform: rotate(18deg); }
+  .night-stage::before { left: 12%; transform: rotate(-18deg); }
+  .night-stage::after { right: 12%; transform: rotate(18deg); }
 
   /* A sponsor without a logo: striped, so it stands out as the one to fix */
   .sponsor-no-logo {

@@ -87,6 +87,11 @@ interface PlayerFormProps {
    * the photo column and the photo is picked with a button under it.
    */
   renderPreview?: (draft: CardDraft) => ReactNode;
+  /**
+   * Leave out the form's own submit buttons, for a page that draws its own
+   * (with `form={formId}`), such as a bar pinned to the bottom of a phone.
+   */
+  hideSubmit?: boolean;
 }
 
 const BATTING_TYPES: Player['battingType'][] = ['Right-Hand Bat', 'Left-Hand Bat'];
@@ -117,6 +122,7 @@ export default function PlayerForm({
   layout = 'stacked',
   formId,
   renderPreview,
+  hideSubmit = false,
 }: PlayerFormProps) {
   const [name, setName] = useState(initial?.name ?? '');
   const [email, setEmail] = useState(initial?.email ?? '');
@@ -734,7 +740,7 @@ export default function PlayerForm({
               {displaySrc && removePhotoButton}
             </div>
           )}
-          <div className="hidden lg:block">{submitButton}</div>
+          {!hideSubmit && <div className="hidden lg:block">{submitButton}</div>}
         </div>
 
         <div className="space-y-4">
@@ -758,7 +764,7 @@ export default function PlayerForm({
           </div>
           {idProofSection}
           {paymentSection}
-          <div className="lg:hidden">{submitButton}</div>
+          {!hideSubmit && <div className="lg:hidden">{submitButton}</div>}
         </div>
         {photoInput}
       </form>

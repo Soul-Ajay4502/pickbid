@@ -50,6 +50,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ url });
   } catch (error) {
+    // Cloudinary answers 400 for a file whose real format isn't an allowed image
+    if ((error as { http_code?: number } | null)?.http_code === 400) {
+      return NextResponse.json({ error: 'Only image uploads are allowed' }, { status: 415 });
+    }
     console.error('Upload error:', error);
     return NextResponse.json({ error: 'Upload failed' }, { status: 500 });
   }

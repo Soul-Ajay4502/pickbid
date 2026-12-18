@@ -4,13 +4,12 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
-import PlayerForm, { type CardDraft, type PlayerFormData } from '@/components/PlayerForm';
-import PlayerCard from '@/components/PlayerCard';
-import { CARD_H, CARD_W } from '@/components/player-card/shared';
+import PlayerForm, { type PlayerFormData } from '@/components/PlayerForm';
+import CardDraftPreview from '@/components/CardDraftPreview';
 import { displayBroadcast } from '@/components/broadcast/font';
 import PlayerSearchPicker, { type SearchPick } from '@/components/PlayerSearchPicker';
 import { generateToken, sanitizeFolder, uploadFile } from '@/lib/utils';
-import type { LeagueWithPlayers, UserProfile, Player } from '@/lib/types';
+import type { LeagueWithPlayers, UserProfile } from '@/lib/types';
 import { toast } from 'sonner';
 import { useLeagueScroller } from '@/components/league/LeagueChrome';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
@@ -350,7 +349,7 @@ function NewPlayerPageInner() {
           layout="grid"
           formId={FORM_ID}
           renderPreview={(draft) => (
-            <CardPreview draft={draft} league={league} placeholderName={isCreatorMode ? 'Player Name' : profile?.name || 'Your Name'} />
+            <CardDraftPreview draft={draft} league={league} placeholderName={isCreatorMode ? 'Player Name' : profile?.name || 'Your Name'} />
           )}
           initial={initialValues()}
           showPaymentProof={!!league?.paymentProofRequired}
@@ -375,46 +374,6 @@ function BackLink({ leagueId }: { leagueId: string }) {
       className="group inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
       <ArrowLeft className="size-4 transition-transform group-hover:-translate-x-0.5" />Back to League
     </Link>
-  );
-}
-
-/**
- * The league's own card — its style and colours — drawn from the form as it
- * stands, so what you see is what goes in the grid. Scaled from the card's
- * fixed 340px to fit the column.
- */
-function CardPreview({ draft, league, placeholderName }: { draft: CardDraft; league: LeagueWithPlayers | null; placeholderName: string }) {
-  const player: Player = {
-    id: 'preview',
-    leagueId: league?.id ?? 'preview',
-    name: draft.name.trim() || placeholderName,
-    photo: draft.photo,
-    battingType: draft.battingType,
-    bowlingType: draft.bowlingType,
-    role: draft.role,
-    isWicketKeeper: draft.isWicketKeeper,
-    creatorTokenHash: '',
-    // The card prints its season from this, so a new card reads as this year's
-    createdAt: new Date().toISOString(),
-  };
-  return (
-    <figure aria-label="Card preview" className="shrink-0 self-start lg:self-center">
-      <div className="[--s:0.32] sm:[--s:0.38] lg:[--s:0.705]"
-        style={{ width: `calc(${CARD_W}px * var(--s))`, height: `calc(${CARD_H}px * var(--s))` }}>
-        <div className="drop-shadow-[0_24px_40px_rgb(0_0_0/0.35)]"
-          style={{ width: CARD_W, height: CARD_H, transform: 'scale(var(--s))', transformOrigin: 'top left' }}>
-          <PlayerCard
-            player={player}
-            templateId={league?.templateId}
-            cardStyle={league?.cardStyle}
-            leagueName={league?.name}
-            conductedBy={league?.conductedBy}
-            logoUrl={league?.logoUrl}
-            pdfMode
-          />
-        </div>
-      </div>
-    </figure>
   );
 }
 

@@ -20,7 +20,13 @@ export function isTrustedImageUrl(url: unknown): url is string {
   if (typeof url !== 'string' || url.length > MAX_IMAGE_URL_LENGTH) return false;
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'https:' && !parsed.username && !parsed.password && TRUSTED_IMAGE_HOST.test(parsed.hostname);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || !TRUSTED_IMAGE_HOST.test(parsed.hostname)) return false;
+    // res.cloudinary.com serves every Cloudinary account, so the host alone
+    // would let a card show an image a stranger hosts and can swap at will.
+    // The cloud name is server-only, so a form skips this; the server, which
+    // writes and fetches these URLs, always checks it.
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME;
+    return !cloud || parsed.hostname !== 'res.cloudinary.com' || parsed.pathname.startsWith(`/${cloud}/`);
   } catch {
     return false;
   }

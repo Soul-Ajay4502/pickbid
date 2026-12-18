@@ -2425,18 +2425,22 @@ export async function cleanupImages(urls: Array<string | null | undefined>): Pro
 
   await Promise.allSettled(
     candidates.map(async (url) => {
-      const [playerRefs, profileRefs, idRefs, payRefs, logoRefs, officialRefs, sponsorRefs] = await Promise.all([
-        PlayerModel.count({ where: { photo: url } }),
-        UserModel.count({ where: { photo: url } }),
-        UserModel.count({ where: { idProofUrl: url } }),
-        PlayerModel.count({ where: { paymentProofUrl: url } }),
-        LeagueModel.count({ where: { logoUrl: url } }),
-        TeamOfficialModel.count({ where: { photo: url } }),
-        SponsorModel.count({ where: { logoUrl: url } }),
-      ]);
-      if (playerRefs + profileRefs + idRefs + payRefs + logoRefs + officialRefs + sponsorRefs === 0) {
-        await deleteFromCloudinary(url);
-      }
+      // Every column that can hold an uploaded image must be listed here. An
+      // anonymous card holder can set their card's photo to any of our URLs
+      // and then replace it, so a column missing from this check is one whose
+      // images a stranger can delete — a league's hub cover, a chat picture.
+      const [{ used }] = await sequelize.query<{ used: boolean }>(
+        `SELECT EXISTS (SELECT 1 FROM players WHERE photo = :url OR payment_proof_url = :url)
+             OR EXISTS (SELECT 1 FROM users WHERE photo = :url OR id_proof_url = :url)
+             OR EXISTS (SELECT 1 FROM leagues WHERE logo_url = :url OR cover_url = :url)
+             OR EXISTS (SELECT 1 FROM team_officials WHERE photo = :url)
+             OR EXISTS (SELECT 1 FROM sponsors WHERE logo_url = :url)
+             OR EXISTS (SELECT 1 FROM conversations WHERE photo = :url)
+             OR EXISTS (SELECT 1 FROM messages WHERE attachment_url = :url OR card->>'photo' = :url)
+             OR EXISTS (SELECT 1 FROM broadcasts WHERE attachment_url = :url) AS used`,
+        { replacements: { url }, type: QueryTypes.SELECT },
+      );
+      if (!used) await deleteFromCloudinary(url);
     })
   );
 }

@@ -86,7 +86,9 @@ export async function GET(
     if (!player || !league || player.leagueId !== id) {
       return NextResponse.json({ error: 'Player not found' }, { status: 404 });
     }
-    const token = request.nextUrl.searchParams.get('creatorToken');
+    // A header, not the query string: URLs are written to request logs, and
+    // this token is all it takes to edit or delete the card
+    const token = request.headers.get('x-card-token');
     const access = await resolveCardAccess(league, player, token);
     // Closed roster: someone else's card is not just redacted, it's withheld —
     // a 404 matching the one a non-existent card gets, so this endpoint can't be
@@ -303,7 +305,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Player not found' }, { status: 404 });
     }
 
-    const token = request.nextUrl.searchParams.get('creatorToken');
+    // A header, not the query string: URLs are written to request logs, and
+    // this token is all it takes to edit or delete the card
+    const token = request.headers.get('x-card-token');
     const access = await resolveCardAccess(league, player, token);
     // With `playersCanDeleteCards` off, holding the card's creatorToken stops
     // being enough: only the league's organizers can withdraw a card. Distinct

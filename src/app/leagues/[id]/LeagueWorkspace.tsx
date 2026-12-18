@@ -400,8 +400,10 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
     try {
       // Proves card ownership to the API when the deleter isn't the league creator
       const token = localStorage.getItem(`creator_player_${playerId}`);
-      const qs = token ? `?creatorToken=${encodeURIComponent(token)}` : '';
-      const res = await fetch(`/api/leagues/${id}/players/${playerId}${qs}`, { method: 'DELETE' });
+      const res = await fetch(`/api/leagues/${id}/players/${playerId}`, {
+        method: 'DELETE',
+        headers: token ? { 'X-Card-Token': token } : undefined,
+      });
       if (!res.ok) {
         // The league may have card deletion switched off — say which it is
         const body = await res.json().catch(() => null);

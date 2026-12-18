@@ -111,15 +111,19 @@ a per-card `creatorToken`, so anyone holding a join link can add a card without
 signing in. Do not add session gating to
 [api/leagues/[id]/players](src/app/api/leagues/[id]/players/route.ts) or
 [api/upload](src/app/api/upload/route.ts). Both are limited per IP instead
-(`withinRateLimit`, [rateLimit.ts](src/lib/rateLimit.ts)); organizers adding
-cards are exempt from the registration limit.
+(`withinRateLimit`, [rateLimit.ts](src/lib/rateLimit.ts); an IPv6 caller counts
+as its /64), and anonymous registration is also capped per league; organizers
+adding cards are exempt from both.
 
 **A `creatorToken` never leaves the browser that made it.** It is the only
 thing an anonymous card holder needs to edit or delete a card, and rosters go to
 everyone in the league and the `/watch` crowd. So `toPlayer` maps only its
 SHA-256, `creatorTokenHash` (`cardTokenHash` in store.ts), and a browser
 recognises its own cards by hashing the tokens it kept (`hashCardToken` in
-utils.ts). Never put the raw token on `Player` or any response. The player PUT
+utils.ts). Never put the raw token on `Player` or any response, or in a URL —
+the card GET and DELETE take it as an `X-Card-Token` header, since URLs land in
+request logs. The POST requires 32+ characters (clients send a random UUID),
+because the hash is public and a short token could be guessed from it. The player PUT
 re-checks a card holder's fields with `playerFieldsError`
 ([playerFields.ts](src/lib/playerFields.ts)), the same rules the POST applies.
 
@@ -683,7 +687,11 @@ address. The helper accepts only `isTrustedImageUrl` hosts
 ([imageUrl.ts](src/lib/imageUrl.ts): our Cloudinary and Google avatars, the
 same pair as `next.config.ts`), refuses redirects, and caps time and bytes.
 A new image field is validated with `isTrustedImageUrl` where it is written,
-too.
+too — on the server it accepts only our own Cloudinary cloud, since
+`res.cloudinary.com` serves every account. And add the column to the in-use
+query in `cleanupImages` (store.ts): an anonymous card holder can point their
+photo at any of our URLs and then replace it, so an image column that query
+misses is one whose images a stranger can delete.
 
 ## Database changes
 

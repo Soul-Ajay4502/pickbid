@@ -11,9 +11,10 @@ import RegisterForm from './RegisterForm';
  * their own card. It posts to the same anonymous players POST as everything
  * else, so every rule there (photo, duplicates, closed registration) applies.
  *
- * Rendered here rather than fetched by the client: the form needs four
- * scalars, not the league GET's whole roster, and deciding which screen to show
- * on the server means a closed or ID-gated league never flashes the form first.
+ * Rendered here rather than fetched by the client: the form needs a few of
+ * the league's own scalars (its card design among them), not the league GET's
+ * whole roster, and deciding which screen to show on the server means a
+ * closed or ID-gated league never flashes the form first.
  */
 export default async function RegisterPage({
   params,
@@ -67,8 +68,10 @@ export default async function RegisterPage({
 
   return (
     <RegisterForm
-      leagueId={id}
-      leagueName={league.name}
+      league={{
+        id, name: league.name, templateId: league.templateId, cardStyle: league.cardStyle,
+        conductedBy: league.conductedBy, logoUrl: league.logoUrl,
+      }}
       paymentProofRequired={league.paymentProofRequired}
       canViewLeague={canViewLeague}
     />

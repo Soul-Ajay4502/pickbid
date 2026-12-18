@@ -58,6 +58,12 @@ export async function POST(
     if (!isOrganizer && !(await withinRateLimit('register', clientIp(request), 60, 10 * 60))) {
       return NextResponse.json(RATE_LIMITED, { status: 429 });
     }
+    // And per league, whoever is asking: a roster can't be flooded from many
+    // addresses at once, and the duplicate check below can't be used to walk a
+    // list of phone numbers against one league. A real drive is far below this.
+    if (!isOrganizer && !(await withinRateLimit('register-league', id, 300, 10 * 60))) {
+      return NextResponse.json(RATE_LIMITED, { status: 429 });
+    }
 
     const body = await request.json();
     const { name, photo, battingType, bowlingType, role, isWicketKeeper, contactNumber, paymentProofUrl, creatorToken, email, sourcePlayerId, confirmDuplicate } = body;
@@ -69,7 +75,10 @@ export async function POST(
     if (fieldsError) {
       return NextResponse.json({ error: fieldsError }, { status: 400 });
     }
-    if (typeof creatorToken !== 'string' || creatorToken.length < 8 || creatorToken.length > 128) {
+    // The token alone unlocks the card, and its unsalted hash goes out with
+    // the roster, so it must be too long to guess from that hash. Every client
+    // sends a random UUID (36 characters).
+    if (typeof creatorToken !== 'string' || creatorToken.length < 32 || creatorToken.length > 128) {
       return NextResponse.json({ error: 'Invalid creator token' }, { status: 400 });
     }
     // No card without a photo — a player joining and an organizer adding one
@@ -145,7 +154,9 @@ export async function POST(
           ? isOrganizer
             ? `${duplicate.name} is already in this league with this phone number.`
             : 'A player with this phone number is already in this league.'
-          : `A player named ${duplicate.name} is already in this league.`;
+          : isOrganizer
+            ? `A player named ${duplicate.name} is already in this league.`
+            : 'A player with this name is already in this league.';
         return NextResponse.json({ error, duplicate: duplicate.reason }, { status: 409 });
       }
     }
