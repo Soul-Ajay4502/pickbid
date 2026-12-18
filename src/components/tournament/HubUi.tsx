@@ -53,7 +53,25 @@ export function teamInitials(name: string): string {
   return words.slice(0, 3).map((w) => w[0]).join('').toUpperCase();
 }
 
-export function TeamCrest({ name, color, size = 40, className }: { name: string; color: string; size?: number; className?: string }) {
+export function TeamCrest({ name, color, logo, size = 40, className }: {
+  name: string;
+  color: string;
+  /** The team's uploaded logo; drawn on white (logos are made for light paper), ringed in the team colour. */
+  logo?: string | null;
+  size?: number;
+  className?: string;
+}) {
+  if (logo) {
+    return (
+      <span aria-hidden="true"
+        className={cn('inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white', className)}
+        style={{ width: size, height: size, boxShadow: `0 6px 18px -6px ${color}99, inset 0 0 0 2px ${color}` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={cloudinaryImage(logo, { w: size * 2, h: size * 2, mode: 'fit' })} alt="" width={size} height={size}
+          className="size-[82%] object-contain" />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"
@@ -325,8 +343,8 @@ export function MatchCard({
   className?: string;
 }) {
   const sides = [
-    { id: match.team1Id, name: match.team1Name, color: match.team1Color, score: sideScore(match, 1) },
-    { id: match.team2Id, name: match.team2Name, color: match.team2Color, score: sideScore(match, 2) },
+    { id: match.team1Id, name: match.team1Name, color: match.team1Color, logo: match.team1Logo, score: sideScore(match, 1) },
+    { id: match.team2Id, name: match.team2Name, color: match.team2Color, logo: match.team2Logo, score: sideScore(match, 2) },
   ];
   const live = match.status === 'live';
   const done = match.status === 'completed';
@@ -366,7 +384,7 @@ export function MatchCard({
               className="flex items-center gap-3 rounded-lg py-1 pl-1.5 pr-1.5"
               style={won ? { background: `linear-gradient(to right, color-mix(in srgb, ${s.color} 18%, transparent), transparent 75%)` } : undefined}>
               <span aria-hidden="true" className="h-8 w-1 shrink-0 -skew-x-12 rounded-[1px]" style={{ background: s.color }} />
-              <TeamCrest name={s.name} color={s.color} size={32} className="rounded-lg" />
+              <TeamCrest name={s.name} color={s.color} logo={s.logo} size={32} className="rounded-lg" />
               <span className={cn('min-w-0 flex-1 truncate text-[15px] font-bold', lost && 'text-muted-foreground')}>
                 {s.name}
               </span>
@@ -497,7 +515,7 @@ export function StandingsTable({
                 </td>
                 <th scope="row" className="px-2 sm:px-3 py-3 text-left font-semibold">
                   <Link href={tournamentPath(slug, 'teams', t.slug)} className="flex min-w-0 items-center gap-2.5 hover:text-primary">
-                    <TeamCrest name={t.name} color={t.colorHex} size={28} className="rounded-lg" />
+                    <TeamCrest name={t.name} color={t.colorHex} logo={t.logoUrl} size={28} className="rounded-lg" />
                     <span className="truncate font-bold">{t.name}</span>
                   </Link>
                 </th>
