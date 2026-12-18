@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getTeams, getPlayers, createTeam, updateTeam, deleteTeam } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
 import { logLeagueActivity } from '@/lib/activityLog';
+import { isTrustedImageUrl } from '@/lib/imageUrl';
+
+const LOGO_ERROR = 'The logo must be an image uploaded to Pickbid';
 
 export async function GET(
   _req: NextRequest,
@@ -21,8 +24,11 @@ export async function POST(
     const access = await requireLeagueManager(id);
     const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
-    const { name, colorHex, budget, maxPlayers } = await request.json();
+    const { name, colorHex, budget, maxPlayers, logoUrl } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
+    if (logoUrl != null && logoUrl !== '' && !isTrustedImageUrl(logoUrl)) {
+      return NextResponse.json({ error: LOGO_ERROR }, { status: 400 });
+    }
     const squadSize = maxPlayers === undefined ? 11 : Number(maxPlayers);
     if (!Number.isInteger(squadSize) || squadSize < 1 || squadSize > 100) {
       return NextResponse.json({ error: 'maxPlayers must be a whole number between 1 and 100' }, { status: 400 });
@@ -34,6 +40,7 @@ export async function POST(
       colorHex: colorHex ?? '#22c55e',
       budget: budget ?? 10000000,
       maxPlayers: league.maxSquadSize ?? squadSize,
+      logoUrl: logoUrl || null,
     });
     logLeagueActivity(access, 'league.team_added', team.name);
     return NextResponse.json(team, { status: 201 });
@@ -53,19 +60,26 @@ export async function PATCH(
   if (error !== null) return NextResponse.json({ error }, { status });
 
   try {
-    const { teamId, name, colorHex, budget, maxPlayers } = await request.json();
+    const { teamId, name, colorHex, budget, maxPlayers, logoUrl } = await request.json();
     if (!teamId) return NextResponse.json({ error: 'teamId required' }, { status: 400 });
     const [teams, players] = await Promise.all([getTeams(id), getPlayers(id)]);
     const current = teams.find((t) => t.id === teamId);
     if (!current) return NextResponse.json({ error: 'Team not found' }, { status: 404 });
 
-    const patch: { name?: string; colorHex?: string; budget?: number; maxPlayers?: number } = {};
+    const patch: { name?: string; colorHex?: string; budget?: number; maxPlayers?: number; logoUrl?: string | null } = {};
     if (typeof name === 'string') {
       const trimmed = name.trim().slice(0, 80);
       if (!trimmed) return NextResponse.json({ error: 'Name required' }, { status: 400 });
       patch.name = trimmed;
     }
     if (typeof colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorHex)) patch.colorHex = colorHex;
+    // Null or '' removes the logo; anything else must be one of our uploads
+    if (logoUrl !== undefined) {
+      if (logoUrl !== null && logoUrl !== '' && !isTrustedImageUrl(logoUrl)) {
+        return NextResponse.json({ error: LOGO_ERROR }, { status: 400 });
+      }
+      patch.logoUrl = logoUrl || null;
+    }
 
     // The purse and the squad size are the auction's rules for this team, so
     // they can change only while the auction still has someone to sell — once

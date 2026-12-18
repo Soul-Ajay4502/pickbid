@@ -157,7 +157,7 @@ export default function MatchesPage() {
   /** A side as shown: its team, or "Winner of M7" while it's undecided. */
   const sideOf = (teamId: string): MatchSide | null => {
     const team = teamById[teamId];
-    if (team) return { id: team.id, name: team.name, color: team.colorHex || SIDE_FALLBACK, open: false };
+    if (team) return { id: team.id, name: team.name, color: team.colorHex || SIDE_FALLBACK, logo: team.logoUrl, open: false };
     const label = openSlotLabel(teamId, numbers);
     return label ? { id: teamId, name: label, color: SIDE_FALLBACK, open: true } : null;
   };
@@ -183,6 +183,8 @@ export default function MatchesPage() {
   const activeTab: Tab = tab ?? (fixtures.length > 0 || results.length === 0 ? 'fixtures' : 'results');
   const involves = (m: Match) => !teamFilter || m.team1Id === teamFilter || m.team2Id === teamFilter;
   const listed = (activeTab === 'results' ? results : fixtures).filter(involves);
+  // One team's fixtures also list what it has played, so its whole season is on one screen
+  const teamPlayed = activeTab === 'fixtures' && teamFilter ? results.filter(involves) : [];
   const canBuild = canManage && teams.length >= 2;
 
   const renderCard = (m: Match) => {
@@ -197,6 +199,28 @@ export default function MatchesPage() {
         } : undefined} />
     );
   };
+
+  /** From the points table: that team's season, played and to play. */
+  function showTeamMatches(teamId: string) {
+    setTeamFilter(teamId);
+    setTab('fixtures');
+    requestAnimationFrame(() => document.getElementById('match-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }
+
+  const renderDays = (list: Match[]) => (
+    <div className="space-y-8">
+      {byDay(list).map((group, gi) => (
+        <div key={`${group.key}-${gi}`}>
+          <h3 className="mb-3 flex items-center gap-3">
+            <span className="tm-strap-tag tm-display bg-foreground py-1 pl-3 pr-6 text-sm uppercase text-background">{group.label}</span>
+            <span className="text-xs font-medium text-muted-foreground">{group.matches.length} {group.matches.length === 1 ? 'match' : 'matches'}</span>
+            <span aria-hidden="true" className="h-px flex-1 bg-border" />
+          </h3>
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{group.matches.map(renderCard)}</div>
+        </div>
+      ))}
+    </div>
+  );
 
   const tabs: { key: Tab; label: string; count?: number }[] = [
     { key: 'fixtures', label: 'Fixtures', count: fixtures.length },
@@ -269,7 +293,7 @@ export default function MatchesPage() {
               </section>
             )}
 
-            <section aria-label={tabs.find(t => t.key === activeTab)!.label}>
+            <section id="match-tabs" aria-label={tabs.find(t => t.key === activeTab)!.label} className="scroll-mt-4">
               <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b border-border">
                 <div role="group" aria-label="Show" className="-mb-px flex gap-5 overflow-x-auto sm:gap-8">
                   {tabs.map(t => (
@@ -294,26 +318,26 @@ export default function MatchesPage() {
               </div>
 
               {activeTab === 'table' ? (
-                <PointsTable standings={standings} matches={matches} />
-              ) : listed.length === 0 ? (
-                <p className="rounded-2xl border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
-                  {teamFilter
-                    ? `${teamById[teamFilter]?.name ?? 'This team'} has no ${activeTab === 'fixtures' ? 'fixtures left' : 'results yet'}.`
-                    : activeTab === 'fixtures' ? 'Every match has been played.' : 'No results yet — they’ll appear here as matches finish.'}
-                </p>
+                <PointsTable standings={standings} matches={matches} onSelectTeam={showTeamMatches} />
               ) : (
-                <div className="space-y-8">
-                  {byDay(listed).map((group, gi) => (
-                    <div key={`${group.key}-${gi}`}>
-                      <h3 className="mb-3 flex items-center gap-3">
-                        <span className="tm-strap-tag tm-display bg-foreground py-1 pl-3 pr-6 text-sm uppercase text-background">{group.label}</span>
-                        <span className="text-xs font-medium text-muted-foreground">{group.matches.length} {group.matches.length === 1 ? 'match' : 'matches'}</span>
-                        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+                <>
+                  {listed.length === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
+                      {teamFilter
+                        ? `${teamById[teamFilter]?.name ?? 'This team'} has no ${activeTab === 'fixtures' ? 'fixtures left' : 'results yet'}.`
+                        : activeTab === 'fixtures' ? 'Every match has been played.' : 'No results yet — they’ll appear here as matches finish.'}
+                    </p>
+                  ) : renderDays(listed)}
+                  {teamPlayed.length > 0 && (
+                    <div className="mt-10">
+                      <h3 className="tm-display mb-4 flex items-baseline gap-2 text-2xl">
+                        Played
+                        <span className="font-sans text-xs font-semibold tabular-nums text-muted-foreground">{teamPlayed.length}</span>
                       </h3>
-                      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{group.matches.map(renderCard)}</div>
+                      {renderDays(teamPlayed)}
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
             </section>
           </>

@@ -141,7 +141,7 @@ export function TeamSpending({ hub }: { hub: TournamentHub }) {
         {teams.map((t) => (
           <li key={t.id}>
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex min-w-0 items-center gap-2"><TeamCrest name={t.name} color={t.colorHex} size={24} className="rounded-md" /><span className="truncate font-semibold">{t.name}</span></span>
+              <span className="flex min-w-0 items-center gap-2"><TeamCrest name={t.name} color={t.colorHex} logo={t.logoUrl} size={24} className="rounded-md" /><span className="truncate font-semibold">{t.name}</span></span>
               <span className="tm-display shrink-0 text-lg tabular-nums">{formatINR(t.spent)}</span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-sm bg-muted">
@@ -202,7 +202,7 @@ export function ChampionBanner({ hub }: { hub: TournamentHub }) {
           <>
             <p className="mt-4 text-xs font-black uppercase tracking-[0.24em] text-(--tm-gold)">{name} champions</p>
             <div className="mt-4 flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <TeamCrest name={champion.name} color={champion.colorHex} size={72} className="rounded-2xl ring-2 ring-white/30" />
+              <TeamCrest name={champion.name} color={champion.colorHex} logo={champion.logoUrl} size={72} className="rounded-2xl ring-2 ring-white/30" />
               <p className="tm-display text-5xl uppercase wrap-anywhere sm:text-7xl">{champion.name}</p>
             </div>
           </>

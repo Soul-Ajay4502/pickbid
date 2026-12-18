@@ -7,6 +7,7 @@ import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import { inkOn } from '@/components/broadcast/inkOn';
 import ActionMenu from '@/components/teams/ActionMenu';
 import Avatar from '@/components/teams/Avatar';
+import { TeamCrest } from '@/components/tournament/HubUi';
 import { auctionLimits } from '@/lib/auctionRules';
 import { PLAYER_ROLES, type Player, type PlayerRole, type Team, type TeamOfficial } from '@/lib/types';
 import { cn, formatINR } from '@/lib/utils';
@@ -118,6 +119,18 @@ export default function TeamCard({
             />
           </div>
           <div className="min-w-0">
+            {manage ? (
+              <button type="button" onClick={manage.onEdit} title="Edit team logo" aria-label={`Edit ${team.name}'s logo`}
+                className="group relative z-10 mb-2 inline-flex cursor-pointer rounded-xl">
+                <TeamCrest name={team.name} color={team.colorHex} logo={team.logoUrl} size={44} />
+                <span aria-hidden="true"
+                  className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-white text-black shadow transition-transform group-hover:scale-110">
+                  <Pencil className="size-3" />
+                </span>
+              </button>
+            ) : team.logoUrl && (
+              <TeamCrest name={team.name} color={team.colorHex} logo={team.logoUrl} size={44} className="mb-2" />
+            )}
             <h2 className="tm-display line-clamp-2 text-4xl uppercase wrap-anywhere">
               <Link href={href} title={team.name}
                 className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">

@@ -8,6 +8,7 @@ import { displayBroadcast } from '@/components/broadcast/font';
 import Avatar from '@/components/teams/Avatar';
 import SquadPlayerCard from '@/components/teams/SquadPlayerCard';
 import TeamHero from '@/components/teams/TeamHero';
+import TeamFormDialog from '@/components/teams/TeamFormDialog';
 import AuctionChangeLogDialog from '@/components/league/AuctionChangeLogDialog';
 import { toast } from 'sonner';
 import PlayerFullView from '@/components/PlayerFullView';
@@ -43,6 +44,7 @@ export default function TeamDetailPage() {
   const [addQuery, setAddQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [editingTeam, setEditingTeam] = useState(false);
 
   const fetchData = useCallback(async () => {
     const res = await fetch(`/api/leagues/${id}`);
@@ -198,6 +200,7 @@ export default function TeamDetailPage() {
         leagueName={data.name}
         conductedBy={data.conductedBy}
         backHref={`/leagues/${id}/teams`}
+        onEditCrest={data.canManage ? () => setEditingTeam(true) : undefined}
         actions={
           <>
             {data.canManage && (
@@ -403,6 +406,23 @@ export default function TeamDetailPage() {
         </DialogContent>
       </Dialog>
 
+      {editingTeam && (
+        <TeamFormDialog
+          leagueId={id}
+          leagueName={data.name}
+          team={team}
+          teams={data.teams}
+          spent={spent}
+          squadSize={squad.length}
+          sharedSquadSize={data.maxSquadSize !== null}
+          rulesLocked={teamless.length === 0}
+          onSaved={(saved) => {
+            setEditingTeam(false);
+            setData((prev) => prev && { ...prev, teams: prev.teams.map((t) => (t.id === saved.id ? saved : t)) });
+          }}
+          onClose={() => setEditingTeam(false)}
+        />
+      )}
       {data.canManage && <AuctionChangeLogDialog leagueId={id} open={logOpen} onClose={() => setLogOpen(false)} />}
 
       {/* Full player view */}

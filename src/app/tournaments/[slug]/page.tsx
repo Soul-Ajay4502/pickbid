@@ -204,7 +204,7 @@ export default async function TournamentOverview({ params }: Params) {
           <div className="text-center lg:text-left">
             <SpotlightLabel><Trophy className="h-3.5 w-3.5" />Champions</SpotlightLabel>
             <div className="flex items-center justify-center gap-4 lg:justify-start">
-              <TeamCrest name={hub.champion.name} color={hub.champion.colorHex} size={64} className="rounded-2xl ring-2 ring-(--tm-gold)/60" />
+              <TeamCrest name={hub.champion.name} color={hub.champion.colorHex} logo={hub.champion.logoUrl} size={64} className="rounded-2xl ring-2 ring-(--tm-gold)/60" />
               <p className="tm-display min-w-0 text-4xl uppercase wrap-anywhere sm:text-5xl">{hub.champion.name}</p>
             </div>
             {matchesShown ? (
