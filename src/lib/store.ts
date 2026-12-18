@@ -1756,6 +1756,10 @@ function groupBuysByPerson(rows: TopBidRow[]): TopBidRow[][] {
  * therefore over the candidate pool, not a player's whole career — a small buy
  * that never came near the board isn't in it.
  *
+ * Cards without a photo are left out: the board is a showcase, and a strip of
+ * faceless jerseys reads as empty. Filtering before the pool `LIMIT` keeps the
+ * board full instead of shrinking it after the fact.
+ *
  * Raw SQL because the ordering key spans two tables and there is no
  * Player↔Team association to lean on; the alternative is pulling every sold
  * player into JS to rank them. Both divisor and dividend are INTEGER columns,
@@ -1778,6 +1782,7 @@ export async function getTopBids(limit = 20): Promise<TopBid[]> {
        JOIN teams   t ON t.id = p.team_id
        JOIN leagues l ON l.id = p.league_id
       WHERE p.sold_price > 0 AND t.budget > 0
+        AND NULLIF(btrim(p.photo), '') IS NOT NULL
       ORDER BY purse_share DESC, p.sold_price DESC
       LIMIT :pool`,
     { replacements: { pool: limit * TOP_BID_POOL_FACTOR }, type: QueryTypes.SELECT }
