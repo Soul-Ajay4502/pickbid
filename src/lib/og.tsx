@@ -47,10 +47,10 @@ async function ogFonts(): Promise<FontEntry[]> {
   return wanted.flatMap((f, i) => (loaded[i] ? [{ ...f, data: loaded[i] }] : []));
 }
 
-/** An OG card at the standard 1200×630 (or `size`), with the shared fonts loaded. */
-export async function ogResponse(card: ReactElement, size: { width: number; height: number } = OG_SIZE, headers?: HeadersInit): Promise<ImageResponse> {
+/** An OG card at the standard 1200×630, with the shared fonts loaded. */
+export async function ogResponse(card: ReactElement): Promise<ImageResponse> {
   const fonts = await ogFonts();
-  return new ImageResponse(card, { ...size, ...(fonts.length ? { fonts } : {}), ...(headers ? { headers } : {}) });
+  return new ImageResponse(card, { ...OG_SIZE, ...(fonts.length ? { fonts } : {}) });
 }
 
 /**

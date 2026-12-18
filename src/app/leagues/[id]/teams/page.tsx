@@ -373,7 +373,6 @@ export default function TeamsPage() {
       {dialog?.kind === 'team' && (
         <TeamFormDialog
           leagueId={id}
-          leagueName={data.name}
           team={dialog.team}
           teams={teams}
           spent={dialog.team && spentByTeam[dialog.team.id]}

@@ -225,8 +225,6 @@ export interface Team {
   minPlayers: number;
   /** Effective maximum: league setting, or the legacy team limit. */
   maxPlayers: number;
-  /** Organizer-uploaded logo (a trusted image URL); null shows the initials crest. */
-  logoUrl: string | null;
   createdAt: string;
 }
 
@@ -720,7 +718,6 @@ export interface PublicTeam {
   id: string;
   name: string;
   colorHex: string;
-  logoUrl: string | null;
   budget: number;
   minPlayers: number;
   maxPlayers: number;
@@ -739,9 +736,6 @@ export interface PublicMatch {
   team2Name: string;
   team1Color: string;
   team2Color: string;
-  /** The sides' uploaded logos; null draws the initials crest. */
-  team1Logo: string | null;
-  team2Logo: string | null;
   team1Score: string | null;
   team2Score: string | null;
   winnerTeamId: string | null;
@@ -867,7 +861,6 @@ export interface HubTeamRef {
   teamId: string;
   name: string;
   colorHex: string;
-  logoUrl: string | null;
   slug: string;
 }
 

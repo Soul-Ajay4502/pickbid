@@ -1,7 +1,6 @@
 'use client';
 
 import { Star, Phone, Gavel, Ban, Clock, Shield } from 'lucide-react';
-import ShareSoldCardButton from '@/components/ShareSoldCardButton';
 import { cloudinaryImage, formatIndianPhone, localPhoneDigits } from '@/lib/utils';
 import type { Player } from '@/lib/types';
 
@@ -112,24 +111,17 @@ export default function PlayerFullView({ player, team, leagueName, conductedBy, 
         <div>
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Auction</p>
           {player.teamId ? (
-            <>
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/40 p-3">
-                <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                  <span className="h-3 w-3 rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}80` }} />
-                  {team?.name ?? 'Team'}
-                </span>
-                {player.isIcon && !player.soldPrice ? (
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><Star className="h-3.5 w-3.5 fill-current" />Icon Pick</span>
-                ) : (
-                  <span className="inline-flex items-center gap-1 text-sm font-bold text-green-600 dark:text-green-400"><Gavel className="h-3.5 w-3.5" />{fmtPrice(player.soldPrice ?? 0)}</span>
-                )}
-              </div>
-              {team && (player.soldPrice || player.isIcon) ? (
-                <ShareSoldCardButton leagueId={player.leagueId} playerId={player.id} playerName={player.name}
-                  teamName={team.name} price={player.soldPrice || null}
-                  className="mt-2 h-9 w-full justify-center rounded-xl border border-border bg-background/40 text-sm font-semibold text-foreground transition-colors hover:bg-muted" />
-              ) : null}
-            </>
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/40 p-3">
+              <span className="inline-flex items-center gap-2 font-medium text-foreground">
+                <span className="h-3 w-3 rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}80` }} />
+                {team?.name ?? 'Team'}
+              </span>
+              {player.isIcon && !player.soldPrice ? (
+                <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><Star className="h-3.5 w-3.5 fill-current" />Icon Pick</span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-sm font-bold text-green-600 dark:text-green-400"><Gavel className="h-3.5 w-3.5" />{fmtPrice(player.soldPrice ?? 0)}</span>
+              )}
+            </div>
           ) : player.isUnsold ? (
             <div className="inline-flex items-center gap-2 rounded-xl border border-orange-500/25 bg-orange-500/10 px-3 py-2 text-sm font-semibold text-orange-600 dark:text-orange-400">
               <Ban className="h-4 w-4" />Unsold

@@ -1,4 +1,4 @@
-import { ChevronRight, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import { FormChips, TeamCrest } from '@/components/tournament/HubUi';
 import { formatNrr, type Standing } from '@/lib/standings';
 import { fixtureOrder } from '@/lib/tournament';
@@ -27,14 +27,9 @@ function formByTeam(matches: readonly Match[]): Map<string, Result[]> {
 /**
  * The points table from `calcStandings`, in the hub's broadcast dress: a gold
  * place for the leader, each row washed in its team's colour, and the last
- * five results under the name. With `onSelectTeam`, a team's name opens its
- * matches.
+ * five results under the name.
  */
-export default function PointsTable({ standings, matches, onSelectTeam }: {
-  standings: Standing[];
-  matches: readonly Match[];
-  onSelectTeam?: (teamId: string) => void;
-}) {
+export default function PointsTable({ standings, matches }: { standings: Standing[]; matches: readonly Match[] }) {
   const showNrr = standings.some((s) => s.nrr !== null);
   const form = formByTeam(matches);
   const anyPlayed = standings.some((s) => s.played > 0);
@@ -64,7 +59,7 @@ export default function PointsTable({ standings, matches, onSelectTeam }: {
               const leader = i === 0 && anyPlayed;
               const color = s.team.colorHex;
               return (
-                <tr key={s.team.id} className={cn('border-b border-border/50 last:border-0', onSelectTeam && 'relative transition-colors hover:bg-muted/40')}
+                <tr key={s.team.id} className="border-b border-border/50 last:border-0"
                   style={{ background: `linear-gradient(to right, color-mix(in srgb, ${color} ${leader ? 16 : 6}%, transparent), transparent 55%)` }}>
                   <td className={cn(td, 'pl-3')} style={{ boxShadow: `inset 3px 0 0 ${color}` }}>
                     <span className={cn('tm-display inline-flex size-6 items-center justify-center rounded-md text-sm',
@@ -74,17 +69,10 @@ export default function PointsTable({ standings, matches, onSelectTeam }: {
                   </td>
                   <th scope="row" className="px-1.5 py-2.5 text-left font-semibold">
                     <div className="flex min-w-0 items-center gap-2">
-                      <TeamCrest name={s.team.name} color={color} logo={s.team.logoUrl} size={26} className="rounded-md" />
+                      <TeamCrest name={s.team.name} color={color} size={26} className="rounded-md" />
                       <div className="min-w-0">
                         <p className="flex items-center gap-1 font-bold leading-tight">
-                          {onSelectTeam ? (
-                            // Stretched over the row, so a tap anywhere on it opens the team's matches
-                            <button type="button" onClick={() => onSelectTeam(s.team.id)} title={`Show ${s.team.name}'s matches`}
-                              className="group/team inline-flex cursor-pointer items-center gap-0.5 text-left wrap-anywhere outline-none after:absolute after:inset-0 hover:underline focus-visible:after:ring-2 focus-visible:after:ring-ring focus-visible:after:ring-inset">
-                              {s.team.name}
-                              <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/team:translate-x-0.5" />
-                            </button>
-                          ) : <span className="wrap-anywhere">{s.team.name}</span>}
+                          <span className="wrap-anywhere">{s.team.name}</span>
                           {leader && <Trophy className="size-3.5 shrink-0 text-amber-500" aria-label="Top of the table" />}
                         </p>
                         {(form.get(s.team.id)?.length ?? 0) > 0 && (

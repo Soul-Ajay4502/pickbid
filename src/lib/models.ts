@@ -144,7 +144,6 @@ export class TeamModel extends Model<
   declare colorHex: CreationOptional<string>;
   declare budget: CreationOptional<number>;
   declare maxPlayers: CreationOptional<number>;
-  declare logoUrl: CreationOptional<string | null>;
   declare createdAt: CreationOptional<Date>;
 }
 
@@ -156,7 +155,6 @@ TeamModel.init(
     colorHex:   { type: DataTypes.STRING,  allowNull: false, defaultValue: '#22c55e' },
     budget:     { type: DataTypes.INTEGER, allowNull: false, defaultValue: 10000000 },
     maxPlayers: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 11 },
-    logoUrl:    { type: DataTypes.TEXT,    allowNull: true },
     createdAt:  { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
   { sequelize, modelName: 'TeamModel', tableName: 'teams', timestamps: false, underscored: true }
