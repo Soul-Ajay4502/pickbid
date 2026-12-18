@@ -3,11 +3,10 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { MessageCircle, Copy, Presentation, Home, Maximize2, Share2, Volume2, VolumeX } from 'lucide-react';
+import { MessageCircle, Copy, Presentation, Home, Maximize2, Volume2, VolumeX } from 'lucide-react';
 import { toast } from 'sonner';
 import AuctionStage, { ROLE_PLURAL } from '@/components/auction/AuctionStage';
 import PlayerFullView from '@/components/PlayerFullView';
-import { SoldCardDialog, type SoldCardSubject } from '@/components/ShareSoldCardButton';
 import Confetti from '@/components/Confetti';
 import { buildPlayerSoldMessage, whatsappShareLink, copyToClipboard } from '@/lib/utils';
 import { playSoldSound, unlockSoldSound } from '@/lib/soldSound';
@@ -321,8 +320,6 @@ export default function WatchPage() {
   // Organizers (creator or co-organizer) watching along get share actions on
   // every sale; for everyone else the page stays a pure spectator view
   const [canManage, setCanManage] = useState(false);
-  // The sale whose image card is open; kept here so it outlives the SOLD banner
-  const [sharingSale, setSharingSale] = useState<SoldCardSubject | null>(null);
 
   useEffect(() => {
     // Just the boolean. This used to read the whole league — every player card,
@@ -642,37 +639,22 @@ export default function WatchPage() {
                     </span>
                     <span className="text-[clamp(26px,7cqh,76px)] font-black leading-none tabular-nums">{fmt(live.lastSold.price)}</span>
                   </div>
-                  {/* Anyone in the hall can post the sale as an image; organizers can also announce it as text */}
-                  <div className="flex flex-wrap gap-2">
-                    {/* The dialog lives at the page root: the banner goes when the next player is called */}
+                  {/* Organizers following along can announce the sale straight from here */}
+                  {canManage && (
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setSharingSale({
-                          leagueId: id, playerId: live.lastSold!.player.id, playerName: live.lastSold!.player.name,
-                          teamName: live.lastSold!.teamName, price: live.lastSold!.price || null,
-                        });
+                        window.open(whatsappShareLink(buildPlayerSoldMessage({
+                          playerName: live.lastSold!.player.name,
+                          soldPrice: live.lastSold!.price,
+                          teamName: live.lastSold!.teamName,
+                        })), '_blank', 'noopener');
                       }}
                       className={`inline-flex items-center gap-2 self-start rounded-xl border border-white/25 bg-black/30 font-bold text-white transition-colors hover:bg-black/50 ${big ? 'px-5 py-2.5 text-lg' : 'px-4 py-2 text-sm'}`}>
-                      <Share2 className={big ? 'w-5 h-5' : 'w-4 h-4'} />
-                      Share card
+                      <MessageCircle className={big ? 'w-5 h-5' : 'w-4 h-4'} />
+                      Share to WhatsApp
                     </button>
-                    {canManage && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          window.open(whatsappShareLink(buildPlayerSoldMessage({
-                            playerName: live.lastSold!.player.name,
-                            soldPrice: live.lastSold!.price,
-                            teamName: live.lastSold!.teamName,
-                          })), '_blank', 'noopener');
-                        }}
-                        className={`inline-flex items-center gap-2 self-start rounded-xl border border-white/25 bg-black/30 font-bold text-white transition-colors hover:bg-black/50 ${big ? 'px-5 py-2.5 text-lg' : 'px-4 py-2 text-sm'}`}>
-                        <MessageCircle className={big ? 'w-5 h-5' : 'w-4 h-4'} />
-                        Share to WhatsApp
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               ) : phase === 'unsold' ? (
                 <div className="rounded-2xl bg-amber-500 px-4 py-3 text-black @3xl:px-6 @3xl:py-4" style={{ animation: 'bannerUp .5s .15s cubic-bezier(.22,1,.36,1) both' }}>
@@ -710,7 +692,6 @@ export default function WatchPage() {
       {profilePlayer && live && (
         <PlayerProfileModal player={profilePlayer} purses={purses} league={live.league} big={big} onClose={() => setProfilePlayerId(null)} />
       )}
-      {sharingSale && <SoldCardDialog {...sharingSale} onClose={() => setSharingSale(null)} />}
       {viewPurse && <TeamSquadModal t={viewPurse} canShare={canManage} big={big} onClose={() => setViewTeamId(null)} />}
       {listView === 'sold' && live && (
         <SoldListModal purses={purses} count={live.progress.sold} big={big} onClose={() => setListView(null)} />

@@ -295,7 +295,7 @@ export function buildTournamentHub(view: PublicLeagueView): TournamentHub {
   const final = finals.length > 0 ? finals[finals.length - 1] : null;
   const ref = (teamId: string): HubTeamRef | null => {
     const team = teams.find((t) => t.id === teamId);
-    return team ? { teamId: team.id, name: team.name, colorHex: team.colorHex, logoUrl: team.logoUrl, slug: team.slug } : null;
+    return team ? { teamId: team.id, name: team.name, colorHex: team.colorHex, slug: team.slug } : null;
   };
   const champion = final?.winnerTeamId ? ref(final.winnerTeamId) : null;
   const runnerUp = final?.winnerTeamId

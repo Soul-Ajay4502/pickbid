@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { Check, ImagePlus, X } from 'lucide-react';
+import { useState } from 'react';
+import { Check } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
-import { checkImageFile, cloudinaryImage, cn, formatINR, sanitizeFolder, uploadFile } from '@/lib/utils';
+import { cn, formatINR } from '@/lib/utils';
 import type { Team } from '@/lib/types';
 
 // No reds or blacks: new teams take the first one nobody has, so neighbours are
@@ -19,10 +19,8 @@ const TEAM_COLORS = [
 const inputClass = 'h-10 w-full rounded-lg border border-border bg-background px-3 text-sm';
 
 /** Adds a team, or edits `team` when it is given. */
-export default function TeamFormDialog({ leagueId, leagueName, team, teams, spent = 0, squadSize = 0, sharedSquadSize, rulesLocked, onSaved, onClose }: {
+export default function TeamFormDialog({ leagueId, team, teams, spent = 0, squadSize = 0, sharedSquadSize, rulesLocked, onSaved, onClose }: {
   leagueId: string;
-  /** Names the upload folder the logo goes to. */
-  leagueName: string;
   team?: Team;
   teams: Team[];
   spent?: number;
@@ -43,30 +41,6 @@ export default function TeamFormDialog({ leagueId, leagueName, team, teams, spen
   const [budget, setBudget] = useState(String(template?.budget ?? 10000000));
   const [maxPlayers, setMaxPlayers] = useState(String(template?.maxPlayers ?? 11));
   const [saving, setSaving] = useState(false);
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState(team?.logoUrl ? cloudinaryImage(team.logoUrl, { w: 192, h: 192, mode: 'fit' }) : '');
-  const [removeLogo, setRemoveLogo] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-
-  // A picked file's preview is an object URL; free it when replaced or closed
-  useEffect(() => () => { if (logoPreview.startsWith('blob:')) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
-
-  function pickLogo(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    const tooBig = checkImageFile(f);
-    if (tooBig) { e.target.value = ''; toast.error(tooBig); return; }
-    setLogoFile(f);
-    setRemoveLogo(false);
-    setLogoPreview(URL.createObjectURL(f));
-  }
-
-  function clearLogo() {
-    setLogoFile(null);
-    setLogoPreview('');
-    setRemoveLogo(true);
-    if (fileRef.current) fileRef.current.value = '';
-  }
 
   // A team can carry a colour from outside the palette; keep it choosable
   const colors = !team || TEAM_COLORS.includes(team.colorHex) ? TEAM_COLORS : [team.colorHex, ...TEAM_COLORS];
@@ -88,9 +62,6 @@ export default function TeamFormDialog({ leagueId, leagueName, team, teams, spen
     }
     setSaving(true);
     try {
-      // An untouched logo isn't sent, so the saved one is kept
-      if (logoFile) body.logoUrl = await uploadFile(logoFile, `${sanitizeFolder(leagueName)}/teams`);
-      else if (removeLogo) body.logoUrl = null;
       const res = await fetch(`/api/leagues/${leagueId}/teams`, {
         method: team ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -119,27 +90,6 @@ export default function TeamFormDialog({ leagueId, leagueName, team, teams, spen
           </DialogDescription>
         </div>
         <form onSubmit={handleSubmit} className="contents">
-          <div className="flex items-center gap-4">
-            <button type="button" onClick={() => fileRef.current?.click()} disabled={saving}
-              aria-label={logoPreview ? 'Change team logo' : 'Upload team logo'}
-              className="group relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-border bg-white transition-colors hover:border-primary/50">
-              {logoPreview ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={logoPreview} alt="" className="size-[84%] object-contain" />
-              ) : <ImagePlus className="size-6 text-slate-500" />}
-            </button>
-            <div className="min-w-0 space-y-1">
-              <p className="text-sm font-medium">Team logo <span className="font-normal text-muted-foreground">(optional)</span></p>
-              <p className="text-xs text-muted-foreground">Shown wherever the team’s badge appears. A square PNG with a transparent background looks best.</p>
-              {logoPreview && (
-                <button type="button" onClick={clearLogo} disabled={saving}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs text-muted-foreground hover:text-destructive">
-                  <X className="size-3" />Remove logo
-                </button>
-              )}
-            </div>
-            <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickLogo} />
-          </div>
           <label className="block space-y-1.5">
             <span className="block text-sm font-medium">Team name</span>
             <input value={name} onChange={e => setName(e.target.value)} required maxLength={80} autoFocus

@@ -16,7 +16,7 @@ import type { PublicLeagueView, PublicMatch, PublicPlayer, PublicTeam, Team } fr
 // ── Fixtures ─────────────────────────────────────────────────────────────────
 
 function team(id: string, name: string, players: PublicPlayer[] = []): PublicTeam {
-  return { id, name, colorHex: '#22c55e', logoUrl: null, budget: 10000, minPlayers: 11, maxPlayers: 15, spent: 0, players, officials: [] };
+  return { id, name, colorHex: '#22c55e', budget: 10000, minPlayers: 11, maxPlayers: 15, spent: 0, players, officials: [] };
 }
 
 function player(id: string, extra: Partial<PublicPlayer> = {}): PublicPlayer {
@@ -30,7 +30,7 @@ function player(id: string, extra: Partial<PublicPlayer> = {}): PublicPlayer {
 function match(id: string, t1: PublicTeam, t2: PublicTeam, extra: Partial<PublicMatch> = {}): PublicMatch {
   const winner = extra.winnerTeamId ?? null;
   return {
-    id, team1Id: t1.id, team2Id: t2.id, team1Name: t1.name, team2Name: t2.name, team1Color: t1.colorHex, team2Color: t2.colorHex, team1Logo: null, team2Logo: null,
+    id, team1Id: t1.id, team2Id: t2.id, team1Name: t1.name, team2Name: t2.name, team1Color: t1.colorHex, team2Color: t2.colorHex,
     team1Score: null, team2Score: null, winnerTeamId: winner,
     winnerTeamName: winner === t1.id ? t1.name : winner === t2.id ? t2.name : null,
     matchDate: null, stage: null, createdAt: `2026-10-01T00:00:00.00${id.length}Z`,
@@ -51,7 +51,7 @@ function view(extra: Partial<PublicLeagueView> = {}): PublicLeagueView {
 
 /** The standings the store would attach, from the same function it uses. */
 function withStandings(v: PublicLeagueView): PublicLeagueView {
-  const teams: Team[] = v.teams.map((t) => ({ id: t.id, leagueId: v.id, name: t.name, colorHex: t.colorHex, budget: t.budget, minPlayers: 11, maxPlayers: 15, logoUrl: null, createdAt: '' }));
+  const teams: Team[] = v.teams.map((t) => ({ id: t.id, leagueId: v.id, name: t.name, colorHex: t.colorHex, budget: t.budget, minPlayers: 11, maxPlayers: 15, createdAt: '' }));
   const standings = calcStandings(teams, v.matches).map((s) => ({
     teamId: s.team.id, teamName: s.team.name, colorHex: s.team.colorHex, played: s.played, won: s.won, lost: s.lost, tied: s.tied, points: s.points, nrr: s.nrr,
   }));
