@@ -14,6 +14,8 @@ import RewardsWatcher from './rewards/RewardsWatcher';
 import StreakChip from './rewards/StreakChip';
 import ChatBadge from './chat/ChatBadge';
 import { isImmersiveLeaguePath } from '@/lib/leagueChrome';
+import { displayBroadcast } from './broadcast/font';
+import './broadcast/broadcast.css';
 
 type NavItem = {
   href: string;
@@ -125,14 +127,16 @@ function SiteHeader({ pathname }: { pathname: string }) {
   return (
     <>
       {/* A hairline at rest; once content slides under the bar it picks up a
-          soft shadow so the edge still reads against cards of the same colour. */}
+          soft shadow so the edge still reads against cards of the same colour.
+          The height is `h-16` plus the 1px border, which `LeagueChrome` sizes
+          its desktop row against — change the two together. */}
       <header
         data-scrolled={scrolled || undefined}
-        className="sticky top-0 z-40 border-b border-border/50 bg-background/75 backdrop-blur-2xl transition-[box-shadow,background-color] duration-300 data-scrolled:bg-background/90 data-scrolled:shadow-[0_10px_30px_-20px_oklch(0.2_0.02_260/0.45)] dark:data-scrolled:shadow-[0_12px_32px_-18px_oklch(0_0_0/0.85)]"
+        className={`broadcast-scope ${displayBroadcast.variable} sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-2xl transition-[box-shadow,background-color] duration-300 data-scrolled:bg-background/92 data-scrolled:shadow-[0_10px_30px_-20px_oklch(0.2_0.02_260/0.45)] dark:data-scrolled:shadow-[0_12px_32px_-18px_oklch(0_0_0/0.85)]`}
       >
+        {/* The broadcast's top rule: brand green running out across the bar */}
         <div
-          className="site-header-rule absolute inset-x-0 bottom-0 h-px"
-          style={{ background: 'linear-gradient(90deg, transparent 0%, oklch(0.62 0.19 150 / 0.35) 40%, oklch(0.58 0.18 220 / 0.2) 70%, transparent 100%)' }}
+          className="absolute inset-x-0 top-0 h-0.5 bg-linear-to-r from-green-600 via-teal-500/50 via-30% to-transparent to-65%"
           aria-hidden="true"
         />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center gap-3">
@@ -146,22 +150,25 @@ function SiteHeader({ pathname }: { pathname: string }) {
           <Link
             href="/"
             aria-label="Pickbid home"
-            className="group flex shrink-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
+            className="group flex shrink-0 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-4 focus-visible:ring-offset-background"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-[10px] bg-linear-135 from-green-600 via-emerald-600 to-teal-600 text-white shadow-[0_4px_14px_-4px_oklch(0.52_0.18_150/0.7)] ring-1 ring-inset ring-white/15">
+            <span className="tm-plate tm-plate-mark flex h-8 w-10 items-center justify-center text-white">
               <Gavel
                 className="h-4.5 w-4.5 origin-[25%_75%] transition-transform duration-200 ease-out motion-safe:group-hover:-rotate-12 motion-safe:group-active:rotate-6"
                 strokeWidth={2.1}
               />
             </span>
-            <span className="text-[17px] font-black tracking-tight text-foreground">Pickbid</span>
+            <span className="tm-display text-[23px] uppercase tracking-[0.03em] text-foreground">
+              Pick<span className="text-primary">bid</span>
+            </span>
           </Link>
 
-          {/* Desktop destinations. Below `md` they move into the menu. */}
-          <nav
-            aria-label="Primary"
-            className="ml-3 lg:ml-5 hidden md:flex items-center gap-0.5 rounded-full border border-border/60 bg-muted/40 p-1"
-          >
+          {/* Desktop destinations, full height so the live marker sits on the
+              bar's bottom edge. Below `md` they move into the menu, and up to
+              `lg` they drop their icons: the signed-in bar is only just
+              768px wide without them. */}
+          <span className="ml-2 hidden md:block h-6 w-px skew-x-[-20deg] bg-border" aria-hidden="true" />
+          <nav aria-label="Primary" className="hidden md:flex min-w-0 self-stretch items-stretch">
             {PRIMARY_LINKS.map((item) => {
               const active = item.isActive(pathname);
               return (
@@ -169,20 +176,18 @@ function SiteHeader({ pathname }: { pathname: string }) {
                   key={item.href}
                   href={item.href}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex h-8 items-center gap-1.75 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold transition-[color,background-color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary/60 ${
-                    active
-                      ? 'bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_3px_oklch(0_0_0/0.08)] dark:bg-white/8 dark:shadow-[inset_0_1px_0_oklch(1_0_0/0.06),0_0_0_1px_oklch(1_0_0/0.06)]'
-                      : 'text-muted-foreground hover:bg-foreground/6 hover:text-foreground'
+                  className={`nav-tab relative inline-flex items-center gap-2 whitespace-nowrap px-2.5 lg:px-3.5 font-(family-name:--font-display) text-[13px] font-semibold uppercase tracking-[0.08em] transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-8 focus-visible:outline-primary/60 ${
+                    active ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
                   }`}
                 >
-                  <item.icon className={`w-3.75 h-3.75 shrink-0 ${active ? 'text-primary dark:text-green-400' : ''}`} />
+                  <item.icon className={`hidden lg:block w-3.75 h-3.75 shrink-0 ${active ? 'text-primary' : ''}`} />
                   {item.label}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             {/* Rewards: the watcher sends the throttled check-in, and the chip
                 shows the streak it returns. The chip leads this right-aligned
                 cluster so that appearing after the check-in pushes nothing
@@ -211,10 +216,11 @@ function SiteHeader({ pathname }: { pathname: string }) {
             {user && (
               <Link
                 href="/leagues/new"
-                className="btn-premium hidden md:inline-flex h-9 items-center gap-1.5 rounded-full pl-3 pr-4 text-[13px] font-semibold"
+                aria-label="New league"
+                className="tm-plate tm-plate-gold ml-1.5 hidden md:inline-flex h-9 items-center gap-1.5 whitespace-nowrap pl-4 pr-5 font-(family-name:--font-display) text-[13px] font-bold uppercase tracking-[0.06em]"
               >
-                <Plus className="w-4 h-4" />
-                New League
+                <Plus className="w-4 h-4" strokeWidth={2.6} />
+                New<span className="hidden lg:inline">&nbsp;League</span>
               </Link>
             )}
 
@@ -222,7 +228,7 @@ function SiteHeader({ pathname }: { pathname: string }) {
               <button
                 type="button"
                 onClick={() => signIn('google')}
-                className="btn-premium inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold"
+                className="tm-plate tm-plate-gold ml-1.5 inline-flex h-9 items-center whitespace-nowrap px-5 font-(family-name:--font-display) text-[13px] font-bold uppercase tracking-[0.06em]"
               >
                 Sign in
               </button>
@@ -246,13 +252,15 @@ function SiteHeader({ pathname }: { pathname: string }) {
                   aria-controls="site-menu"
                   className={
                     user
-                      ? 'inline-flex h-9 items-center gap-1.5 rounded-full border border-border/60 bg-card/60 pl-1 pr-2 text-muted-foreground hover:text-foreground hover:border-border transition-colors aria-expanded:text-foreground aria-expanded:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50'
+                      ? 'group/acct inline-flex h-9 items-center gap-1 rounded-full pr-1 text-muted-foreground hover:text-foreground transition-colors aria-expanded:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50'
                       : 'inline-flex w-9 h-9 items-center justify-center rounded-full border border-border/60 bg-card/60 text-muted-foreground hover:text-foreground transition-colors aria-expanded:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50'
                   }
                 >
                   {user ? (
                     <>
-                      <Avatar user={user} size={28} />
+                      <span className="rounded-full p-0.5 ring-2 ring-border transition-shadow group-hover/acct:ring-primary/50 group-aria-expanded/acct:ring-primary">
+                        <Avatar user={user} size={28} />
+                      </span>
                       <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${menuOpen ? 'rotate-180' : ''}`} />
                     </>
                   ) : menuOpen ? (
@@ -273,10 +281,10 @@ function SiteHeader({ pathname }: { pathname: string }) {
                   >
                     {user && (
                       <>
-                        <div className="flex items-center gap-3 px-2.5 py-2.5">
-                          <Avatar user={user} size={36} />
+                        <div className="nav-menu-head flex items-center gap-3 rounded-md px-2.5 py-3">
+                          <Avatar user={user} size={38} />
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
+                            <p className="tm-display truncate text-[17px] text-foreground">{user.name}</p>
                             <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                           </div>
                         </div>
@@ -301,9 +309,9 @@ function SiteHeader({ pathname }: { pathname: string }) {
                         <Link
                           href="/leagues/new"
                           onClick={closeMenu}
-                          className="btn-premium mt-1.5 mb-0.5 flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-semibold"
+                          className="tm-plate tm-plate-gold mx-4 mt-2 mb-1.5 flex h-10 items-center justify-center gap-1.5 font-(family-name:--font-display) text-sm font-bold uppercase tracking-[0.06em]"
                         >
-                          <Plus className="w-4 h-4" />
+                          <Plus className="w-4 h-4" strokeWidth={2.6} />
                           New League
                         </Link>
                       )}

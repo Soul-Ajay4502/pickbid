@@ -44,8 +44,12 @@ function StepView({ step, number, live }: { step: Step; number: number; live: bo
   );
 }
 
-/** The selected league in full: artwork, registration and auction, and everywhere to go from here. */
-export default function LeagueFocus({ item, now }: { item: DashboardLeague; now: number }) {
+/**
+ * The selected league in full: artwork, registration and auction, and
+ * everywhere to go from here. On a phone the carousel's poster already is the
+ * artwork, so it asks for the panel without the `cover`.
+ */
+export default function LeagueFocus({ item, now, cover = true }: { item: DashboardLeague; now: number; cover?: boolean }) {
   const { league, overview, role } = item;
   const isLive = overview.status === 'auction-live';
   const [primary, ...others] = leagueActions(item);
@@ -63,7 +67,7 @@ export default function LeagueFocus({ item, now }: { item: DashboardLeague; now:
   return (
     // Where the height is limited, the artwork gives way first, then the details scroll
     <article aria-label={league.name} className="flex w-full flex-col overflow-hidden rounded-3xl border border-border bg-card animate-fade-in">
-      <header className="relative isolate flex h-52 items-end gap-4 p-5 text-white sm:h-72 sm:gap-5 sm:px-7 sm:py-5 lg:min-h-36 lg:shrink-[999]">
+      {cover && <header className="relative isolate flex h-52 items-end gap-4 p-5 text-white sm:h-72 sm:gap-5 sm:px-7 sm:py-5 lg:min-h-36 lg:shrink-[999]">
         <div className="absolute inset-0 -z-10">
           <LeagueCover league={league} width={1600} />
           <div className="absolute inset-0 bg-linear-to-t from-black/90 via-black/50 to-transparent" />
@@ -75,7 +79,7 @@ export default function LeagueFocus({ item, now }: { item: DashboardLeague; now:
             by {league.conductedBy}{league.season ? ` · ${league.season}` : ''}
           </p>
         </div>
-      </header>
+      </header>}
 
       <div className="min-h-0 overflow-y-auto p-5 sm:px-7 sm:py-6">
         <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-muted-foreground [&>li]:flex [&>li]:items-center [&>li]:gap-1.5 [&_svg]:size-3.5 [&_svg]:shrink-0">
@@ -101,13 +105,13 @@ export default function LeagueFocus({ item, now }: { item: DashboardLeague; now:
         </ol>
 
         <div className="flex flex-wrap gap-2.5">
+          {/* Gold is the one main action, as in the nav; a live auction says so
+              with a pulse rather than a second colour */}
           <Link
             href={primary.href}
-            className={cn(
-              'inline-flex h-10 w-full items-center justify-center rounded-xl px-5 text-sm font-semibold sm:w-auto',
-              isLive ? 'bg-red-600 text-white transition-colors hover:bg-red-500' : 'btn-premium',
-            )}
+            className="tm-plate tm-plate-gold inline-flex h-11 w-full items-center justify-center gap-2 px-6 font-(family-name:--font-display) text-[15px] font-bold uppercase tracking-[0.06em] sm:h-10 sm:w-auto"
           >
+            {isLive && <span className="size-2 rounded-full bg-red-600 motion-safe:animate-pulse" aria-hidden="true" />}
             {primary.label}
           </Link>
           {others.map((a) => <Link key={a.label} href={a.href} className={secondaryButton}>{a.label}</Link>)}

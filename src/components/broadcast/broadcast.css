@@ -103,7 +103,97 @@
   }
 }
 
+/* ─── Plates, and the site nav bar ───────────────────────────────────
+   Slanted plates rather than pills — the nav's brand mark, and gold on the
+   one main action of the nav and the dashboard — and tabs underlined like a
+   scorebug's live marker. A plate is a skewed `::before`, not a clip-path,
+   so a focus ring and the hover glow aren't cut off with the corners. */
+@layer components {
+  .tm-plate { position: relative; isolation: isolate; }
+  .tm-plate::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: 0.3rem;
+    background: var(--slant-bg);
+    transform: skewX(-14deg);
+    transition: background-color 0.2s ease, box-shadow 0.25s ease, filter 0.2s ease;
+  }
+  .tm-plate:focus-visible { outline: none; }
+  .tm-plate:focus-visible::before { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+  .tm-plate-mark { --slant-bg: linear-gradient(135deg, #16a34a, #059669 55%, #0d9488); }
+  .tm-plate-mark::before { box-shadow: 0 4px 14px -4px oklch(0.52 0.18 150 / 0.7), inset 0 1px 0 oklch(1 0 0 / 0.2); }
+  .group:hover .tm-plate-mark::before { filter: brightness(1.1); }
+
+  .tm-plate-gold { --slant-bg: var(--tm-gold); color: var(--tm-gold-ink); }
+  .tm-plate-gold:hover::before { background: #ffd672; box-shadow: 0 0 26px -4px rgb(255 201 77 / 0.6); }
+
+  /* The live marker: a slanted bar on the bar's bottom edge under the
+     current destination, and a short grey stub of it on hover. */
+  .nav-tab::after {
+    content: '';
+    position: absolute;
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: -1px;
+    height: 3px;
+    border-radius: 1px;
+    background: color-mix(in oklab, var(--foreground) 28%, transparent);
+    transform: skewX(-28deg) scaleX(0);
+    transform-origin: left;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+  }
+  .nav-tab:hover::after { transform: skewX(-28deg) scaleX(0.3); }
+  .nav-tab[aria-current='page']::after,
+  .nav-tab[aria-pressed='true']::after {
+    background: var(--primary);
+    box-shadow: 0 0 14px color-mix(in oklab, var(--primary) 70%, transparent);
+    transform: skewX(-28deg) scaleX(1);
+  }
+
+  /* The account menu's header: the brand wash, with the plate's slant */
+  .nav-menu-head {
+    background: linear-gradient(105deg, color-mix(in oklab, var(--primary) 16%, transparent), transparent 75%);
+  }
+}
+
 @keyframes tm-sway {
   from { transform: rotate(calc(var(--tilt) - 5deg)); }
   to { transform: rotate(calc(var(--tilt) + 5deg)); }
+}
+
+/* Sponsors manage page: a night stage in both themes, since it stands for
+   the wall on the projector — gold thrown up from below, two floodlight beams. */
+@layer components {
+  .sponsor-stage {
+    position: relative;
+    overflow: hidden;
+    color: #f5f5f5;
+    background:
+      radial-gradient(55% 90% at 50% 125%, rgb(255 201 77 / 0.26), transparent),
+      radial-gradient(80% 80% at 50% 0%, rgb(22 163 74 / 0.2), transparent),
+      #05091c;
+  }
+  .sponsor-stage::before,
+  .sponsor-stage::after {
+    content: '';
+    position: absolute;
+    top: -3rem;
+    width: 16rem;
+    height: 22rem;
+    pointer-events: none;
+    background: linear-gradient(to bottom, rgb(255 255 255 / 0.1), transparent 80%);
+    clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  }
+  .sponsor-stage::before { left: 12%; transform: rotate(-18deg); }
+  .sponsor-stage::after { right: 12%; transform: rotate(18deg); }
+
+  /* A sponsor without a logo: striped, so it stands out as the one to fix */
+  .sponsor-no-logo {
+    background: repeating-linear-gradient(135deg, rgb(255 201 77 / 0.14) 0 10px, rgb(255 201 77 / 0.04) 10px 20px);
+    transition: background-color 0.2s ease;
+  }
+  .sponsor-no-logo:hover { background-color: rgb(255 201 77 / 0.1); }
 }

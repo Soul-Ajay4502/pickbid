@@ -1,5 +1,5 @@
 import { formatAuctionTime, formatDateRange, formatFixtureDay } from '@/lib/tournament';
-import type { League, LeagueOverview } from '@/lib/types';
+import type { League, LeagueOverview, TournamentStatus } from '@/lib/types';
 
 /** How the signed-in user relates to a league. Creator and co-organizer can manage it. */
 export type LeagueRole = 'creator' | 'co-organizer' | 'player';
@@ -69,6 +69,56 @@ export function leagueSteps({ league, overview: o }: DashboardLeague, now: numbe
   return [registration, o.sold > 0
     ? { label: 'Auction', state: 'done', value: `${players(o.sold)} sold`, detail: 'Complete', ratio: 1 }
     : { label: 'Auction', state: 'todo', value: 'Not held', detail: 'Teams were set without one', ratio: 0 }];
+}
+
+/** A league's one-line state, as the carousel poster and the compact list print it. */
+export function leagueHeadline({ league, overview: o }: DashboardLeague): string {
+  switch (o.status) {
+    case 'upcoming':
+      return `${o.registered} of ${league.totalPlayers} slots filled`;
+    case 'auction-live': {
+      const { sold = 0, total = 0 } = o.liveAuction ?? {};
+      return total > 0 ? `${sold} of ${total} sold` : 'Starting now';
+    }
+    case 'auction-in-progress':
+      return `${o.sold} sold, ${o.available} to go`;
+    case 'auction-completed':
+      return o.sold > 0 ? `${players(o.sold)} sold` : 'Teams set';
+    case 'live':
+      return `${o.matchesPlayed} of ${o.matches} matches played`;
+    case 'completed':
+      return o.champion ? `Won by ${o.champion.name}` : 'Season complete';
+  }
+}
+
+/**
+ * How urgently a league wants its organizer or players, most first. Finished
+ * seasons want nothing, so they never make the phone's carousel.
+ */
+const URGENCY: Record<TournamentStatus, number | null> = {
+  'auction-live': 0,
+  'auction-in-progress': 1,
+  live: 2,
+  'auction-completed': 3,
+  upcoming: 4,
+  completed: null,
+};
+
+/** The carousel stays a handful of posters however many leagues someone has. */
+export const ON_NOW_MAX = 6;
+
+/**
+ * The phone's carousel: the leagues that need attention now, a live auction
+ * always first, newest first within a stage (the input's order — `sort` is
+ * stable). Someone whose every season has finished still gets their newest
+ * few, so the screen never opens on an empty stage.
+ */
+export function onNowLeagues(items: DashboardLeague[]): DashboardLeague[] {
+  const active = items.filter((i) => URGENCY[i.overview.status] !== null);
+  if (active.length === 0) return items.slice(0, 3);
+  return active
+    .sort((a, b) => URGENCY[a.overview.status]! - URGENCY[b.overview.status]!)
+    .slice(0, ON_NOW_MAX);
 }
 
 /** The most useful date we have: what's next, then when it's on, then when it was made. */

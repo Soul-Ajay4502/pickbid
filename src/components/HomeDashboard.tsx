@@ -5,8 +5,12 @@ import Link from 'next/link';
 import { Compass, Plus, RotateCw, Search, SearchX } from 'lucide-react';
 import type { MyLeagues } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { displayBroadcast } from './broadcast/font';
+import './broadcast/broadcast.css';
 import LeagueFocus from './dashboard/LeagueFocus';
 import LeagueRow from './dashboard/LeagueRow';
+import { matchesLeague } from './dashboard/LeagueSearchSheet';
+import MobileLeagues from './dashboard/MobileLeagues';
 import type { DashboardLeague, LeagueRole } from './dashboard/leagueStage';
 import RewardsStrip from './rewards/RewardsStrip';
 
@@ -95,8 +99,8 @@ export default function HomeDashboard() {
   const [load, setLoad] = useState<LoadState>({ status: 'loading' });
   const [filter, setFilter] = useState<RoleFilter>('all');
   const [query, setQuery] = useState('');
-  // Undefined until a league is picked; null once a phone's open league is closed
-  const [picked, setPicked] = useState<string | null>();
+  // The desktop list's selection; phones keep their own in `MobileLeagues`
+  const [picked, setPicked] = useState<string>();
   const wide = useSyncExternalStore(subscribeWide, isWide, isWideOnServer);
 
   // Whether the list has leagues scrolled out of sight below. Watches a marker at
@@ -126,32 +130,18 @@ export default function HomeDashboard() {
   const showSearch = items.length >= SEARCH_FROM;
 
   const needle = query.trim().toLowerCase();
-  const visible = items.filter(({ league, role }) =>
-    (filter === 'all' || role === filter) &&
-    (!needle || [league.name, league.conductedBy, league.venue, league.season].some((t) => t?.toLowerCase().includes(needle))),
-  );
+  const visible = items.filter((item) => (filter === 'all' || item.role === filter) && (!needle || matchesLeague(item, needle)));
 
-  // Beside the list there is always a league open. Under it, on a phone, the list
-  // comes first: nothing opens by itself except an auction that's live right now.
-  const pickedItem = visible.find((i) => i.league.id === picked);
-  const selected = wide
-    ? pickedItem ?? visible[0]
-    : picked === undefined ? visible.find((i) => i.overview.liveAuction) : pickedItem;
-
-  function select(id: string, row: HTMLButtonElement) {
-    const closing = !wide && selected?.league.id === id;
-    setPicked(closing ? null : id);
-    // Closing the league above moves this row; bring it back once that has rendered
-    if (!wide && !closing) requestAnimationFrame(() => row.scrollIntoView({ block: 'start' }));
-  }
+  // Beside the list there is always a league open
+  const selected = visible.find((i) => i.league.id === picked) ?? visible[0];
 
   return (
     // On a desktop the page is exactly the window under the nav bar (4rem and its
     // border), so the list and the open league fit without scrolling the page
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:flex lg:h-[calc(100dvh-4rem-1px)] lg:min-h-[32rem] lg:flex-col lg:px-8 lg:py-6">
+    <div className={`broadcast-scope ${displayBroadcast.variable} mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:flex lg:h-[calc(100dvh-4rem-1px)] lg:min-h-[32rem] lg:flex-col lg:px-8 lg:py-6`}>
       <div className="mb-6 flex shrink-0 flex-wrap items-end lg:mb-4 lg:items-center justify-between gap-4 animate-rise-in">
-        <div className="space-y-1">
-          <h1 className="text-3xl font-black tracking-tight text-gradient-green">My Leagues</h1>
+        <div className="space-y-1.5">
+          <h1 className="tm-display text-[2.75rem] uppercase text-foreground lg:text-4xl">My Leagues</h1>
           <p className="text-sm text-muted-foreground">
             {items.length > 0 ? summary(items) : 'Leagues you create, help organize or join as a player'}
           </p>
@@ -167,8 +157,11 @@ export default function HomeDashboard() {
             Join with a code
           </Link>
           {/* From `md` up the nav bar carries New League */}
-          <Link href="/leagues/new" className="btn-premium inline-flex h-10 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold md:hidden">
-            <Plus className="size-4" />
+          <Link
+            href="/leagues/new"
+            className="tm-plate tm-plate-gold ml-1 inline-flex h-10 items-center gap-1.5 px-5 font-(family-name:--font-display) text-[15px] font-bold uppercase tracking-[0.06em] md:hidden"
+          >
+            <Plus className="size-4" strokeWidth={2.6} />
             New
           </Link>
         </div>
@@ -210,7 +203,9 @@ export default function HomeDashboard() {
         </div>
       )}
 
-      {load.status === 'ready' && items.length > 0 && (
+      {load.status === 'ready' && items.length > 0 && !wide && <MobileLeagues items={items} now={load.loadedAt} />}
+
+      {load.status === 'ready' && items.length > 0 && wide && (
         <section aria-label="Leagues" className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
           <div className="mb-5 flex shrink-0 flex-col gap-3 lg:mb-4 sm:flex-row sm:items-center sm:justify-between">
             <div role="group" aria-label="Filter by your role" className="-mx-4 flex gap-1 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0">
@@ -254,18 +249,14 @@ export default function HomeDashboard() {
                   moreBelow && 'lg:mask-b-from-[calc(100%-4rem)]',
                 )}
               >
-                {visible.map((item) => {
-                  const open = item === selected;
-                  return (
-                    <li key={item.league.id}>
-                      <LeagueRow item={item} selected={open} inline={!wide} onSelect={(row) => select(item.league.id, row)} />
-                      {!wide && open && <div className="mb-4 mt-2"><LeagueFocus item={item} now={load.loadedAt} /></div>}
-                    </li>
-                  );
-                })}
+                {visible.map((item) => (
+                  <li key={item.league.id}>
+                    <LeagueRow item={item} selected={item === selected} onSelect={() => setPicked(item.league.id)} />
+                  </li>
+                ))}
                 <li ref={watchListEnd} aria-hidden="true" className="h-px" />
               </ul>
-              {wide && selected && (
+              {selected && (
                 <div className="flex max-h-full min-w-0">
                   <LeagueFocus key={selected.league.id} item={selected} now={load.loadedAt} />
                 </div>
