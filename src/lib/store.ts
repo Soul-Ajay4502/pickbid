@@ -104,6 +104,7 @@ function toTeam(row: TeamModel, league: Pick<League, 'minSquadSize' | 'maxSquadS
     colorHex:   row.colorHex ?? '#22c55e',
     budget:     row.budget ?? 10000000,
     ...squadLimits(row.maxPlayers ?? 11, league),
+    logoUrl:    row.logoUrl ?? null,
     createdAt:  row.createdAt?.toISOString() ?? new Date().toISOString(),
   };
 }
@@ -305,6 +306,7 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
       id:         team.id,
       name:       team.name,
       colorHex:   team.colorHex,
+      logoUrl:    team.logoUrl,
       budget:     team.budget,
       minPlayers: team.minPlayers,
       maxPlayers: team.maxPlayers,
@@ -328,6 +330,7 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
 
   const teamNameById = new Map(teams.map((t) => [t.id, t.name]));
   const teamColorById = new Map(teams.map((t) => [t.id, t.colorHex]));
+  const teamLogoById = new Map(teams.map((t) => [t.id, t.logoUrl]));
   const numbers = matchNumbers(matches);
   const publicMatches: PublicMatch[] = matches.map((m) => ({
     id:             m.id,
@@ -337,6 +340,8 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
     team2Name:      teamNameById.get(m.team2Id) ?? openSlotLabel(m.team2Id, numbers) ?? 'Unknown team',
     team1Color:     teamColorById.get(m.team1Id) ?? '#64748b',
     team2Color:     teamColorById.get(m.team2Id) ?? '#64748b',
+    team1Logo:      teamLogoById.get(m.team1Id) ?? null,
+    team2Logo:      teamLogoById.get(m.team2Id) ?? null,
     team1Score:     m.team1Score,
     team2Score:     m.team2Score,
     winnerTeamId:   m.winnerTeamId,
@@ -601,6 +606,7 @@ export async function cloneLeague(
             colorHex:   team.colorHex,
             budget:     team.budget,
             maxPlayers: team.maxPlayers,
+            logoUrl:    team.logoUrl,
           },
           { transaction: t }
         );
@@ -874,6 +880,7 @@ export async function createTeam(data: Omit<Team, 'id' | 'createdAt' | 'minPlaye
     colorHex:   data.colorHex,
     budget:     data.budget,
     maxPlayers: data.maxPlayers,
+    logoUrl:    data.logoUrl,
   });
   const league = await getLeague(data.leagueId);
   if (!league) throw new Error('League not found');

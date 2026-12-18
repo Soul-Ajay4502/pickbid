@@ -6,7 +6,7 @@ import { ChevronRight, Images, Sparkles, Trophy, Users } from 'lucide-react';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import { inkOn } from '@/components/broadcast/inkOn';
 import { initials } from '@/components/chat/format';
-import { cn, formatINR } from '@/lib/utils';
+import { cloudinaryImage, cn, formatINR } from '@/lib/utils';
 import type { Player, Team } from '@/lib/types';
 
 /** One tile leads and four fill the square beside it. */
@@ -105,7 +105,12 @@ export default function AuctionResults({ leagueId, teams, players, canBrowse, on
               <>
                 <span aria-hidden="true"
                   className="tm-display flex w-20 shrink-0 items-center justify-center bg-(--team) pr-2 text-2xl text-(--team-ink) [clip-path:polygon(0_0,100%_0,calc(100%-0.75rem)_100%,0_100%)]">
-                  {initials(team.name)}
+                  {team.logoUrl ? (
+                    <span className="flex size-11 items-center justify-center overflow-hidden rounded-lg bg-white">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={cloudinaryImage(team.logoUrl, { w: 88, h: 88, mode: 'fit' })} alt="" className="size-[84%] object-contain" />
+                    </span>
+                  ) : initials(team.name)}
                 </span>
                 <span className="min-w-0 flex-1 py-3 pl-3">
                   <span className="tm-display block truncate text-xl leading-tight" title={team.name}>{team.name}</span>

@@ -152,7 +152,7 @@ describe('writing a fixture by hand', () => {
 });
 
 describe('filling the slots in', () => {
-  const teams: Team[] = ids(4).map((id) => ({ id, leagueId: 'l', name: id, colorHex: '#000000', budget: 0, minPlayers: 11, maxPlayers: 15, createdAt: '' }));
+  const teams: Team[] = ids(4).map((id) => ({ id, leagueId: 'l', name: id, colorHex: '#000000', budget: 0, minPlayers: 11, maxPlayers: 15, logoUrl: null, createdAt: '' }));
   const match = (n: number, team1Id: string, team2Id: string, extra: Partial<Match> = {}): Match => ({
     id: `m${n}`, leagueId: 'l', team1Id, team2Id, team1Score: null, team2Score: null, winnerTeamId: null,
     matchDate: null, stage: null, createdAt: `2026-10-01T00:00:00.0${String(n).padStart(2, '0')}Z`, ...extra,
