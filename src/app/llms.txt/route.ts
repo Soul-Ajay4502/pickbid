@@ -109,6 +109,11 @@ shared with a single link. It runs in any modern browser with no app install.
   to their owner and never appear on cards or spectator screens.
 - **Auction Wrapped** — a shareable end-of-auction recap, plus holographic
   pack-opening squad reveals and a sponsor marquee display board.
+- **Sold cards** — every sale (and icon pick) has a ready-made "SOLD" image in
+  the broadcast look, shared straight to a WhatsApp status or Instagram story
+  from the live screen or the player's profile — no screenshots.
+- **Team logos** — organizers upload each team's logo, shown wherever its
+  badge appears: points table, fixtures, team pages and the Tournament Hub.
 - **Tournament Hub** — every tournament gets its own public website at
   \`${SITE_URL}/tournaments/{tournament-name}\` the moment it is made public:
   overview, teams, squads, auction results (and the auction live while it
