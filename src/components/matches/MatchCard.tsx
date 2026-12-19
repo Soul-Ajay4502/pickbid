@@ -15,6 +15,7 @@ export interface MatchSide {
   id: string;
   name: string;
   color: string;
+  logo?: string | null;
   /** An undecided knockout place, not a team yet. */
   open: boolean;
 }
@@ -66,7 +67,7 @@ export function SideCrest({ side, size }: { side: MatchSide; size: number }) {
         className="tm-display inline-flex shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-white/30 text-white/50">?</span>
     );
   }
-  return <TeamCrest name={side.name} color={side.color} size={size} className="rounded-2xl ring-1 ring-white/20" />;
+  return <TeamCrest name={side.name} color={side.color} logo={side.logo} size={size} className="rounded-2xl ring-1 ring-white/20" />;
 }
 
 /** The organizer's actions for one match. */
