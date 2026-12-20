@@ -1,11 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import { Check } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ImagePlus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog';
-import { cn, formatINR } from '@/lib/utils';
+import { checkImageFile, cloudinaryImage, cn, formatINR, sanitizeFolder, uploadFile } from '@/lib/utils';
 import type { Team } from '@/lib/types';
 
 // No reds or blacks: new teams take the first one nobody has, so neighbours are
@@ -41,6 +41,29 @@ export default function TeamFormDialog({ leagueId, team, teams, spent = 0, squad
   const [budget, setBudget] = useState(String(template?.budget ?? 10000000));
   const [maxPlayers, setMaxPlayers] = useState(String(template?.maxPlayers ?? 11));
   const [saving, setSaving] = useState(false);
+  // The logo goes up with the rest of the form, so cancelling leaves nothing uploaded
+  const [logoUrl, setLogoUrl] = useState(team?.logoUrl ?? '');
+  const [picked, setPicked] = useState<{ file: File; preview: string } | null>(null);
+  const logoInput = useRef<HTMLInputElement>(null);
+  // Mirrors `picked` so the unmount cleanup frees the last preview, not the first
+  const previewRef = useRef<string | null>(null);
+  useEffect(() => () => { if (previewRef.current) URL.revokeObjectURL(previewRef.current); }, []);
+  const logoFile = picked?.file ?? null;
+  const logoPreview = picked?.preview ?? null;
+
+  function setLogoPick(file: File | null) {
+    if (previewRef.current) URL.revokeObjectURL(previewRef.current);
+    const next = file ? { file, preview: URL.createObjectURL(file) } : null;
+    previewRef.current = next?.preview ?? null;
+    setPicked(next);
+  }
+
+  function pickLogo(file: File | undefined) {
+    if (!file) return;
+    const tooBig = checkImageFile(file);
+    if (tooBig) { toast.error(tooBig); return; }
+    setLogoPick(file);
+  }
 
   // A team can carry a colour from outside the palette; keep it choosable
   const colors = !team || TEAM_COLORS.includes(team.colorHex) ? TEAM_COLORS : [team.colorHex, ...TEAM_COLORS];
@@ -62,6 +85,8 @@ export default function TeamFormDialog({ leagueId, team, teams, spent = 0, squad
     }
     setSaving(true);
     try {
+      if (logoFile) body.logoUrl = await uploadFile(logoFile, `${sanitizeFolder(leagueId)}/teams`);
+      else if (team && logoUrl !== team.logoUrl) body.logoUrl = logoUrl;
       const res = await fetch(`/api/leagues/${leagueId}/teams`, {
         method: team ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -71,8 +96,8 @@ export default function TeamFormDialog({ leagueId, team, teams, spent = 0, squad
       if (!res.ok) { toast.error(json.error ?? 'Could not save the team'); return; }
       toast.success(team ? 'Team updated' : `${json.name} added`);
       onSaved(json as Team);
-    } catch {
-      toast.error('Could not save the team. Check your connection and try again.');
+    } catch (err) {
+      toast.error(err instanceof Error && logoFile ? err.message : 'Could not save the team. Check your connection and try again.');
     } finally {
       setSaving(false);
     }
@@ -113,6 +138,29 @@ export default function TeamFormDialog({ leagueId, team, teams, spent = 0, squad
               )}
             </div>
           )}
+          <div className="flex items-center gap-4">
+            <button type="button" disabled={saving} onClick={() => logoInput.current?.click()}
+              aria-label={`${logoPreview || logoUrl ? 'Replace' : 'Upload'} team logo`}
+              className="relative flex size-20 shrink-0 cursor-pointer items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white transition-colors hover:border-primary/50 disabled:opacity-60">
+              {logoPreview || logoUrl
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={logoPreview ?? cloudinaryImage(logoUrl, { w: 160, h: 160, mode: 'fit' })} alt="" className="h-full w-full object-contain p-1.5" />
+                : <span className="flex flex-col items-center gap-1 text-[11px] font-semibold text-slate-500"><ImagePlus className="size-5" />Add logo</span>}
+              {saving && logoFile && (
+                <span className="absolute inset-0 flex items-center justify-center bg-white/70"><Loader2 className="size-5 animate-spin text-slate-600" /></span>
+              )}
+            </button>
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-sm font-medium">Logo <span className="font-normal text-muted-foreground">(optional)</span></p>
+              <p className="text-xs text-muted-foreground">Shown in place of the initials crest. A square PNG with a clear background looks best.</p>
+              {(logoPreview || logoUrl) && (
+                <button type="button" disabled={saving} onClick={() => { setLogoPick(null); setLogoUrl(''); }}
+                  className="cursor-pointer text-xs font-semibold text-destructive hover:underline">Remove logo</button>
+              )}
+            </div>
+            <input ref={logoInput} type="file" accept="image/*" className="hidden"
+              onChange={e => { pickLogo(e.target.files?.[0]); e.target.value = ''; }} />
+          </div>
           <fieldset>
             <legend className="mb-2 text-sm font-medium">Colour</legend>
             <div className="grid grid-cols-9 gap-2">

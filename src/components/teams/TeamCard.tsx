@@ -2,7 +2,8 @@
 
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
-import { Briefcase, Download, Eye, Loader2, MoreHorizontal, Pencil, Star, StarOff, Trash2, X } from 'lucide-react';
+import { Briefcase, Download, Eye, Loader2, MoreHorizontal, Pencil, Share2, Star, StarOff, Trash2, X } from 'lucide-react';
+import { TeamCrest } from '@/components/tournament/HubUi';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import { inkOn } from '@/components/broadcast/inkOn';
 import ActionMenu from '@/components/teams/ActionMenu';
@@ -39,7 +40,7 @@ export interface TeamCardActions {
 
 export default function TeamCard({
   team, href, squad, officials, spent, basePrice, auctionOpen, rosterHidden, query, exporting, exportBusy,
-  onPreviewPoster, onDownloadPoster, manage,
+  onPreviewPoster, onDownloadPoster, onShare, manage,
 }: {
   team: Team;
   href: string;
@@ -57,6 +58,7 @@ export default function TeamCard({
   exportBusy: boolean;
   onPreviewPoster: () => void;
   onDownloadPoster: () => void;
+  onShare: () => void;
   /** Present only for organizers. */
   manage?: TeamCardActions;
 }) {
@@ -112,12 +114,14 @@ export default function TeamCard({
                 [
                   { label: 'Preview poster', Icon: Eye, onSelect: onPreviewPoster, disabled: exportBusy },
                   { label: 'Download poster', Icon: Download, onSelect: onDownloadPoster, disabled: exportBusy },
+                  { label: 'Share team', Icon: Share2, onSelect: onShare },
                 ],
                 manage ? [{ label: 'Delete team', Icon: Trash2, onSelect: manage.onDelete, destructive: true }] : [],
               ]}
             />
           </div>
           <div className="min-w-0">
+            {team.logoUrl && <TeamCrest name={team.name} color={team.colorHex} logoUrl={team.logoUrl} size={44} className="mb-2.5 rounded-lg" />}
             <h2 className="tm-display line-clamp-2 text-4xl uppercase wrap-anywhere">
               <Link href={href} title={team.name}
                 className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:ring-3 focus-visible:after:ring-ring focus-visible:after:ring-inset">

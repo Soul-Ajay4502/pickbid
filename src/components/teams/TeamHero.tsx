@@ -1,15 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Pencil } from 'lucide-react';
 import Stat from '@/components/broadcast/Stat';
 import { inkOn } from '@/components/broadcast/inkOn';
 import { initials } from '@/components/chat/format';
 import { auctionLimits } from '@/lib/auctionRules';
 import type { Player, Team } from '@/lib/types';
-import { cn, formatINR } from '@/lib/utils';
+import { cloudinaryImage, cn, formatINR } from '@/lib/utils';
 
 /** One team's header, washed in its colour: who they are, and their purse and squad in numbers. */
-export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, showTotals, leagueName, conductedBy, backHref, actions }: {
+export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, showTotals, leagueName, conductedBy, backHref, actions, onEditBadge }: {
   team: Team;
   squad: Player[];
   spent: number;
@@ -22,6 +22,8 @@ export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, s
   conductedBy: string;
   backHref: string;
   actions: ReactNode;
+  /** Organizers only: the badge becomes a button that edits the team, logo included. */
+  onEditBadge?: () => void;
 }) {
   const limits = auctionLimits({
     budget: team.budget, spent, squadSize: squad.length,
@@ -42,9 +44,24 @@ export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, s
 
         <div className="mt-6 flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="flex min-w-0 items-center gap-4 sm:gap-5">
-            <span aria-hidden="true"
-              className="tm-display flex size-16 shrink-0 items-center justify-center rounded-2xl bg-(--team) text-3xl text-(--team-ink) shadow-lg sm:size-24 sm:text-5xl">
-              {initials(team.name)}
+            <span className="relative shrink-0">
+              {team.logoUrl ? (
+                <span aria-hidden="true" className="flex size-16 items-center justify-center overflow-hidden rounded-2xl bg-white shadow-lg ring-2 ring-(--team) sm:size-24">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={cloudinaryImage(team.logoUrl, { w: 192, h: 192, mode: 'fit' })} alt="" className="h-full w-full object-contain p-1.5" />
+                </span>
+              ) : (
+                <span aria-hidden="true"
+                  className="tm-display flex size-16 items-center justify-center rounded-2xl bg-(--team) text-3xl text-(--team-ink) shadow-lg sm:size-24 sm:text-5xl">
+                  {initials(team.name)}
+                </span>
+              )}
+              {onEditBadge && (
+                <button type="button" onClick={onEditBadge} aria-label={`Edit ${team.name}'s logo`} title={team.logoUrl ? 'Change logo' : 'Upload a logo'}
+                  className="absolute -bottom-1.5 -right-1.5 flex size-8 cursor-pointer items-center justify-center rounded-full border-2 border-background bg-foreground text-background shadow-md transition-transform hover:scale-110 after:absolute after:-inset-2">
+                  <Pencil className="size-3.5" />
+                </button>
+              )}
             </span>
             <div className="min-w-0">
               <h1 className={cn('tm-display text-balance uppercase wrap-anywhere', team.name.length > 18 ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-7xl')}>

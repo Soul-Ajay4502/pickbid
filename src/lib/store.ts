@@ -104,6 +104,7 @@ function toTeam(row: TeamModel, league: Pick<League, 'minSquadSize' | 'maxSquadS
     colorHex:   row.colorHex ?? '#22c55e',
     budget:     row.budget ?? 10000000,
     ...squadLimits(row.maxPlayers ?? 11, league),
+    logoUrl:    row.logoUrl ?? '',
     createdAt:  row.createdAt?.toISOString() ?? new Date().toISOString(),
   };
 }
@@ -305,6 +306,7 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
       id:         team.id,
       name:       team.name,
       colorHex:   team.colorHex,
+      logoUrl:    team.logoUrl,
       budget:     team.budget,
       minPlayers: team.minPlayers,
       maxPlayers: team.maxPlayers,
@@ -601,6 +603,7 @@ export async function cloneLeague(
             colorHex:   team.colorHex,
             budget:     team.budget,
             maxPlayers: team.maxPlayers,
+            logoUrl:    team.logoUrl,
           },
           { transaction: t }
         );
@@ -866,7 +869,7 @@ export async function getTeams(
   return rows.map((row) => toTeam(row, league));
 }
 
-export async function createTeam(data: Omit<Team, 'id' | 'createdAt' | 'minPlayers'>): Promise<Team> {
+export async function createTeam(data: Omit<Team, 'id' | 'createdAt' | 'minPlayers' | 'logoUrl'> & { logoUrl?: string }): Promise<Team> {
   const row = await TeamModel.create({
     id:         uuidv4(),
     leagueId:   data.leagueId,
@@ -874,6 +877,7 @@ export async function createTeam(data: Omit<Team, 'id' | 'createdAt' | 'minPlaye
     colorHex:   data.colorHex,
     budget:     data.budget,
     maxPlayers: data.maxPlayers,
+    logoUrl:    data.logoUrl ?? '',
   });
   const league = await getLeague(data.leagueId);
   if (!league) throw new Error('League not found');
@@ -2434,6 +2438,7 @@ export async function cleanupImages(urls: Array<string | null | undefined>): Pro
              OR EXISTS (SELECT 1 FROM users WHERE photo = :url OR id_proof_url = :url)
              OR EXISTS (SELECT 1 FROM leagues WHERE logo_url = :url OR cover_url = :url)
              OR EXISTS (SELECT 1 FROM team_officials WHERE photo = :url)
+             OR EXISTS (SELECT 1 FROM teams WHERE logo_url = :url)
              OR EXISTS (SELECT 1 FROM sponsors WHERE logo_url = :url)
              OR EXISTS (SELECT 1 FROM conversations WHERE photo = :url)
              OR EXISTS (SELECT 1 FROM messages WHERE attachment_url = :url OR card->>'photo' = :url)

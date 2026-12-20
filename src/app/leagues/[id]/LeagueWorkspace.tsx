@@ -23,6 +23,8 @@ import { tournamentUrl } from '@/lib/tournament';
 import { downloadTeamwiseRoster, downloadSquadPosters } from '@/lib/squadPdf';
 import { toast } from 'sonner';
 import '@/components/broadcast/broadcast.css';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { saleShare, type ShareProps } from '@/components/share/shareSubjects';
 import {
   ArrowDown, ArrowUp, Search, X, Globe, Lock, Check,
   ImageDown, Share2, ChevronDown, Copy, Link2, FileText, Gavel,
@@ -194,6 +196,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
   const [togglingRegistration, setTogglingRegistration] = useState(false);
   // Player shown in the full-view modal (null = closed)
   const [viewPlayer, setViewPlayer] = useState<Player | null>(null);
+  const [sharing, setSharing] = useState<ShareProps | null>(null);
   // Once an auction is complete the cards are hidden behind a banner; this reveals them
   const [showPlayers, setShowPlayers] = useState(false);
   // Non-null only while an auction is being run right now. Kept separate from
@@ -1122,6 +1125,8 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
         />
       )}
 
+      {sharing && <ShareImageDialog {...sharing} onClose={() => setSharing(null)} />}
+
       {/* Full player view */}
       <Dialog open={!!viewPlayer} onOpenChange={(open) => { if (!open) setViewPlayer(null); }}>
         <DialogContent className="sm:max-w-2xl p-0 max-h-[92vh] overflow-y-auto bg-transparent ring-0 shadow-none">
@@ -1144,6 +1149,7 @@ function LeaguePageInner({ initialData, initialProfile }: WorkspaceProps) {
                   team={teamMeta}
                   leagueName={data.name}
                   conductedBy={data.conductedBy}
+                  onShareSale={teamMeta ? () => setSharing(saleShare(id, data.name, viewPlayer, teamMeta.name)) : undefined}
                   // Organizers can hand a player their certificate directly —
                   // useful when someone can't get to it from their own profile
                   // (no account on the card, lost the link, wants it printed).

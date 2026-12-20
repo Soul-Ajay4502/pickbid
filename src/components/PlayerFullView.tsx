@@ -1,6 +1,6 @@
 'use client';
 
-import { Star, Phone, Gavel, Ban, Clock, Shield } from 'lucide-react';
+import { Star, Phone, Gavel, Ban, Clock, Shield, Share2 } from 'lucide-react';
 import { cloudinaryImage, formatIndianPhone, localPhoneDigits } from '@/lib/utils';
 import type { Player } from '@/lib/types';
 
@@ -26,6 +26,8 @@ interface PlayerFullViewProps {
    * slot so this view stays presentational and never fetches anything itself.
    */
   actions?: React.ReactNode;
+  /** Opens the share sheet for this player's sale; offered once they're in a team. */
+  onShareSale?: () => void;
   /** Label shown beside `actions`. */
   actionsLabel?: string;
 }
@@ -35,7 +37,7 @@ interface PlayerFullViewProps {
  * complements the cinematic trading-card (PlayerCard). The full, uncropped
  * photo sits on one side and the details on the other.
  */
-export default function PlayerFullView({ player, team, leagueName, conductedBy, actions, actionsLabel }: PlayerFullViewProps) {
+export default function PlayerFullView({ player, team, leagueName, conductedBy, actions, actionsLabel, onShareSale }: PlayerFullViewProps) {
   const accent = team?.colorHex ?? '#22c55e';
   const phone = formatIndianPhone(localPhoneDigits(player.contactNumber));
 
@@ -111,15 +113,23 @@ export default function PlayerFullView({ player, team, leagueName, conductedBy, 
         <div>
           <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Auction</p>
           {player.teamId ? (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background/40 p-3">
-              <span className="inline-flex items-center gap-2 font-medium text-foreground">
-                <span className="h-3 w-3 rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}80` }} />
-                {team?.name ?? 'Team'}
-              </span>
-              {player.isIcon && !player.soldPrice ? (
-                <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><Star className="h-3.5 w-3.5 fill-current" />Icon Pick</span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-sm font-bold text-green-600 dark:text-green-400"><Gavel className="h-3.5 w-3.5" />{fmtPrice(player.soldPrice ?? 0)}</span>
+            <div className="space-y-2.5 rounded-xl border border-border bg-background/40 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 font-medium text-foreground">
+                  <span className="h-3 w-3 rounded-full" style={{ background: accent, boxShadow: `0 0 8px ${accent}80` }} />
+                  {team?.name ?? 'Team'}
+                </span>
+                {player.isIcon && !player.soldPrice ? (
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><Star className="h-3.5 w-3.5 fill-current" />Icon Pick</span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-sm font-bold text-green-600 dark:text-green-400"><Gavel className="h-3.5 w-3.5" />{fmtPrice(player.soldPrice ?? 0)}</span>
+                )}
+              </div>
+              {onShareSale && (
+                <button type="button" onClick={onShareSale}
+                  className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#ffc94d] text-sm font-bold text-[#221703] transition-colors hover:bg-[#ffd672]">
+                  <Share2 className="h-4 w-4" />{player.isIcon && !player.soldPrice ? 'Share icon pick' : 'Share sale'}
+                </button>
               )}
             </div>
           ) : player.isUnsold ? (

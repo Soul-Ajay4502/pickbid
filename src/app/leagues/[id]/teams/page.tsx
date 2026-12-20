@@ -6,6 +6,8 @@ import { toast } from 'sonner';
 import { ChevronDown, Download, Eye, FileSpreadsheet, FileText, History, ImageDown, Loader2, Plus, Search, Shield } from 'lucide-react';
 import { downloadAuctionResults } from '@/lib/auctionExport';
 import AuctionChangeLogDialog from '@/components/league/AuctionChangeLogDialog';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { teamShare, type ShareProps } from '@/components/share/shareSubjects';
 import SquadPosterDialog from '@/components/league/SquadPosterDialog';
 import ActionMenu from '@/components/teams/ActionMenu';
 import IconPlayerDialog from '@/components/teams/IconPlayerDialog';
@@ -41,6 +43,7 @@ export default function TeamsPage() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<LeagueWithPlayers | null>(null);
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
+  const [sharing, setSharing] = useState<ShareProps | null>(null);
   const [logOpen, setLogOpen] = useState(false);
   const [confirming, setConfirming] = useState<PendingConfirm | null>(null);
   const [search, setSearch] = useState('');
@@ -354,6 +357,7 @@ export default function TeamsPage() {
                   exportBusy={!!exporting}
                   onPreviewPoster={() => setDialog({ kind: 'poster', teamId: team.id })}
                   onDownloadPoster={() => handleExport('posters', team.id)}
+                  onShare={() => setSharing(teamShare(id, data.name, team, `${squadSize(team)}-${spentByTeam[team.id] ?? 0}`))}
                   manage={canEdit ? {
                     onEdit: () => setDialog({ kind: 'team', team }),
                     onDelete: () => confirmDeleteTeam(team),
@@ -425,6 +429,7 @@ export default function TeamsPage() {
           onClose={() => setConfirming(null)}
         />
       )}
+      {sharing && <ShareImageDialog {...sharing} onClose={() => setSharing(null)} />}
       {canEdit && <AuctionChangeLogDialog leagueId={id} open={logOpen} onClose={() => setLogOpen(false)} />}
     </div>
   );

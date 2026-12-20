@@ -12,6 +12,8 @@ import {
 import type { MatchCentre } from '@/lib/types';
 import { cn, copyToClipboard, whatsappShareLink } from '@/lib/utils';
 import MatchAwards from './MatchAwards';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { matchShare } from '@/components/share/shareSubjects';
 import { BallChip, Commentary, CreasePanel, InningsCard, OverStrip, OversList, TeamDot, inningsTitle } from './ScorecardParts';
 
 type Tab = 'live' | 'scorecard' | 'commentary' | 'overs' | 'squads';
@@ -155,6 +157,7 @@ export default function MatchCentreView({
   const phase = state?.phase ?? null;
   const [tab, setTab] = useState<Tab>(phase === 'completed' ? 'scorecard' : 'live');
   const [pickedInnings, setPickedInnings] = useState<number | null>(null);
+  const [sharingImage, setSharingImage] = useState(false);
   const { match } = centre;
   const matchId = match.id;
 
@@ -200,6 +203,11 @@ export default function MatchCentreView({
   }
 
   const isLive = phase === 'live' || phase === 'break';
+  // A finished match shares as a picture; one still in play shares its live link
+  const finished = phase === 'completed' || (!state && !!(match.winnerTeamId || match.team1Score || match.team2Score));
+  const fixture = `${match.team1.name} vs ${match.team2.name}`;
+  const winnerName = match.winnerTeamId === match.team1.id ? match.team1.name : match.winnerTeamId === match.team2.id ? match.team2.name : null;
+  const resultLine = state ? statusText(state) : winnerName ? `${winnerName} won` : 'Result';
   const lastIndex = state ? state.innings.length - 1 : -1;
   const shownIndex = pickedInnings !== null && state && pickedInnings <= lastIndex ? pickedInnings : lastIndex;
   const shown = state && shownIndex >= 0 ? state.innings[shownIndex] : null;
@@ -255,10 +263,17 @@ export default function MatchCentreView({
           {tossLine && phase !== 'pre' && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Coins className="w-3.5 h-3.5" />{tossLine}</p>}
         </div>
         <div className="flex flex-wrap gap-2 px-4 pb-4">
-          <button type="button" onClick={share}
-            className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted">
-            <Share2 className="w-4 h-4" />Share
-          </button>
+          {finished ? (
+            <button type="button" onClick={() => setSharingImage(true)}
+              className="h-9 px-4 rounded-lg bg-[#ffc94d] text-[#221703] text-sm font-bold inline-flex items-center gap-1.5 hover:bg-[#ffd672] cursor-pointer">
+              <Share2 className="w-4 h-4" />Share result
+            </button>
+          ) : (
+            <button type="button" onClick={share}
+              className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted">
+              <Share2 className="w-4 h-4" />Share
+            </button>
+          )}
           {canManage && (
             <Link href={`/leagues/${leagueId}/matches/${matchId}/score`}
               className="btn-premium h-9 px-3 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5">
@@ -267,6 +282,14 @@ export default function MatchCentreView({
           )}
         </div>
       </section>
+
+      {sharingImage && (
+        <ShareImageDialog
+          {...matchShare(leagueId, match.leagueName, matchId, fixture, resultLine,
+            [match.team1Score, match.team2Score, match.winnerTeamId, centre.scorecard?.version].join('.'))}
+          onClose={() => setSharingImage(false)}
+        />
+      )}
 
       {state && <MatchAwards state={state} />}
 

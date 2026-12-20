@@ -3,11 +3,14 @@
 import { useEffect, useState, useCallback, useMemo, type CSSProperties } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
-import { Copy, Sparkles, UserPlus, Search, History } from 'lucide-react';
+import { Copy, Sparkles, UserPlus, Search, History, Share2 } from 'lucide-react';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { saleShare, teamShare, type ShareProps } from '@/components/share/shareSubjects';
 import { displayBroadcast } from '@/components/broadcast/font';
 import Avatar from '@/components/teams/Avatar';
 import SquadPlayerCard from '@/components/teams/SquadPlayerCard';
 import TeamHero from '@/components/teams/TeamHero';
+import TeamFormDialog from '@/components/teams/TeamFormDialog';
 import AuctionChangeLogDialog from '@/components/league/AuctionChangeLogDialog';
 import { toast } from 'sonner';
 import PlayerFullView from '@/components/PlayerFullView';
@@ -43,6 +46,8 @@ export default function TeamDetailPage() {
   const [addQuery, setAddQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
+  const [editingTeam, setEditingTeam] = useState(false);
+  const [sharing, setSharing] = useState<ShareProps | null>(null);
 
   const fetchData = useCallback(async () => {
     const res = await fetch(`/api/leagues/${id}`);
@@ -198,8 +203,13 @@ export default function TeamDetailPage() {
         leagueName={data.name}
         conductedBy={data.conductedBy}
         backHref={`/leagues/${id}/teams`}
+        onEditBadge={data.canManage ? () => setEditingTeam(true) : undefined}
         actions={
           <>
+            <button type="button" onClick={() => setSharing(teamShare(id, data.name, team, `${squad.length}-${spent}`))}
+              className="tm-gold-btn inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg px-4 text-[13px] font-semibold">
+              <Share2 className="size-3.5" />Share team
+            </button>
             {data.canManage && (
               <button onClick={() => setLogOpen(true)} className="toolbar-btn" title="Who changed a price or moved a player, and when">
                 <History className="size-3.5" />Change log
@@ -404,6 +414,24 @@ export default function TeamDetailPage() {
       </Dialog>
 
       {data.canManage && <AuctionChangeLogDialog leagueId={id} open={logOpen} onClose={() => setLogOpen(false)} />}
+      {editingTeam && (
+        <TeamFormDialog
+          leagueId={id}
+          team={team}
+          teams={data.teams}
+          spent={spent}
+          squadSize={squad.length}
+          sharedSquadSize={data.maxSquadSize !== null}
+          rulesLocked={teamless.length === 0}
+          onSaved={(saved) => {
+            setData(prev => prev && { ...prev, teams: prev.teams.map(t => t.id === saved.id ? saved : t) });
+            setEditingTeam(false);
+          }}
+          onClose={() => setEditingTeam(false)}
+        />
+      )}
+
+      {sharing && <ShareImageDialog {...sharing} onClose={() => setSharing(null)} />}
 
       {/* Full player view */}
       <Dialog open={!!cardPlayer} onOpenChange={(open) => { if (!open) setCardPlayer(null); }}>
@@ -415,6 +443,7 @@ export default function TeamDetailPage() {
               team={{ name: team.name, colorHex: team.colorHex }}
               leagueName={data.name}
               conductedBy={data.conductedBy}
+              onShareSale={() => setSharing(saleShare(id, data.name, cardPlayer, team.name))}
             />
           )}
         </DialogContent>

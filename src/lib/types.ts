@@ -225,6 +225,8 @@ export interface Team {
   minPlayers: number;
   /** Effective maximum: league setting, or the legacy team limit. */
   maxPlayers: number;
+  /** Organizer-uploaded badge; '' draws the coloured initials crest instead. */
+  logoUrl: string;
   createdAt: string;
 }
 
@@ -718,6 +720,7 @@ export interface PublicTeam {
   id: string;
   name: string;
   colorHex: string;
+  logoUrl: string;
   budget: number;
   minPlayers: number;
   maxPlayers: number;

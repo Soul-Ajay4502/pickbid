@@ -1,7 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getTeams, getPlayers, createTeam, updateTeam, deleteTeam } from '@/lib/store';
+import { getTeams, getPlayers, createTeam, updateTeam, deleteTeam, cleanupImages } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
 import { logLeagueActivity } from '@/lib/activityLog';
+import { isTrustedImageUrl } from '@/lib/imageUrl';
+
+/**
+ * A logo from the request: '' clears it, anything else must be one of our own
+ * uploads. Undefined means the field wasn't sent; null means it's unusable.
+ */
+function parseLogoUrl(value: unknown): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === '' || value === null) return '';
+  return isTrustedImageUrl(value) ? value : null;
+}
 
 export async function GET(
   _req: NextRequest,
@@ -21,8 +32,10 @@ export async function POST(
     const access = await requireLeagueManager(id);
     const { error, status, league } = access;
     if (error !== null) return NextResponse.json({ error }, { status });
-    const { name, colorHex, budget, maxPlayers } = await request.json();
+    const { name, colorHex, budget, maxPlayers, logoUrl: rawLogo } = await request.json();
     if (!name) return NextResponse.json({ error: 'Name required' }, { status: 400 });
+    const logoUrl = parseLogoUrl(rawLogo);
+    if (logoUrl === null) return NextResponse.json({ error: 'Upload the logo again' }, { status: 400 });
     const squadSize = maxPlayers === undefined ? 11 : Number(maxPlayers);
     if (!Number.isInteger(squadSize) || squadSize < 1 || squadSize > 100) {
       return NextResponse.json({ error: 'maxPlayers must be a whole number between 1 and 100' }, { status: 400 });
@@ -34,6 +47,7 @@ export async function POST(
       colorHex: colorHex ?? '#22c55e',
       budget: budget ?? 10000000,
       maxPlayers: league.maxSquadSize ?? squadSize,
+      logoUrl,
     });
     logLeagueActivity(access, 'league.team_added', team.name);
     return NextResponse.json(team, { status: 201 });
@@ -53,19 +67,22 @@ export async function PATCH(
   if (error !== null) return NextResponse.json({ error }, { status });
 
   try {
-    const { teamId, name, colorHex, budget, maxPlayers } = await request.json();
+    const { teamId, name, colorHex, budget, maxPlayers, logoUrl: rawLogo } = await request.json();
     if (!teamId) return NextResponse.json({ error: 'teamId required' }, { status: 400 });
     const [teams, players] = await Promise.all([getTeams(id), getPlayers(id)]);
     const current = teams.find((t) => t.id === teamId);
     if (!current) return NextResponse.json({ error: 'Team not found' }, { status: 404 });
 
-    const patch: { name?: string; colorHex?: string; budget?: number; maxPlayers?: number } = {};
+    const patch: { name?: string; colorHex?: string; budget?: number; maxPlayers?: number; logoUrl?: string } = {};
     if (typeof name === 'string') {
       const trimmed = name.trim().slice(0, 80);
       if (!trimmed) return NextResponse.json({ error: 'Name required' }, { status: 400 });
       patch.name = trimmed;
     }
     if (typeof colorHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(colorHex)) patch.colorHex = colorHex;
+    const logoUrl = parseLogoUrl(rawLogo);
+    if (logoUrl === null) return NextResponse.json({ error: 'Upload the logo again' }, { status: 400 });
+    if (logoUrl !== undefined) patch.logoUrl = logoUrl;
 
     // The purse and the squad size are the auction's rules for this team, so
     // they can change only while the auction still has someone to sell — once
@@ -97,6 +114,10 @@ export async function PATCH(
     }
 
     const team = await updateTeam(teamId, patch);
+    // Only once the team no longer points at it; cleanupImages keeps it if anything else does
+    if (patch.logoUrl !== undefined && current.logoUrl && patch.logoUrl !== current.logoUrl) {
+      await cleanupImages([current.logoUrl]);
+    }
     logLeagueActivity(access, 'league.team_updated', team?.name);
     return NextResponse.json(team);
   } catch (err) {
@@ -116,7 +137,11 @@ export async function DELETE(
 
   const { teamId } = await request.json();
   if (!teamId) return NextResponse.json({ error: 'teamId required' }, { status: 400 });
+  // Looked up within this league, so managing one league can't delete another's team
+  const team = (await getTeams(id)).find((t) => t.id === teamId);
+  if (!team) return NextResponse.json({ error: 'Team not found' }, { status: 404 });
   await deleteTeam(teamId);
+  if (team.logoUrl) await cleanupImages([team.logoUrl]);
   logLeagueActivity(access, 'league.team_removed');
   return NextResponse.json({ success: true });
 }

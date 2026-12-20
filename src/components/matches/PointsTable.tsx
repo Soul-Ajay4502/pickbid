@@ -1,4 +1,4 @@
-import { Trophy } from 'lucide-react';
+import { ChevronRight, Trophy } from 'lucide-react';
 import { FormChips, TeamCrest } from '@/components/tournament/HubUi';
 import { formatNrr, type Standing } from '@/lib/standings';
 import { fixtureOrder } from '@/lib/tournament';
@@ -27,9 +27,14 @@ function formByTeam(matches: readonly Match[]): Map<string, Result[]> {
 /**
  * The points table from `calcStandings`, in the hub's broadcast dress: a gold
  * place for the leader, each row washed in its team's colour, and the last
- * five results under the name.
+ * five results under the name. With `onSelectTeam`, a row opens that team's
+ * matches.
  */
-export default function PointsTable({ standings, matches }: { standings: Standing[]; matches: readonly Match[] }) {
+export default function PointsTable({ standings, matches, onSelectTeam }: {
+  standings: Standing[];
+  matches: readonly Match[];
+  onSelectTeam?: (teamId: string) => void;
+}) {
   const showNrr = standings.some((s) => s.nrr !== null);
   const form = formByTeam(matches);
   const anyPlayed = standings.some((s) => s.played > 0);
@@ -59,7 +64,9 @@ export default function PointsTable({ standings, matches }: { standings: Standin
               const leader = i === 0 && anyPlayed;
               const color = s.team.colorHex;
               return (
-                <tr key={s.team.id} className="border-b border-border/50 last:border-0"
+                <tr key={s.team.id} className={cn('border-b border-border/50 last:border-0', onSelectTeam && 'cursor-pointer transition-colors hover:bg-muted/40')}
+                  // The name's button is the accessible way in; the row just widens the target
+                  onClick={onSelectTeam && (() => onSelectTeam(s.team.id))}
                   style={{ background: `linear-gradient(to right, color-mix(in srgb, ${color} ${leader ? 16 : 6}%, transparent), transparent 55%)` }}>
                   <td className={cn(td, 'pl-3')} style={{ boxShadow: `inset 3px 0 0 ${color}` }}>
                     <span className={cn('tm-display inline-flex size-6 items-center justify-center rounded-md text-sm',
@@ -69,11 +76,18 @@ export default function PointsTable({ standings, matches }: { standings: Standin
                   </td>
                   <th scope="row" className="px-1.5 py-2.5 text-left font-semibold">
                     <div className="flex min-w-0 items-center gap-2">
-                      <TeamCrest name={s.team.name} color={color} size={26} className="rounded-md" />
+                      <TeamCrest name={s.team.name} color={color} logoUrl={s.team.logoUrl} size={26} className="rounded-md" />
                       <div className="min-w-0">
                         <p className="flex items-center gap-1 font-bold leading-tight">
-                          <span className="wrap-anywhere">{s.team.name}</span>
+                          {onSelectTeam ? (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); onSelectTeam(s.team.id); }}
+                              aria-label={`${s.team.name} — show matches`}
+                              className="wrap-anywhere cursor-pointer text-left hover:underline focus-visible:underline">
+                              {s.team.name}
+                            </button>
+                          ) : <span className="wrap-anywhere">{s.team.name}</span>}
                           {leader && <Trophy className="size-3.5 shrink-0 text-amber-500" aria-label="Top of the table" />}
+                          {onSelectTeam && <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-muted-foreground" />}
                         </p>
                         {(form.get(s.team.id)?.length ?? 0) > 0 && (
                           <div className="mt-1 origin-left scale-90 sm:hidden" aria-label={`Last results: ${form.get(s.team.id)!.join(' ')}`}>
@@ -97,7 +111,7 @@ export default function PointsTable({ standings, matches }: { standings: Standin
         </table>
       </div>
       <p className="border-t border-border bg-muted/30 px-4 py-2.5 text-xs text-muted-foreground">
-        Win 2 pts · Tie / no result 1 pt{showNrr ? ' · NRR from ball-by-ball scored matches' : ''}
+        {onSelectTeam ? 'Tap a team for its matches · ' : ''}Win 2 pts · Tie / no result 1 pt{showNrr ? ' · NRR from ball-by-ball scored matches' : ''}
         {matches.some((m) => m.stage) ? ' · Knockout matches not counted' : ''}
       </p>
     </section>

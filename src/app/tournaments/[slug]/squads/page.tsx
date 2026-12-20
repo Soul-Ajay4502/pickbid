@@ -68,7 +68,7 @@ export default async function SquadsPage({ params }: Params) {
                   background: `linear-gradient(to right, color-mix(in srgb, ${team.colorHex} 22%, transparent), transparent 70%)`,
                   boxShadow: `inset 4px 0 0 ${team.colorHex}`,
                 }}>
-                <TeamCrest name={team.name} color={team.colorHex} size={44} />
+                <TeamCrest name={team.name} color={team.colorHex} logoUrl={team.logoUrl} size={44} />
                 <div className="min-w-0 flex-1">
                   <h2 id={`${team.slug}-name`} className="tm-display truncate text-2xl uppercase">
                     {teamLinks ? <Link href={tournamentPath(slug, 'teams', team.slug)} className="hover:text-primary">{team.name}</Link> : team.name}

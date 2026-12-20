@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
-import { Flag, MoreHorizontal, Radio, Trash2, Trophy, Users } from 'lucide-react';
+import { Flag, MoreHorizontal, Radio, Share2, Trash2, Trophy, Users } from 'lucide-react';
 import ActionMenu, { type MenuAction } from '@/components/teams/ActionMenu';
 import { TeamCrest } from '@/components/tournament/HubUi';
 import { hasOpenSlot } from '@/lib/bracket';
@@ -15,6 +15,7 @@ export interface MatchSide {
   id: string;
   name: string;
   color: string;
+  logoUrl?: string;
   /** An undecided knockout place, not a team yet. */
   open: boolean;
 }
@@ -66,7 +67,7 @@ export function SideCrest({ side, size }: { side: MatchSide; size: number }) {
         className="tm-display inline-flex shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-white/30 text-white/50">?</span>
     );
   }
-  return <TeamCrest name={side.name} color={side.color} size={size} className="rounded-2xl ring-1 ring-white/20" />;
+  return <TeamCrest name={side.name} color={side.color} logoUrl={side.logoUrl} size={size} className="rounded-2xl ring-1 ring-white/20" />;
 }
 
 /** The organizer's actions for one match. */
@@ -82,13 +83,15 @@ export interface MatchManage {
  * either theme, like the hub's posters. The match centre link is stretched
  * over the card; the menu and scoring button sit above it on `z-10`.
  */
-export default function MatchCard({ leagueId, match, number, sides, manage }: {
+export default function MatchCard({ leagueId, match, number, sides, manage, onShare }: {
   leagueId: string;
   match: Match;
   number: number | undefined;
   sides: [MatchSide, MatchSide];
   /** Present only for organizers. */
   manage?: MatchManage;
+  /** Opens the share sheet for a finished match; offered to everyone. */
+  onShare?: () => void;
 }) {
   const live = isLive(match);
   const played = !live && isPlayed(match);
@@ -100,7 +103,7 @@ export default function MatchCard({ leagueId, match, number, sides, manage }: {
   const potm = played ? scoring?.playerOfMatch?.name : null;
   const canScore = manage && !played && !undecided;
 
-  const actions: MenuAction[][] = manage ? [
+  const organizer: MenuAction[][] = manage ? [
     [
       { label: 'Change stage', hint: match.stage ? MATCH_STAGE_LABEL[match.stage] : 'League stage', Icon: Flag, onSelect: manage.onChangeStage },
       ...(!played && match.stage && !scoring
@@ -109,6 +112,9 @@ export default function MatchCard({ leagueId, match, number, sides, manage }: {
     ],
     [{ label: 'Delete match', hint: 'Removes its scorecard and stats', Icon: Trash2, onSelect: manage.onDelete, destructive: true }],
   ] : [];
+  const actions: MenuAction[][] = played && onShare
+    ? [[{ label: 'Share result', Icon: Share2, onSelect: onShare }], ...organizer]
+    : organizer;
 
   return (
     <article
@@ -145,7 +151,7 @@ export default function MatchCard({ leagueId, match, number, sides, manage }: {
           ) : (
             <span className="pr-2 text-[10px] font-bold uppercase tracking-wider text-white/60">{played ? 'Result' : 'Upcoming'}</span>
           )}
-          {manage && (
+          {actions.length > 0 && (
             <ActionMenu label={`Actions for ${title}`} groups={actions}
               trigger={<MoreHorizontal className="size-4.5" />}
               triggerClassName="relative z-10 flex size-8 cursor-pointer items-center justify-center rounded-lg text-white/70 transition-colors hover:bg-white/10 hover:text-white data-popup-open:bg-white/10" />

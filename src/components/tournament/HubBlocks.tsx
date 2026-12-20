@@ -141,7 +141,7 @@ export function TeamSpending({ hub }: { hub: TournamentHub }) {
         {teams.map((t) => (
           <li key={t.id}>
             <div className="flex items-center justify-between gap-2 text-sm">
-              <span className="flex min-w-0 items-center gap-2"><TeamCrest name={t.name} color={t.colorHex} size={24} className="rounded-md" /><span className="truncate font-semibold">{t.name}</span></span>
+              <span className="flex min-w-0 items-center gap-2"><TeamCrest name={t.name} color={t.colorHex} logoUrl={t.logoUrl} size={24} className="rounded-md" /><span className="truncate font-semibold">{t.name}</span></span>
               <span className="tm-display shrink-0 text-lg tabular-nums">{formatINR(t.spent)}</span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-sm bg-muted">

@@ -53,7 +53,20 @@ export function teamInitials(name: string): string {
   return words.slice(0, 3).map((w) => w[0]).join('').toUpperCase();
 }
 
-export function TeamCrest({ name, color, size = 40, className }: { name: string; color: string; size?: number; className?: string }) {
+/** A team's badge: its uploaded logo on a light tile, else its initials in its colour. */
+export function TeamCrest({ name, color, logoUrl, size = 40, className }: {
+  name: string; color: string; logoUrl?: string; size?: number; className?: string;
+}) {
+  if (logoUrl) {
+    return (
+      <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white', className)}
+        style={{ width: size, height: size, boxShadow: `0 6px 18px -6px ${color}99, inset 0 0 0 1px rgb(0 0 0 / 0.06)` }}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- sized by Cloudinary, like every other upload */}
+        <img src={cloudinaryImage(logoUrl, { w: size * 2, h: size * 2, mode: 'fit' })} alt=""
+          className="h-full w-full object-contain" style={{ padding: Math.max(2, Math.round(size * 0.08)) }} />
+      </span>
+    );
+  }
   return (
     <span
       aria-hidden="true"
@@ -497,7 +510,7 @@ export function StandingsTable({
                 </td>
                 <th scope="row" className="px-2 sm:px-3 py-3 text-left font-semibold">
                   <Link href={tournamentPath(slug, 'teams', t.slug)} className="flex min-w-0 items-center gap-2.5 hover:text-primary">
-                    <TeamCrest name={t.name} color={t.colorHex} size={28} className="rounded-lg" />
+                    <TeamCrest name={t.name} color={t.colorHex} logoUrl={t.logoUrl} size={28} className="rounded-lg" />
                     <span className="truncate font-bold">{t.name}</span>
                   </Link>
                 </th>

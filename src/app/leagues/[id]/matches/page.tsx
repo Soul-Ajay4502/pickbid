@@ -15,11 +15,14 @@ import ConfirmDialog from '@/components/ui/confirm-dialog';
 import { displayBroadcast } from '@/components/broadcast/font';
 import { EmptyState, LivePill } from '@/components/tournament/HubUi';
 import AddMatchDialog from '@/components/matches/AddMatchDialog';
-import MatchCard, { isLive, isPlayed, type MatchSide } from '@/components/matches/MatchCard';
+import MatchCard, { isLive, isPlayed, resultText, type MatchSide } from '@/components/matches/MatchCard';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { matchShare, type ShareProps } from '@/components/share/shareSubjects';
 import MatchesHero from '@/components/matches/MatchesHero';
 import type { Spotlight } from '@/components/matches/FeaturedMatch';
 import StageDialog from '@/components/matches/StageDialog';
 import PointsTable from '@/components/matches/PointsTable';
+import TeamScheduleDialog from '@/components/matches/TeamScheduleDialog';
 import { MATCH_STAGE_LABEL, fixtureOrder, formatFixtureDay } from '@/lib/tournament';
 import { cn } from '@/lib/utils';
 import type { LeagueWithPlayers, Match, MatchStage } from '@/lib/types';
@@ -67,6 +70,8 @@ export default function MatchesPage() {
   const [generatorOpen, setGeneratorOpen] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab | null>(null);
   const [teamFilter, setTeamFilter] = useState('');
+  const [scheduleTeamId, setScheduleTeamId] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<ShareProps | null>(null);
 
   const fetchAll = useCallback(async () => {
     const [lr, mr] = await Promise.all([
@@ -157,7 +162,7 @@ export default function MatchesPage() {
   /** A side as shown: its team, or "Winner of M7" while it's undecided. */
   const sideOf = (teamId: string): MatchSide | null => {
     const team = teamById[teamId];
-    if (team) return { id: team.id, name: team.name, color: team.colorHex || SIDE_FALLBACK, open: false };
+    if (team) return { id: team.id, name: team.name, color: team.colorHex || SIDE_FALLBACK, logoUrl: team.logoUrl, open: false };
     const label = openSlotLabel(teamId, numbers);
     return label ? { id: teamId, name: label, color: SIDE_FALLBACK, open: true } : null;
   };
@@ -184,6 +189,8 @@ export default function MatchesPage() {
   const involves = (m: Match) => !teamFilter || m.team1Id === teamFilter || m.team2Id === teamFilter;
   const listed = (activeTab === 'results' ? results : fixtures).filter(involves);
   const canBuild = canManage && teams.length >= 2;
+  // -1 once the team is gone, e.g. deleted from another tab
+  const scheduleIndex = standings.findIndex(s => s.team.id === scheduleTeamId);
 
   const renderCard = (m: Match) => {
     const sides = sidesOf(m);
@@ -194,7 +201,9 @@ export default function MatchesPage() {
           onChangeStage: () => setStaging(m),
           onChooseTeams: () => setChoosingTeams(m),
           onDelete: () => setMatchToDelete(m),
-        } : undefined} />
+        } : undefined}
+        onShare={() => setSharing(matchShare(id, data.name, m.id, `${sides[0].name} vs ${sides[1].name}`, resultText(m, sides),
+          [m.team1Score, m.team2Score, m.winnerTeamId, m.scoring?.resultText].join('.')))} />
     );
   };
 
@@ -294,7 +303,7 @@ export default function MatchesPage() {
               </div>
 
               {activeTab === 'table' ? (
-                <PointsTable standings={standings} matches={matches} />
+                <PointsTable standings={standings} matches={matches} onSelectTeam={setScheduleTeamId} />
               ) : listed.length === 0 ? (
                 <p className="rounded-2xl border border-dashed border-border px-6 py-12 text-center text-sm text-muted-foreground">
                   {teamFilter
@@ -339,6 +348,21 @@ export default function MatchesPage() {
           onAdded={(match) => { setMatches(prev => [match, ...prev]); setAdding(false); void refreshMatches(); }}
           onClose={() => setAdding(false)} />
       )}
+      {scheduleIndex >= 0 && (() => {
+        const playsIn = (m: Match) => m.team1Id === scheduleTeamId || m.team2Id === scheduleTeamId;
+        return (
+          <TeamScheduleDialog
+            standing={standings[scheduleIndex]}
+            position={scheduleIndex + 1}
+            live={live.filter(playsIn)}
+            results={results.filter(playsIn)}
+            fixtures={fixtures.filter(playsIn)}
+            renderCard={renderCard}
+            onClose={() => setScheduleTeamId(null)}
+          />
+        );
+      })()}
+      {sharing && <ShareImageDialog {...sharing} onClose={() => setSharing(null)} />}
       {staging && (
         <StageDialog
           title={`${sideOf(staging.team1Id)?.name ?? 'Team 1'} vs ${sideOf(staging.team2Id)?.name ?? 'Team 2'}`}

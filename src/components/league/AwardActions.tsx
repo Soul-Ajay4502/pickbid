@@ -1,10 +1,13 @@
 'use client';
 
+import { useState } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { motion } from 'motion/react';
 import { toast } from 'sonner';
 import { MoreHorizontal, Pencil, Share2, Trash2, UserRoundCheck } from 'lucide-react';
 import { awardRecipient } from '@/components/league/AwardCard';
+import ShareImageDialog from '@/components/share/ShareImageDialog';
+import { awardShare } from '@/components/share/shareSubjects';
 import { SITE_URL } from '@/lib/seo';
 import { copyToClipboard, cn, whatsappShareLink } from '@/lib/utils';
 import type { LeagueAward } from '@/lib/types';
@@ -21,18 +24,21 @@ const cornerBtn = cn(
 );
 
 /**
- * Shares one award: the phone's share sheet where there is one, WhatsApp on a
- * desktop, and the link copied if neither works out.
+ * Shares one award. An announced one opens the image share sheet; one still to
+ * be announced goes out as text — the phone's share sheet where there is one,
+ * WhatsApp on a desktop, and the link copied if neither works out.
  */
 export function AwardShareButton({ award, leagueId, leagueName }: {
   award: LeagueAward; leagueId: string; leagueName: string;
 }) {
+  const [imageOpen, setImageOpen] = useState(false);
+  const name = awardRecipient(award);
+
   async function share() {
-    const name = awardRecipient(award);
+    // An announced award shares as a picture; one still to be announced as a line of text
+    if (name) { setImageOpen(true); return; }
     const url = awardShareUrl(leagueId, award.id);
-    const text = name
-      ? `🏆 ${award.title}: ${name}${award.details ? ` — ${award.details}` : ''}\n${leagueName}`
-      : `🏆 ${award.title} — to be announced\n${leagueName}`;
+    const text = `🏆 ${award.title} — to be announced\n${leagueName}`;
     try {
       if (typeof navigator.share === 'function') {
         await navigator.share({ text, url });
@@ -47,10 +53,18 @@ export function AwardShareButton({ award, leagueId, leagueName }: {
   }
 
   return (
-    <motion.button type="button" onClick={share} whileTap={{ scale: 0.88 }}
-      className={cornerBtn} title="Share this award" aria-label={`Share ${award.title}`}>
-      <Share2 className="w-3.5 h-3.5" />
-    </motion.button>
+    <>
+      <motion.button type="button" onClick={share} whileTap={{ scale: 0.88 }}
+        className={cornerBtn} title="Share this award" aria-label={`Share ${award.title}`}>
+        <Share2 className="w-3.5 h-3.5" />
+      </motion.button>
+      {imageOpen && name && (
+        <ShareImageDialog
+          {...awardShare(leagueId, leagueName, award, name, awardShareUrl(leagueId, award.id))}
+          onClose={() => setImageOpen(false)}
+        />
+      )}
+    </>
   );
 }
 

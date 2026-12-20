@@ -114,7 +114,7 @@ export default async function TeamPage({ params }: Params) {
         <div aria-hidden="true" className="tm-beams"><i /><i /><i /></div>
         <div className={topBuy ? 'grid gap-8 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end' : undefined}>
           <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-center">
-            <TeamCrest name={team.name} color={team.colorHex} size={88} className="rounded-2xl ring-2 ring-white/25" />
+            <TeamCrest name={team.name} color={team.colorHex} logoUrl={team.logoUrl} size={88} className="rounded-2xl ring-2 ring-white/25" />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold uppercase tracking-[0.16em] text-white/75">{name}</p>
               <h1 className="tm-display mt-2 text-5xl uppercase wrap-break-word sm:text-6xl">{team.name}</h1>
