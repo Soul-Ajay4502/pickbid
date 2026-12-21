@@ -7,14 +7,13 @@ import { Dialog as DialogPrimitive } from '@base-ui/react/dialog';
 import { cn, cloudinaryImage } from '@/lib/utils';
 
 /**
- * Shared pieces of the owner console. One series colour for every chart, by
- * mode: pavilion green on ivory, antique gold on green-black. Both were run
- * through the data-viz palette validator against the console's card surface
- * (#fbf8f1 light, #121915 dark): lightness band, chroma floor and 3:1 contrast
- * all pass. Each chart is a single series, so there is nothing to tell apart.
+ * Shared pieces of the owner console. One series colour for every chart, the
+ * console's accent green in both modes, at least 3:1 against its card surface
+ * (#ffffff light, #12171d dark). Each chart is a single series, so there is
+ * nothing to tell apart.
  */
-const SERIES_FILL = 'fill-[#1f8a5b] dark:fill-[#bf9536]';
-const SERIES_BG = 'bg-[#1f8a5b] dark:bg-[#bf9536]';
+const SERIES_FILL = 'fill-[#1f8a5b] dark:fill-[#3fb27f]';
+const SERIES_BG = 'bg-[#1f8a5b] dark:bg-[#3fb27f]';
 
 // ── Formatters ──────────────────────────────────────────────────────────────
 const nf = new Intl.NumberFormat('en-IN');
@@ -81,22 +80,23 @@ export function downloadCsv<T extends object>(filename: string, items: T[]) {
 // ── Layout ──────────────────────────────────────────────────────────────────
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn('text-[10.5px] font-semibold uppercase tracking-[0.2em] text-(--lp-gold)', className)}>
+    <p className={cn('text-xs font-medium text-muted-foreground', className)}>
       {children}
     </p>
   );
 }
 
+/** A titled card. `eyebrow` is the small context line under the title. */
 export function Panel({ title, eyebrow, action, children, className }: {
   title?: ReactNode; eyebrow?: string; action?: ReactNode; children: ReactNode; className?: string;
 }) {
   return (
-    <section className={cn('min-w-0 rounded-2xl border border-border bg-card p-5 shadow-(--lp-shadow)', className)}>
+    <section className={cn('min-w-0 rounded-xl border border-border bg-card p-5 shadow-(--lp-shadow)', className)}>
       {(title || eyebrow || action) && (
-        <header className="mb-4 flex items-start justify-between gap-3">
+        <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            {eyebrow && <Eyebrow className="mb-1">{eyebrow}</Eyebrow>}
-            {title && <h3 className="lp-display text-[1.45rem]">{title}</h3>}
+            {title && <h3 className="text-[15px] font-semibold leading-tight">{title}</h3>}
+            {eyebrow && <Eyebrow className={title ? 'mt-1' : undefined}>{eyebrow}</Eyebrow>}
           </div>
           {action}
         </header>
@@ -109,7 +109,7 @@ export function Panel({ title, eyebrow, action, children, className }: {
 /** label · value · optional context line. Values use proportional figures. */
 export function StatTile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4 shadow-(--lp-shadow)">
+    <div className="rounded-xl border border-border bg-card p-4 shadow-(--lp-shadow)">
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="mt-1.5 text-[1.75rem] font-semibold leading-none tracking-tight">{value}</p>
       {sub && <p className="mt-2 text-xs text-muted-foreground">{sub}</p>}
@@ -184,16 +184,20 @@ export function BarList({ items, limit = 7, fold = true }: {
   );
 }
 
+export type PillTone = 'neutral' | 'good' | 'live' | 'warn' | 'muted';
+
+/** A status chip, tinted by meaning; the live dot and the words carry it too. */
 export function Pill({ children, tone = 'neutral', className }: {
-  children: ReactNode; tone?: 'neutral' | 'good' | 'live' | 'muted'; className?: string;
+  children: ReactNode; tone?: PillTone; className?: string;
 }) {
   return (
     <span className={cn(
-      'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium whitespace-nowrap',
-      tone === 'live' ? 'border-(--lp-ball)/30 text-foreground'
-        : tone === 'good' ? 'border-(--lp-accent)/30 text-foreground'
-        : tone === 'muted' ? 'border-border text-muted-foreground'
-        : 'border-border text-foreground/80',
+      'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11.5px] font-medium whitespace-nowrap',
+      tone === 'live' ? 'bg-(--lp-ball)/10 text-(--lp-ball)'
+        : tone === 'good' ? 'bg-(--lp-accent)/10 text-(--lp-accent)'
+        : tone === 'warn' ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+        : tone === 'muted' ? 'bg-foreground/5 text-muted-foreground'
+        : 'bg-foreground/7 text-foreground/80',
       className,
     )}>
       {tone === 'live' && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-(--lp-ball)" />}
@@ -207,12 +211,12 @@ export function Segmented<T extends string>({ options, value, onChange, classNam
   options: { value: T; label: string }[]; value: T; onChange: (v: T) => void; className?: string;
 }) {
   return (
-    <div role="tablist" className={cn('inline-flex rounded-full border border-border bg-foreground/3 p-0.5', className)}>
+    <div role="tablist" className={cn('inline-flex rounded-lg border border-border bg-card p-0.5', className)}>
       {options.map((o) => (
         <button
           key={o.value} role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)}
           className={cn(
-            'rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors',
+            'rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors',
             value === o.value ? 'bg-(--lp-cta) text-(--lp-cta-fg)' : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -350,7 +354,7 @@ export function Pagination({ pager: { page, pages, size, total, setPage, setSize
   const nums = [...new Set([1, page - 1, page, page + 1, pages])]
     .filter((n) => n >= 1 && n <= pages)
     .sort((a, b) => a - b);
-  const btn = 'inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2.5 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-40';
+  const btn = 'inline-flex h-8 min-w-8 items-center justify-center rounded-md px-2.5 text-xs font-medium tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-40';
 
   return (
     <nav aria-label="Pagination" className="flex flex-col items-center justify-between gap-3 sm:flex-row">
@@ -380,7 +384,7 @@ export function Pagination({ pager: { page, pages, size, total, setPage, setSize
         Rows per page
         <select
           value={size} onChange={(e) => setSize(Number(e.target.value))}
-          className="h-8 rounded-full border border-border bg-card px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
+          className="h-8 rounded-md border border-border bg-card px-2.5 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
         >
           {PAGE_SIZES.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
@@ -443,36 +447,32 @@ export function KpiTile({ label, value, change, spark, sub, icon: Icon }: {
   const diff = change ? change.current - change.previous : 0;
   const Arrow = diff > 0 ? ArrowUpRight : diff < 0 ? ArrowDownRight : Minus;
   return (
-    <div className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-border bg-card p-4 shadow-(--lp-shadow) sm:gap-4 sm:p-5">
-      <div className="flex items-center justify-between gap-3">
-        <p className="truncate text-xs text-muted-foreground sm:text-sm">{label}</p>
-        {Icon && (
-          <span className="hidden h-8 w-8 items-center justify-center rounded-full bg-foreground/5 text-(--lp-gold) sm:flex">
-            <Icon className="h-4 w-4" />
-          </span>
-        )}
-      </div>
+    <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-card p-4 shadow-(--lp-shadow) sm:p-5">
+      <p className="flex items-center gap-1.5 truncate text-[13px] text-muted-foreground">
+        {Icon && <Icon className="hidden h-3.5 w-3.5 shrink-0 sm:block" />}
+        {label}
+      </p>
       <div>
         <div className="flex items-end justify-between gap-3">
-          <p className="text-[1.6rem] font-semibold leading-none tracking-tight sm:text-[2rem]">{value}</p>
+          <p className="text-[1.6rem] font-semibold leading-none tracking-tight sm:text-[1.9rem]">{value}</p>
           {spark && <span className="hidden sm:block"><Sparkline values={spark} /></span>}
         </div>
-        {change ? (
-          <p className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
-            <span className={cn(
-              'inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 font-semibold',
-              diff > 0 ? 'bg-(--lp-accent)/12 text-foreground' : diff < 0 ? 'bg-(--lp-ball)/10 text-foreground' : 'bg-foreground/5',
-            )}>
-              <Arrow className={cn('h-3 w-3', diff > 0 ? 'text-(--lp-accent)' : diff < 0 ? 'text-(--lp-ball)' : '')} />
-              {num(change.current)}
-            </span>
-            <span>{change.unit} this week</span>
-            <span aria-hidden className="hidden sm:inline">·</span>
-            <span className="hidden sm:inline">{num(change.previous)} the week before</span>
+        {(change || sub) && (
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+            {change && <>
+              <span className={cn(
+                'inline-flex items-center gap-0.5 font-semibold',
+                diff > 0 ? 'text-(--lp-accent)' : diff < 0 ? 'text-(--lp-ball)' : 'text-foreground/70',
+              )}>
+                <Arrow className="h-3 w-3" />
+                {num(change.current)}
+              </span>
+              <span title={`${num(change.previous)} the week before`}>{change.unit} this week</span>
+            </>}
+            {change && sub && <span aria-hidden>·</span>}
+            {sub && <span>{sub}</span>}
           </p>
-        ) : sub ? (
-          <p className="mt-3 text-xs text-muted-foreground">{sub}</p>
-        ) : null}
+        )}
       </div>
     </div>
   );
@@ -586,7 +586,7 @@ export function Drawer({ open, onClose, header, footer, children }: {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/25 supports-backdrop-filter:backdrop-blur-[2px] data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
         {/* A bottom sheet on a phone, a side panel from `sm` up */}
-        <DialogPrimitive.Popup className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col rounded-t-3xl border-t border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom sm:inset-y-0 sm:left-auto sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-t-0 sm:border-l sm:data-open:slide-in-from-right sm:data-open:slide-in-from-top-0 sm:data-closed:slide-out-to-right sm:data-closed:slide-out-to-top-0">
+        <DialogPrimitive.Popup className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] w-full flex-col rounded-t-2xl border-t border-border bg-background text-foreground shadow-2xl outline-none duration-200 data-open:animate-in data-open:slide-in-from-bottom data-closed:animate-out data-closed:slide-out-to-bottom sm:inset-y-0 sm:left-auto sm:max-h-none sm:max-w-xl sm:rounded-none sm:border-t-0 sm:border-l sm:data-open:slide-in-from-right sm:data-open:slide-in-from-top-0 sm:data-closed:slide-out-to-right sm:data-closed:slide-out-to-top-0">
           <span aria-hidden className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-foreground/20 sm:hidden" />
           <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-4 sm:px-6 sm:py-5">
             <DialogPrimitive.Title render={<div className="min-w-0 flex-1" />}>{header}</DialogPrimitive.Title>

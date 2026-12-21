@@ -10,11 +10,12 @@ import type {
   AdminLeagueRow, AdminUserRow, AdminActivityRow, AdminLeagueFilter, AdminLeagueSort,
   AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminUserActivityRow, AdminUserActivityFilter,
 } from '@/lib/types';
+import { ADMIN_LEAGUE_FILTERS, ADMIN_USER_FILTERS } from '@/lib/types';
 import { activityText } from '@/lib/activity';
 import { CARD_TEMPLATES } from '@/lib/templates';
 import { cn } from '@/lib/utils';
 import {
-  Avatar, Drawer, Field, Pagination, Pill, Segmented, ago, dateTime, exportList, fullDate, inr, num, pct,
+  Avatar, Drawer, Field, Pagination, Pill, Segmented, type PillTone, ago, dateTime, exportList, fullDate, inr, num, pct,
   serverPager, useAdminList, useDebounced, usePageState,
 } from './ui';
 import EngagementPanel from './EngagementPanel';
@@ -32,7 +33,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
           <Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <input
             value={query} onChange={(e) => onQuery(e.target.value)} placeholder={placeholder}
-            className="h-10 w-full rounded-full border border-border bg-background pl-10 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
+            className="h-10 w-full rounded-lg border border-border bg-background pl-10 pr-4 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
           />
         </label>
         <div className="flex gap-2 [&>select]:min-w-0 [&>select]:flex-1 sm:[&>select]:flex-none">
@@ -40,7 +41,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
           {onExport && (
             <button
               onClick={onExport}
-              className="inline-flex h-10 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-xs font-medium text-muted-foreground hover:text-foreground"
+              className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-border bg-background px-4 text-xs font-medium text-muted-foreground hover:text-foreground"
             >
               <Download className="h-3.5 w-3.5" /> CSV
             </button>
@@ -60,7 +61,7 @@ function Toolbar({ query, onQuery, placeholder, filters, sort, onExport, shown, 
 /** One list's frame: toolbar, table and pagination in a single card. */
 function ListCard({ toolbar, table, pager }: { toolbar: ReactNode; table: ReactNode; pager: ReactNode }) {
   return (
-    <div className="overflow-hidden rounded-2xl border border-border bg-card shadow-(--lp-shadow)">
+    <div className="overflow-hidden rounded-xl border border-border bg-card shadow-(--lp-shadow)">
       {toolbar}
       {table}
       <div className="border-t border-border p-4 empty:hidden">{pager}</div>
@@ -86,7 +87,7 @@ function rowProps(onOpen: () => void) {
  * flight, and nothing once a settled page no longer has it (deleted, or
  * filtered out by the change).
  */
-function useOpenRow<T extends { id: string }>(rows: T[], loading: boolean) {
+export function useOpenRow<T extends { id: string }>(rows: T[], loading: boolean) {
   const [snapshot, setSnapshot] = useState<T | null>(null);
   const fresh = snapshot ? rows.find((r) => r.id === snapshot.id) : undefined;
   const row = fresh ?? (loading ? snapshot : null);
@@ -99,14 +100,14 @@ function SortSelect<T extends string>({ value, onChange, options }: {
   return (
     <select
       value={value} onChange={(e) => onChange(e.target.value as T)} aria-label="Sort"
-      className="h-10 rounded-full border border-border bg-background px-4 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
+      className="h-10 rounded-lg border border-border bg-background px-4 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-(--lp-gold)/40"
     >
       {options.map((o) => <option key={o.value} value={o.value}>Sort: {o.label}</option>)}
     </select>
   );
 }
 
-const TH = 'px-3 py-3 text-left text-[10.5px] font-semibold uppercase tracking-[0.14em] text-muted-foreground';
+const TH = 'px-3 py-2.5 text-left text-xs font-medium text-muted-foreground';
 const TD = 'px-3 py-3 align-middle';
 
 /**
@@ -125,7 +126,7 @@ function TableShell({ minWidth, head, children, cards, rows, loading, failed }: 
     </div>
     <div className="hidden overflow-x-auto lg:block">
       <table className="w-full text-sm" style={{ minWidth }} aria-busy={loading}>
-        <thead className="border-b border-border bg-foreground/2">{head}</thead>
+        <thead className="border-b border-border bg-muted/60">{head}</thead>
         {/* The previous page stays readable, dimmed, while the next one loads */}
         <tbody className={cn('transition-opacity', loading && rows > 0 && 'opacity-50')}>
           {children}
@@ -165,9 +166,9 @@ const strong = (v: ReactNode) => <b className="font-semibold text-foreground tab
  * back to page 1. `revision` refetches the current page after an edit.
  */
 function useConsoleList<T, F extends string, S extends string>(
-  endpoint: string, initial: { filter: F; sort: S }, revision = 0,
+  endpoint: string, initial: { filter: F; sort: S; query?: string }, revision = 0,
 ) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initial.query ?? '');
   const [filter, setFilter] = useState<F>(initial.filter);
   const [sort, setSort] = useState<S>(initial.sort);
   const q = useDebounced(query.trim());
@@ -188,7 +189,7 @@ const chip = (label: string, count: number | undefined) => (count === undefined 
 function DetailGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <p className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.18em] text-(--lp-gold)">{title}</p>
+      <p className="mb-1.5 text-xs font-semibold text-muted-foreground">{title}</p>
       <dl className="divide-y divide-border">{children}</dl>
     </div>
   );
@@ -209,7 +210,7 @@ function ControlButton({ on, onLabel, offLabel, icon: Icon, onClick, busy }: {
     <button
       onClick={onClick} disabled={busy}
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
+        'inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-50',
         on ? 'border-(--lp-accent)/35 bg-(--lp-accent)/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground',
       )}
     >
@@ -218,11 +219,39 @@ function ControlButton({ on, onLabel, offLabel, icon: Icon, onClick, busy }: {
   );
 }
 
-export function LeaguesTab({ busyId, onAction, revision }: {
+/**
+ * Where a league is in its season, as one label: what's happening now first,
+ * then how far it got. The overview's recent list and the Leagues table share it.
+ */
+export function leagueStage(l: AdminLeagueRow): { label: string; tone: PillTone } {
+  if (l.live) return { label: 'Auction live', tone: 'live' };
+  if (l.liveMatches > 0) return { label: 'Match live', tone: 'live' };
+  if (l.matchesPlayed > 0) return { label: 'Playing matches', tone: 'good' };
+  if (l.soldCount > 0) return { label: 'Auctioned', tone: 'good' };
+  if (l.playerCount === 0) return { label: 'No cards yet', tone: 'warn' };
+  if (!l.registrationClosed) return { label: 'Registering', tone: 'neutral' };
+  return { label: 'Registration closed', tone: 'muted' };
+}
+
+export function StagePill({ league }: { league: AdminLeagueRow }) {
+  const { label, tone } = leagueStage(league);
+  return <Pill tone={tone}>{label}</Pill>;
+}
+
+/** A list opened from elsewhere in the console (search, a dashboard link) starts filtered. */
+export type ListPreset = { query?: string; filter?: string };
+
+/** The preset's filter when the list knows it, else 'all' (every list's first filter). */
+function presetFilter<F extends string>(filters: readonly F[], preset?: ListPreset): F {
+  return filters.find((f) => f === preset?.filter) ?? filters[0];
+}
+
+export function LeaguesTab({ busyId, onAction, revision, preset }: {
   busyId: string; onAction: (league: AdminLeagueRow, action: LeagueAction) => void; revision: number;
+  preset?: ListPreset;
 }) {
   const list = useConsoleList<AdminLeagueRow, AdminLeagueFilter, AdminLeagueSort>(
-    '/api/admin/leagues', { filter: 'all', sort: 'newest' }, revision,
+    '/api/admin/leagues', { filter: presetFilter(ADMIN_LEAGUE_FILTERS, preset), sort: 'newest', query: preset?.query }, revision,
   );
   const { rows: slice, pager, counts } = list;
   const drawer = useOpenRow(slice, list.loading);
@@ -290,15 +319,14 @@ export function LeaguesTab({ busyId, onAction, revision }: {
                 </td>
                 <td className={TD}>
                   <div className="flex flex-wrap gap-1">
-                    {(l.live || l.liveMatches > 0) && <Pill tone="live">Live</Pill>}
-                    <Pill tone={l.isPublic ? 'good' : 'muted'}>{l.isPublic ? 'Public' : 'Private'}</Pill>
-                    {l.registrationClosed && <Pill tone="muted">Closed</Pill>}
+                    <StagePill league={l} />
+                    <Pill tone="muted">{l.isPublic ? 'Public' : 'Private'}</Pill>
                   </div>
                 </td>
                 <td className={cn(TD, 'text-right tabular-nums')}>
                   {num(l.playerCount)}<span className="text-muted-foreground">/{num(l.totalPlayers)}</span>
                   <span className="ml-auto mt-1.5 block h-1 w-16 rounded-full bg-foreground/8" aria-hidden>
-                    <span className="block h-full rounded-full bg-[#1f8a5b] dark:bg-[#bf9536]" style={{ width: `${l.totalPlayers ? Math.min(100, (l.playerCount / l.totalPlayers) * 100) : 0}%` }} />
+                    <span className="block h-full rounded-full bg-[#1f8a5b] dark:bg-[#3fb27f]" style={{ width: `${l.totalPlayers ? Math.min(100, (l.playerCount / l.totalPlayers) * 100) : 0}%` }} />
                   </span>
                 </td>
                 <td className={cn(TD, 'text-right tabular-nums text-foreground/75')}>{l.teamCount}</td>
@@ -344,7 +372,7 @@ function QuickStats({ items }: { items: [string, ReactNode][] }) {
   );
 }
 
-function LeagueDrawer({ league: l, busy, onAction, onClose }: {
+export function LeagueDrawer({ league: l, busy, onAction, onClose }: {
   league: AdminLeagueRow; busy: boolean; onAction: (a: LeagueAction) => void; onClose: () => void;
 }) {
   const template = CARD_TEMPLATES.find((t) => t.id === l.templateId)?.name ?? l.templateId;
@@ -366,7 +394,7 @@ function LeagueDrawer({ league: l, busy, onAction, onClose }: {
         <div className="flex items-center gap-3">
           <Avatar src={l.logoUrl} name={l.name} size={44} />
           <div className="min-w-0">
-            <p className="lp-display truncate text-2xl">{l.name}</p>
+            <p className="truncate text-lg font-semibold">{l.name}</p>
             <p className="truncate text-xs text-muted-foreground">{l.creatorName} · {l.creatorEmail}</p>
             <div className="mt-2 flex flex-wrap gap-1">
               {(l.live || l.liveMatches > 0) && <Pill tone="live">Live</Pill>}
@@ -393,18 +421,18 @@ function LeagueDrawer({ league: l, busy, onAction, onClose }: {
           />
           {l.hasLiveAuction && (
             <button onClick={() => onAction({ kind: 'clear-live' })} disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
               <RadioTower className="h-3.5 w-3.5" />Clear live board
             </button>
           )}
           {(l.soldCount > 0 || l.unsoldCount > 0) && (
             <button onClick={() => onAction({ kind: 'reset' })} disabled={busy}
-              className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50">
               <RotateCcw className="h-3.5 w-3.5" />Reset auction
             </button>
           )}
           <button onClick={() => onAction({ kind: 'delete' })} disabled={busy}
-            className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
+            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-destructive/30 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/10 disabled:opacity-50">
             <Trash2 className="h-3.5 w-3.5" />Delete
           </button>
         </div>
@@ -422,7 +450,7 @@ function LeagueDrawer({ league: l, busy, onAction, onClose }: {
         {links.map(([label, href]) => (
           <a
             key={href} href={href} target="_blank" rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-foreground/5 hover:text-foreground"
           >
             {label} <ExternalLink className="h-3 w-3" />
           </a>
@@ -486,9 +514,9 @@ function LeagueDrawer({ league: l, busy, onAction, onClose }: {
 }
 
 // ── Users ───────────────────────────────────────────────────────────────────
-export function UsersTab({ onMessage }: { onMessage: (userId: string) => void }) {
+export function UsersTab({ onMessage, preset }: { onMessage: (userId: string) => void; preset?: ListPreset }) {
   const list = useConsoleList<AdminUserRow, AdminUserFilter, AdminUserSort>(
-    '/api/admin/users', { filter: 'all', sort: 'recent' },
+    '/api/admin/users', { filter: presetFilter(ADMIN_USER_FILTERS, preset), sort: 'recent', query: preset?.query },
   );
   const { rows: slice, pager, counts } = list;
   const drawer = useOpenRow(slice, list.loading);
@@ -579,7 +607,7 @@ export function UsersTab({ onMessage }: { onMessage: (userId: string) => void })
           <div className="flex items-center gap-3">
             <Avatar src={opened.photo} name={opened.name || opened.email} size={44} />
             <div className="min-w-0">
-              <p className="lp-display truncate text-2xl">{opened.name || '—'}</p>
+              <p className="truncate text-lg font-semibold">{opened.name || '—'}</p>
               <p className="truncate text-xs text-muted-foreground">{opened.email}</p>
               <div className="mt-2 flex flex-wrap gap-1">
                 {opened.leaguesCreated > 0 && <Pill tone="good">Organizer</Pill>}
@@ -593,7 +621,7 @@ export function UsersTab({ onMessage }: { onMessage: (userId: string) => void })
         footer={
           <button
             onClick={() => { drawer.close(); onMessage(opened.id); }}
-            className="inline-flex items-center gap-1.5 rounded-full bg-(--lp-cta) px-4 py-2 text-xs font-semibold text-(--lp-cta-fg)"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-(--lp-cta) px-4 py-2 text-xs font-semibold text-(--lp-cta-fg)"
           >
             <MessageCircle className="h-3.5 w-3.5" />Message as Pickbid Support
           </button>

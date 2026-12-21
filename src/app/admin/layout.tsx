@@ -1,6 +1,4 @@
 import type { Metadata, Viewport } from 'next';
-import { displaySerif } from '@/components/landing/fonts';
-import { cn } from '@/lib/utils';
 import { CONSOLE_APP } from '@/lib/consoleApp';
 
 // The console installs as its own app: these replace the main app's manifest
@@ -19,11 +17,10 @@ export const metadata: Metadata = {
 export const viewport: Viewport = { themeColor: CONSOLE_APP.bg };
 
 /**
- * The owner console's art direction: its premium-classic palette
- * (`.admin-scope` in globals.css) and its serif display face,
- * loaded here so no other app screen preloads it. `NavBar` steps aside on
- * `/admin`, so the console carries its own header.
+ * The owner console's palette (`.admin-scope` in globals.css): a neutral
+ * dashboard in the app's own sans face. `NavBar` steps aside on `/admin`, so
+ * the console carries its own sidebar and header.
  */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  return <div className={cn('admin-scope min-h-screen', displaySerif.variable)}>{children}</div>;
+  return <div className="admin-scope min-h-screen">{children}</div>;
 }

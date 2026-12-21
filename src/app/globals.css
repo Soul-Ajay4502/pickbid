@@ -1350,60 +1350,56 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 }
 
 /* ─── Owner console scope ────────────────────────────────────────────
-   `/admin` has its own classic art direction: ivory paper, pavilion-green ink
-   and antique gold by day; a night-match green-black with ivory type after
-   dark. The tokens sit on `:root:has(.admin-scope)` rather than on the wrapper
-   so the overscroll area behind the page picks them up too. `.dark` needs the
-   extra class to outrank the light block. The landing's theme is separate, in
-   components/landing/landing.css. */
+   `/admin` reads as a working dashboard: neutral slate surfaces, one pitch
+   green for active states and charts, red only for what needs attention. The
+   tokens sit on `:root:has(.admin-scope)` rather than on the wrapper so the
+   overscroll area behind the page picks them up too. `.dark` needs the extra
+   class to outrank the light block. The `--lp-*` names are shared with the
+   landing, whose own values live in components/landing/landing.css; here
+   `--lp-gold` is simply the accent, kept as a name for icons and focus rings. */
 :root:has(.admin-scope) {
-  --background: #f5f1e6;
-  --foreground: #15211a;
-  --card: #fbf8f1;
-  --card-foreground: #15211a;
-  --popover: #fbf8f1;
-  --popover-foreground: #15211a;
-  --primary: #1d4a35;
-  --primary-foreground: #f8f4ea;
-  --muted: #ece6d7;
-  --muted-foreground: #58625b;
-  --border: rgb(21 33 26 / 0.13);
-  --ring: #1d4a35;
+  --background: #f6f7f9;
+  --foreground: #0f172a;
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #15734c;
+  --primary-foreground: #ffffff;
+  --muted: #f1f3f5;
+  --muted-foreground: #5b6472;
+  --border: #e6e8ec;
+  --ring: #15734c;
 
-  --lp-accent: #1d4a35;  /* pavilion green — ticks, active states, hovers */
-  --lp-gold: #94701a;    /* antique gold — numerals, rules, icons */
-  --lp-ball: #b3122b;    /* cricket-ball red — the live dot, nothing else */
-  --lp-em: #1d4a35;      /* the italic phrase in each headline */
-  --lp-cta: #1d4a35;
-  --lp-cta-fg: #f8f4ea;
-  --lp-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.7),
-    0 2px 6px -2px rgb(21 33 26 / 0.08),
-    0 28px 56px -36px rgb(21 33 26 / 0.4);
+  --lp-accent: #15734c;  /* the one accent — active nav, ticks, links */
+  --lp-gold: #15734c;
+  --lp-ball: #b42318;    /* live dot, unread badges, needs attention */
+  --lp-em: #15734c;
+  --lp-cta: #0f172a;     /* selected segment, primary buttons */
+  --lp-cta-fg: #ffffff;
+  --lp-shadow: 0 1px 2px rgb(16 24 40 / 0.04);
 }
 :root.dark:has(.admin-scope) {
-  --background: #0b100d;
-  --foreground: #efe9db;
-  --card: #121915;
-  --card-foreground: #efe9db;
-  --popover: #121915;
-  --popover-foreground: #efe9db;
-  --primary: #d1ad5a;
-  --primary-foreground: #0b100d;
-  --muted: #19221d;
-  --muted-foreground: #9aa29c;
-  --border: rgb(239 233 219 / 0.1);
-  --ring: #d1ad5a;
+  --background: #0d1116;
+  --foreground: #e6e9ee;
+  --card: #12171d;
+  --card-foreground: #e6e9ee;
+  --popover: #161c23;
+  --popover-foreground: #e6e9ee;
+  --primary: #3fb27f;
+  --primary-foreground: #0d1116;
+  --muted: #1a2028;
+  --muted-foreground: #98a2b3;
+  --border: rgb(255 255 255 / 0.08);
+  --ring: #3fb27f;
 
-  --lp-accent: #93c4a5;
-  --lp-gold: #d1ad5a;
-  --lp-ball: #f05252;
-  --lp-em: #d1ad5a;
-  --lp-cta: #efe9db;
-  --lp-cta-fg: #0b100d;
-  --lp-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.05),
-    0 30px 60px -32px rgb(0 0 0 / 0.8);
+  --lp-accent: #3fb27f;
+  --lp-gold: #3fb27f;
+  --lp-ball: #f04438;
+  --lp-em: #3fb27f;
+  --lp-cta: #e6e9ee;
+  --lp-cta-fg: #0d1116;
+  --lp-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
 }
 
 .admin-scope {

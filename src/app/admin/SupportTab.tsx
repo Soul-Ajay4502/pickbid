@@ -53,7 +53,7 @@ function NewMessage({ onPick, onClose }: { onPick: (userId: string) => void; onC
             <X className="h-4 w-4" />
           </button>
         </div>
-        <label className="flex h-9 items-center gap-2 rounded-full border border-border bg-background px-3 text-sm">
+        <label className="flex h-9 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm">
           <Search className="h-4 w-4 text-muted-foreground" />
           <input
             autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find an account: name, email, phone"
@@ -180,12 +180,12 @@ export default function SupportTab({ openId, onChanged }: {
   }
 
   return (
-    <div className="grid h-[calc(100dvh-7.5rem-env(safe-area-inset-bottom))] grid-cols-1 overflow-hidden bg-card sm:rounded-2xl sm:border sm:border-border sm:shadow-(--lp-shadow) lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem] lg:grid-cols-[22rem_minmax(0,1fr)]">
+    <div className="grid h-[calc(100dvh-7.5rem-env(safe-area-inset-bottom))] grid-cols-1 overflow-hidden bg-card sm:rounded-xl sm:border sm:border-border sm:shadow-(--lp-shadow) lg:h-[calc(100dvh-13rem)] lg:min-h-[34rem] lg:grid-cols-[22rem_minmax(0,1fr)]">
       <aside className={cn('flex min-h-0 min-w-0 flex-col border-border lg:border-r', activeId && 'hidden lg:flex')}>
         {composing ? <NewMessage onPick={startWith} onClose={() => setComposing(false)} /> : <>
         <div className="space-y-3 border-b border-border p-4">
           <div className="flex items-center gap-2">
-            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border border-border bg-background px-3 text-sm">
+            <label className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-background px-3 text-sm">
               <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or email"
@@ -194,7 +194,7 @@ export default function SupportTab({ openId, onChanged }: {
             </label>
             <button
               onClick={() => setComposing(true)} aria-label="New message" title="Message any account"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-(--lp-cta) text-(--lp-cta-fg)"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-(--lp-cta) text-(--lp-cta-fg)"
             >
               <SquarePen className="h-4 w-4" />
             </button>
@@ -219,7 +219,7 @@ export default function SupportTab({ openId, onChanged }: {
               />
               {list.hasMore && (
                 <div className="p-3">
-                  <button onClick={() => setPages((p) => p + 1)} className="w-full rounded-full border border-border py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
+                  <button onClick={() => setPages((p) => p + 1)} className="w-full rounded-lg border border-border py-2 text-xs font-medium text-muted-foreground hover:text-foreground">
                     Load more
                   </button>
                 </div>
@@ -265,7 +265,7 @@ export default function SupportTab({ openId, onChanged }: {
                     aria-label={resolved ? 'Reopen' : 'Resolve'}
                     disabled={busy || t.state !== 'ready'}
                     onClick={() => setStatus(activeId, resolved ? 'open' : 'resolved', t.setStatus)}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-50"
                   >
                     {resolved ? <RotateCcw className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
                     <span className="hidden sm:inline">{resolved ? 'Reopen' : 'Resolve'}</span>

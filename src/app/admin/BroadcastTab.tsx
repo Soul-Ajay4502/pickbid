@@ -131,13 +131,13 @@ export default function BroadcastTab({ userCount }: { userCount: number }) {
           <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
           <button
             onClick={() => file.current?.click()} disabled={uploading}
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-border px-4 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-lg border border-border px-4 text-sm text-muted-foreground hover:text-foreground disabled:opacity-50"
           >
             {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />} {attachment ? 'Replace image' : 'Add image'}
           </button>
           <button
             onClick={() => setConfirming(true)} disabled={!canSend}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-(--lp-cta) px-5 text-sm font-semibold text-(--lp-cta-fg) disabled:opacity-40"
+            className="inline-flex h-10 items-center gap-2 rounded-lg bg-(--lp-cta) px-5 text-sm font-semibold text-(--lp-cta-fg) disabled:opacity-40"
           >
             <Megaphone className="h-4 w-4" /> Send to {accounts(userCount)}
           </button>
@@ -173,7 +173,7 @@ export default function BroadcastTab({ userCount }: { userCount: number }) {
         {history?.hasMore && (
           <button
             onClick={loadMore} disabled={loadingMore}
-            className="mt-4 w-full rounded-full border border-border py-2 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
+            className="mt-4 w-full rounded-lg border border-border py-2 text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60"
           >
             {loadingMore ? 'Loading…' : 'Load more'}
           </button>
