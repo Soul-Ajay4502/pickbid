@@ -2,6 +2,7 @@ import NextAuth from 'next-auth';
 import Google from 'next-auth/providers/google';
 import { UserModel } from '@/lib/models';
 import { logActivity } from '@/lib/activityLog';
+import { addResendContact } from '@/lib/resendContacts';
 
 export const { auth, handlers, signIn, signOut } = NextAuth({
   providers: [
@@ -44,6 +45,7 @@ export const { auth, handlers, signIn, signOut } = NextAuth({
           await row.update(updates);
         }
         logActivity(row.id, created ? 'account.created' : 'account.signed_in');
+        if (created) addResendContact(email, row.name);
       } catch (err) {
         console.error('Failed to sync user to DB:', err);
       }
