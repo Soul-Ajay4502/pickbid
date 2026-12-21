@@ -31,6 +31,7 @@ const LINK_GROUPS: { heading: string; links: { href: string; label: string }[] }
     links: [
       { href: '/resources/how-to-organize-cricket-auction', label: 'Auction Guide' },
       { href: '/resources/cricket-auction-rules', label: 'Auction Rules' },
+      { href: '/resources/live-stream-cricket-match', label: 'Live Stream Guide' },
       { href: '/tools/cricket-auction-budget-calculator', label: 'Budget Calculator' },
       { href: '/tools/cricket-fixture-generator', label: 'Fixture Generator' },
     ],

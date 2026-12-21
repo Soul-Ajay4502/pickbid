@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { BookOpen, Calculator, CalendarRange, ScrollText } from 'lucide-react';
+import { BookOpen, Calculator, CalendarRange, ScrollText, Video } from 'lucide-react';
 import { SITE_NAME, buildPageMetadata } from '@/lib/seo';
 import { JsonLd, webPageSchema, breadcrumbSchema, itemListSchema } from '@/lib/jsonLd';
 
@@ -39,6 +39,15 @@ const GUIDES: Resource[] = [
       'increments, squad minimums, icon players, unsold rounds and the tie-breaks ' +
       'that have stalled real auctions.',
     icon: ScrollText,
+  },
+  {
+    href: '/resources/live-stream-cricket-match',
+    label: 'How to live stream a cricket match',
+    body:
+      'Stream a match to YouTube with live score graphics from a laptop or a phone: ' +
+      'the channel setup, adding the score overlay to OBS or Prism, a test run, and ' +
+      'the fixes for the errors that stop most first streams.',
+    icon: Video,
   },
 ];
 

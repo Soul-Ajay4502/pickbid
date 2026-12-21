@@ -78,7 +78,9 @@ shared with a single link. It runs in any modern browser with no app install.
   bowler picker when someone isn't in the squad), last man standing, rain-revised targets
   and super overs, and keep scoring through a patchy connection. Spectators
   follow a public match centre with the live score, full scorecard,
-  ball-by-ball commentary and over-by-over summary. Results feed the points
+  ball-by-ball commentary and over-by-over summary, and organizers who stream a
+  match to YouTube add a live score overlay (scorebug plus six, four and
+  wicket graphics) to OBS or a phone streaming app. Results feed the points
   table with net run rate, and the league gets batting, bowling and fielding
   leaderboards (orange and purple caps). Every finished match names a player
   of the match, best batter, best bowler, best fielder and a fighter of the
@@ -150,6 +152,7 @@ cards without spreadsheets, WhatsApp threads or paper chits.
 - [Cricket tournament management](${SITE_URL}/cricket-tournament-management): formats, match counts and scheduling for one-off tournaments.
 - [How to organize a cricket auction](${SITE_URL}/resources/how-to-organize-cricket-auction): a timeline and run sheet.
 - [Cricket auction rules](${SITE_URL}/resources/cricket-auction-rules): a rule set to adapt and share with team owners.
+- [How to live stream a cricket match](${SITE_URL}/resources/live-stream-cricket-match): streaming a match to YouTube with the live score overlay, from OBS or a phone.
 
 ## Free tools (no account needed)
 

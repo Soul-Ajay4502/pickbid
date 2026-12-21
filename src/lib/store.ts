@@ -2130,7 +2130,7 @@ export async function getMatchCentre(leagueId: string, matchId: string): Promise
   ]);
   const team = (id: string) => {
     const t = teams.find((x) => x.id === id);
-    return { id, name: t?.name ?? openSlotLabel(id, numbers) ?? 'Unknown team', colorHex: t?.colorHex ?? '#64748b' };
+    return { id, name: t?.name ?? openSlotLabel(id, numbers) ?? 'Unknown team', colorHex: t?.colorHex ?? '#64748b', logoUrl: t?.logoUrl ?? '' };
   };
   return {
     match: {

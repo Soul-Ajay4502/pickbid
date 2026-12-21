@@ -46,6 +46,7 @@ const STATIC_ENTRIES: MetadataRoute.Sitemap = [
   { url: `${SITE_URL}/resources`, changeFrequency: 'monthly', priority: 0.6 },
   { url: `${SITE_URL}/resources/how-to-organize-cricket-auction`, changeFrequency: 'monthly', priority: 0.7 },
   { url: `${SITE_URL}/resources/cricket-auction-rules`, changeFrequency: 'monthly', priority: 0.7 },
+  { url: `${SITE_URL}/resources/live-stream-cricket-match`, changeFrequency: 'monthly', priority: 0.7 },
 
   // Live, database-backed directories.
   { url: `${SITE_URL}/leagues/discover`, changeFrequency: 'daily', priority: 0.7 },

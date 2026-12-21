@@ -50,6 +50,9 @@ function isPublicPath(pathname: string): boolean {
   // So is a match centre — live score, scorecard and commentary for one match.
   // Only the match page itself: its `/score` console below stays gated.
   if (/^\/leagues\/[^/]+\/matches\/[^/]+$/.test(pathname)) return true;
+  // Its live-stream overlay too: OBS or a phone streaming app loads it with no
+  // session, and it draws only what the match centre already shows.
+  if (/^\/leagues\/[^/]+\/matches\/[^/]+\/overlay$/.test(pathname)) return true;
   // The Auction Wrapped recap (and its poster image) is deliberately shareable,
   // like /watch — it shows only what the spectator screen already broadcast
   if (/^\/leagues\/[^/]+\/wrapped(\/poster)?$/.test(pathname)) return true;

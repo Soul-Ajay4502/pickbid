@@ -9,6 +9,8 @@ import {
   commentary,
   dismissalText,
   impactContext,
+  inningsBreakCard,
+  latestMoment,
   matchAwards,
   matchImpact,
   matchRowResult,
@@ -19,7 +21,9 @@ import {
   parseSetup,
   playerMatchLines,
   replay,
+  resultStrip,
   resultText,
+  scorebug,
   statusText,
   summarizeMatch,
   teamNameLookup,
@@ -669,5 +673,73 @@ describe('parsing', () => {
     const r = tryReplay(setup(), [start('a1', 'a2', 'b1'), ball(0), out({ kind: 'bowled', outId: 'a2', nextBatterId: 'a3' })]);
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.eventIndex, 2);
+  });
+});
+
+// ── Live-stream overlay ──────────────────────────────────────────────────────
+
+describe('broadcast overlay', () => {
+  // A bats 2 overs for 16/1, then B chases 17.
+  const firstInnings = () => innings(['a1', 'a2'], ['b1', 'b2'],
+    [six(), ball(1), out({ kind: 'bowled', outId: 'a2', nextBatterId: 'a3' }), ...dots(3)],
+    [four(), ball(2), wide(), ...dots(3), ball(2)]);
+
+  test('the scorebug carries the chase, the opponent and who is on strike', () => {
+    const s = replay(setup(), [...firstInnings(), start('b1', 'b2', 'a1'), ball(1), four()]);
+    const bug = scorebug(s)!;
+    assert.equal(bug.battingTeamId, 'B');
+    assert.equal(bug.score, '5-0');
+    assert.equal(bug.overs, '0.2');
+    assert.deepEqual(bug.opponent, { teamId: 'A', score: '16-1', overs: '2' });
+    assert.deepEqual(bug.chase, { target: 17, need: 12, balls: 10, requiredRate: '7.20' });
+    assert.deepEqual(bug.batters.map((b) => [b.id, b.runs, b.onStrike]), [['b2', 4, true], ['b1', 1, false]]);
+    assert.deepEqual(bug.bowler, { id: 'a1', name: 'A1', figures: '0-5', overs: '0.2' });
+    assert.deepEqual(bug.over.balls.map((b) => b.chip), ['1', '4']);
+    assert.equal(bug.over.finished, false);
+  });
+
+  test('the over just bowled stays up until the next ball, and the strip goes between innings', () => {
+    const s = replay(setup(), [start('a1', 'a2', 'b1'), ...dots(6), bowler('b2')]);
+    const bug = scorebug(s)!;
+    assert.equal(bug.over.finished, true);
+    assert.equal(bug.over.balls.length, 6);
+    assert.equal(bug.chase, null);
+    assert.equal(bug.opponent, null);
+    assert.equal(scorebug(replay(setup(), firstInnings())), null);
+  });
+
+  test('a moment is the latest ball: boundaries off the bat and wickets only', () => {
+    const base = [start('a1', 'a2', 'b1'), six(), ball(1), six()];
+    const sixMoment = latestMoment(replay(setup(), base.slice(0, 2)));
+    assert.equal(sixMoment?.kind, 'six');
+    assert.equal(latestMoment(replay(setup(), base.slice(0, 3))), null);
+    // a2 is on strike after the single, so this is a2's first six, not a1's second
+    const second = latestMoment(replay(setup(), base));
+    assert.ok(second && second.kind === 'six');
+    assert.equal(second.batter, 'A2');
+    assert.equal(second.count, 1);
+    assert.notEqual(second.key, sixMoment!.key);
+
+    // Four wides to the rope is runs, not a batter's boundary
+    assert.equal(latestMoment(replay(setup(), [start('a1', 'a2', 'b1'), wide(4)])), null);
+    assert.equal(scorebug(replay(setup(), [start('a1', 'a2', 'b1'), wide(4)]))!.over.balls[0].tone, 'extra');
+
+    const wicket = latestMoment(replay(setup(), [start('a1', 'a2', 'b1'), four(), out({ kind: 'bowled', outId: 'a1', nextBatterId: 'a3' })]));
+    assert.ok(wicket && wicket.kind === 'wicket');
+    assert.deepEqual([wicket.batter, wicket.line, wicket.how, wicket.score, wicket.over], ['A1', '4 (2)', 'b B1', '4-1', '0.2']);
+  });
+
+  test('the innings break names the chase, and the result strip the winner', () => {
+    const brk = inningsBreakCard(replay(setup(), firstInnings()))!;
+    assert.equal(brk.score, '16-1');
+    assert.deepEqual(brk.topBatters.map((b) => [b.name, b.runs]), [['A1', 15], ['A2', 0]]);
+    assert.deepEqual(brk.next, { teamId: 'B', target: 17, balls: 12, requiredRate: '8.50' });
+    assert.equal(inningsBreakCard(replay(setup(), [start('a1', 'a2', 'b1')])), null);
+
+    const done = resultStrip(replay(setup(), [...firstInnings(), start('b1', 'b2', 'a1'), six(), six(), six()]))!;
+    assert.equal(done.winnerTeamId, 'B');
+    assert.equal(done.text, 'Bulls won by 10 wickets (9 balls left)');
+    assert.deepEqual(done.sides, [{ teamId: 'A', score: '16-1', overs: '2' }, { teamId: 'B', score: '18-0', overs: '0.3' }]);
+    assert.equal(done.playerOfMatch, 'B1');
   });
 });

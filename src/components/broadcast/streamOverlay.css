@@ -1,0 +1,16 @@
+/* The live-stream overlay (StreamOverlay.tsx). Entrances only: a graphic that
+   leaves is simply unmounted, which a stream viewer reads as a cut. */
+
+@keyframes so-up { from { transform: translateY(28px); } to { transform: translateY(0); } }
+@keyframes so-slam { from { transform: translateX(-90px) skewX(-12deg); } to { transform: translateX(0) skewX(-12deg); } }
+@keyframes so-rise { from { transform: translateY(24px) skewX(-12deg); } to { transform: translateY(0) skewX(-12deg); } }
+@keyframes so-pop { from { transform: scale(0.4); } to { transform: scale(1); } }
+
+.so-up { animation: so-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.so-slam { animation: so-slam 0.45s cubic-bezier(0.2, 0.9, 0.25, 1.2) both; }
+.so-rise { animation: so-rise 0.5s 0.12s ease-out both; }
+.so-pop { animation: so-pop 0.35s cubic-bezier(0.2, 0.9, 0.25, 1.4) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .so-up, .so-slam, .so-rise, .so-pop { animation: none; }
+}

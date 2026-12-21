@@ -467,8 +467,9 @@ export interface MatchCentre {
     leagueId: string;
     leagueName: string;
     matchDate: string | null;
-    team1: { id: string; name: string; colorHex: string };
-    team2: { id: string; name: string; colorHex: string };
+    /** `logoUrl` is '' for a team without one, or for an undecided knockout slot. */
+    team1: { id: string; name: string; colorHex: string; logoUrl: string };
+    team2: { id: string; name: string; colorHex: string; logoUrl: string };
     team1Score: string | null;
     team2Score: string | null;
     winnerTeamId: string | null;

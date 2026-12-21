@@ -384,7 +384,7 @@ panel's top edge, so it no longer needs to clear the nav bar.
 
 `isImmersiveLeaguePath` ([leagueChrome.ts](src/lib/leagueChrome.ts)) is the one
 list of screens that run with no chrome — auction, watch, wrapped, sponsors,
-squad reveal, and the ball-by-ball scorer. `NavBar` and `LeagueChrome` both read it so they can't disagree,
+squad reveal, the ball-by-ball scorer and the live-stream overlay. `NavBar` and `LeagueChrome` both read it so they can't disagree,
 and `LeagueChrome` returns early on a match: that is what keeps the rail's fetch
 off `/watch`, which a whole hall loads at once. `isStandaloneLeaguePath` is
 the smaller list of screens that keep `NavBar` but drop the rail, for visitors
@@ -584,7 +584,8 @@ the sitemap lists hub overviews instead of league URLs.
 [src/proxy.ts](src/proxy.ts). (`/tournaments/*` is simply outside the proxy's
 matcher, so it needs no entry.) `/watch`, `/wrapped`, `/wrapped/poster`,
 `/sponsors`, `/register` (the no-account registration form), match centres
-(`/leagues/[id]/matches/[matchId]`, not its `/score` console) and the OG image
+(`/leagues/[id]/matches/[matchId]`, not its `/score` console), their live-stream
+overlays (`…/overlay`) and the OG image
 routes are public today. The proxy is
 defence-in-depth for navigation only — real enforcement lives in the API
 handlers via `auth()`.

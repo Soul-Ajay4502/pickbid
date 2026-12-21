@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, CalendarDays, Coins, Radio, Share2, Trophy, Pencil } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clapperboard, Coins, Radio, Share2, Trophy, Pencil } from 'lucide-react';
 import { formatMatchDay } from '@/lib/fixtures';
 import {
   oversText, playerMatchLines, statusText, strikeRate, tryReplay,
@@ -12,6 +12,7 @@ import {
 import type { MatchCentre } from '@/lib/types';
 import { cn, copyToClipboard, whatsappShareLink } from '@/lib/utils';
 import MatchAwards from './MatchAwards';
+import StreamOverlayDialog from './StreamOverlayDialog';
 import ShareImageDialog from '@/components/share/ShareImageDialog';
 import { matchShare } from '@/components/share/shareSubjects';
 import { BallChip, Commentary, CreasePanel, InningsCard, OverStrip, OversList, TeamDot, inningsTitle } from './ScorecardParts';
@@ -158,6 +159,7 @@ export default function MatchCentreView({
   const [tab, setTab] = useState<Tab>(phase === 'completed' ? 'scorecard' : 'live');
   const [pickedInnings, setPickedInnings] = useState<number | null>(null);
   const [sharingImage, setSharingImage] = useState(false);
+  const [streaming, setStreaming] = useState(false);
   const { match } = centre;
   const matchId = match.id;
 
@@ -280,8 +282,16 @@ export default function MatchCentreView({
               {state ? <><Pencil className="w-4 h-4" />{phase === 'completed' ? 'Open scorer' : 'Continue scoring'}</> : <><Radio className="w-4 h-4" />Score live</>}
             </Link>
           )}
+          {canManage && (
+            <button type="button" onClick={() => setStreaming(true)}
+              className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted">
+              <Clapperboard className="w-4 h-4" />Stream overlay
+            </button>
+          )}
         </div>
       </section>
+
+      {streaming && <StreamOverlayDialog leagueId={leagueId} matchId={matchId} onClose={() => setStreaming(false)} />}
 
       {sharingImage && (
         <ShareImageDialog
