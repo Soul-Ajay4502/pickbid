@@ -553,6 +553,22 @@
 input, textarea, select {
   transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
+
+/* iOS zooms the page into any field whose text is under 16px, and most of
+   ours are text-sm / text-xs. On touch screens, point those two size tokens
+   at 1rem for form fields only — larger sizes (bid amounts) keep their class,
+   and an unsized field that inherits a small parent font is lifted too.
+   Done with tokens rather than `maximum-scale=1`, which would also stop
+   Android users pinch-zooming. */
+@layer base {
+  @media (pointer: coarse) {
+    input, textarea, select {
+      --text-xs: 1rem;
+      --text-sm: 1rem;
+      font-size: max(1rem, 1em);
+    }
+  }
+}
 input:focus-visible, textarea:focus-visible, select:focus-visible {
   border-color: oklch(0.62 0.19 150 / 0.7) !important;
   box-shadow: 0 0 0 3px oklch(0.62 0.19 150 / 0.12) !important;
