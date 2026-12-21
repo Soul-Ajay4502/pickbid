@@ -1894,6 +1894,8 @@ export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<st
       finalPlayed: boolean;
       championName: string | null;
       championColor: string | null;
+      registrationClosed: boolean;
+      totalPlayers: number;
     }>(
       `WITH m AS (
          SELECT x.id, x.league_id, x.stage, x.match_date, x.created_at, x.winner_team_id,
@@ -1937,7 +1939,9 @@ export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<st
               mc.next_match_date         AS "nextMatchDate",
               f.league_id IS NOT NULL    AS "finalPlayed",
               w.name                     AS "championName",
-              w.color_hex                AS "championColor"
+              w.color_hex                AS "championColor",
+              l.registration_closed      AS "registrationClosed",
+              l.total_players            AS "totalPlayers"
          FROM leagues l
          LEFT JOIN player_counts p  ON p.league_id = l.id
          LEFT JOIN team_counts   t  ON t.league_id = l.id
@@ -1955,13 +1959,16 @@ export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<st
   ]);
   const live = new Map(liveRows.map((r) => [r.leagueId as string, toLiveSummary(r.state, r.updatedAt)]));
 
-  return Object.fromEntries(rows.map(({ leagueId, started, finalPlayed, championName, championColor, ...counts }) => {
+  return Object.fromEntries(rows.map(({ leagueId, started, finalPlayed, championName, championColor, registrationClosed, totalPlayers, ...counts }) => {
     const liveAuction = live.get(leagueId) ?? null;
     const status = deriveTournamentStatus(
       {
         liveAuction,
         soldPlayers: { length: counts.sold },
         auctionStatus: counts.sold === 0 ? 'not-started' : counts.available > 0 ? 'in-progress' : 'complete',
+        registrationClosed,
+        totalPlayers,
+        registeredPlayers: counts.registered,
       },
       started > 0 ? [{ status: 'live' }] : [],
       finalPlayed,

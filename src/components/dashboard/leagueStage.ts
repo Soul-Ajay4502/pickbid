@@ -1,5 +1,5 @@
 import { formatAuctionTime, formatDateRange, formatFixtureDay } from '@/lib/tournament';
-import type { League, LeagueOverview, TournamentStatus } from '@/lib/types';
+import type { League, LeagueOverview } from '@/lib/types';
 
 /** How the signed-in user relates to a league. Creator and co-organizer can manage it. */
 export type LeagueRole = 'creator' | 'co-organizer' | 'player';
@@ -91,34 +91,20 @@ export function leagueHeadline({ league, overview: o }: DashboardLeague): string
   }
 }
 
-/**
- * How urgently a league wants its organizer or players, most first. Finished
- * seasons want nothing, so they never make the phone's carousel.
- */
-const URGENCY: Record<TournamentStatus, number | null> = {
-  'auction-live': 0,
-  'auction-in-progress': 1,
-  live: 2,
-  'auction-completed': 3,
-  upcoming: 4,
-  completed: null,
-};
-
 /** The carousel stays a handful of posters however many leagues someone has. */
 export const ON_NOW_MAX = 6;
 
 /**
- * The phone's carousel: the leagues that need attention now, a live auction
- * always first, newest first within a stage (the input's order — `sort` is
- * stable). Someone whose every season has finished still gets their newest
- * few, so the screen never opens on an empty stage.
+ * The phone's carousel: the leagues still running, in the input's order — a
+ * live auction first, then newest created (see `toItems` in HomeDashboard).
+ * Finished seasons want nothing, so they're left out; someone whose every
+ * season has finished still gets their newest few, so the screen never opens
+ * on an empty stage.
  */
 export function onNowLeagues(items: DashboardLeague[]): DashboardLeague[] {
-  const active = items.filter((i) => URGENCY[i.overview.status] !== null);
+  const active = items.filter((i) => i.overview.status !== 'completed');
   if (active.length === 0) return items.slice(0, 3);
-  return active
-    .sort((a, b) => URGENCY[a.overview.status]! - URGENCY[b.overview.status]!)
-    .slice(0, ON_NOW_MAX);
+  return active.slice(0, ON_NOW_MAX);
 }
 
 /** The most useful date we have: what's next, then when it's on, then when it was made. */

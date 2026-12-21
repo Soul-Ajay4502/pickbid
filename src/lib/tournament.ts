@@ -231,19 +231,23 @@ export function resultLine(m: PublicMatch): string {
 
 /**
  * The tournament's status, most decisive fact first: a decided final ends it;
- * an auction on air right now outranks everything before that; any match
- * started means the tournament is under way; otherwise the auction's record
- * decides between "upcoming" and an auction that has happened.
+ * an auction on air right now outranks everything before that; a started match
+ * means the tournament is under way, but only while registration is still open
+ * with slots left — a season with no final would otherwise read as live forever
+ * once its last match is played; otherwise the auction's record decides between
+ * "upcoming" and an auction that has happened.
  */
 export function deriveTournamentStatus(
   // Only how many were sold matters, so a caller holding a count needn't load the cards
-  view: Pick<PublicLeagueView, 'liveAuction' | 'auctionStatus'> & { soldPlayers: { readonly length: number } },
+  view: Pick<PublicLeagueView, 'liveAuction' | 'auctionStatus' | 'registrationClosed' | 'totalPlayers' | 'registeredPlayers'>
+    & { soldPlayers: { readonly length: number } },
   matches: readonly Pick<HubMatch, 'status'>[],
   finalPlayed: boolean,
 ): TournamentStatus {
   if (finalPlayed) return 'completed';
   if (view.liveAuction) return 'auction-live';
-  if (matches.some((m) => m.status !== 'upcoming')) return 'live';
+  const registrationOpen = !view.registrationClosed && view.registeredPlayers < view.totalPlayers;
+  if (registrationOpen && matches.some((m) => m.status !== 'upcoming')) return 'live';
   if (view.soldPlayers.length > 0) {
     return view.auctionStatus === 'complete' ? 'auction-completed' : 'auction-in-progress';
   }

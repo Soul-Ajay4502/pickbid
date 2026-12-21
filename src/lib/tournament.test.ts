@@ -149,6 +149,16 @@ test('without a decided final there is no champion, however the table looks', ()
   assert.equal(hub.final, null);
 });
 
+test('a started tournament reads as live only while registration is open with slots left', () => {
+  const cat = team('t1', 'CAT');
+  const falcons = team('t2', 'Falcons');
+  const played = match('m1', cat, falcons, { team1Score: '82/4', team2Score: '76/7', winnerTeamId: 't1' });
+  const base = { teams: [cat, falcons], matches: [played] };
+  assert.equal(buildTournamentHub(withStandings(view(base))).status, 'live');
+  assert.equal(buildTournamentHub(withStandings(view({ ...base, registrationClosed: true }))).status, 'upcoming');
+  assert.equal(buildTournamentHub(withStandings(view({ ...base, registeredPlayers: 110 }))).status, 'upcoming');
+});
+
 test('a tied final completes the tournament without inventing a champion', () => {
   const cat = team('t1', 'CAT');
   const falcons = team('t2', 'Falcons');
