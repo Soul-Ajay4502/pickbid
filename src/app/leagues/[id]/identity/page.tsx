@@ -14,13 +14,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  ArrowLeft, ShieldCheck, ShieldAlert, UserX, FileText, Lock, Search,
-  Maximize2, Minimize2, ExternalLink, ReceiptIndianRupee,
-  ArrowUpDown, BadgeCheck, Circle, Download, ChevronDown, IndianRupee, Loader2,
+  ArrowLeft, FileText, Lock, Search,
+  Maximize2, Minimize2, ExternalLink,
+  ArrowUpDown, BadgeCheck, Circle, Download, ChevronDown, Loader2,
   UsersRound, MessageCircle, Copy, Check, PhoneOff, type LucideIcon,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { displayBroadcast } from '@/components/broadcast/font';
+import '@/components/broadcast/broadcast.css';
 import { downloadPaymentListPdf, downloadTeamPaymentPdf, partitionByPayment } from '@/lib/paymentPdf';
 import type { LeagueDocumentsResponse, PlayerDocuments } from '@/lib/types';
 import { buildReminderMessage, cloudinaryImage, copyToClipboard, whatsappChatLink, type ReminderNeeds } from '@/lib/utils';
@@ -39,6 +41,21 @@ const SORT_LABELS: Record<SortKey, string> = {
   name: 'Name (A–Z)',
   unpaid: 'Unpaid first',
   paid: 'Paid first',
+};
+
+/**
+ * The register's filter chips — the questions an organizer actually asks of
+ * it. "Missing documents" follows the league's own rules (see `needsOf`), and
+ * "Settled" is everyone with nothing left to chase.
+ */
+type FilterKey = 'all' | 'owes' | 'check' | 'docs' | 'settled';
+
+const FILTER_LABELS: Record<FilterKey, string> = {
+  all: 'All',
+  owes: 'Owes fee',
+  check: 'Receipt to check',
+  docs: 'Missing documents',
+  settled: 'Settled',
 };
 
 /**
@@ -97,59 +114,44 @@ function docLabel(kind: DocKind, player: PlayerDocuments): string {
   return kind === 'id' ? (player.idProofType ?? 'ID document') : 'Payment receipt';
 }
 
+type ChipTone = 'ok' | 'missing' | 'none';
+
+const CHIP_TONES: Record<ChipTone, string> = {
+  ok: 'border-green-500/35 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/15',
+  missing: 'border-dashed border-amber-500/50 bg-amber-500/5 text-amber-700 dark:text-amber-400',
+  none: 'border-dashed border-border text-muted-foreground',
+};
+
 /**
- * One document cell: the thumbnail when it's there, and otherwise a placeholder
- * that says so. The placeholder goes amber only when this league actually
- * *requires* the document — a blank in a league that never asked for one isn't
- * a gap the organizer needs to chase.
+ * One document's status. A document on file is a button that opens the
+ * viewer. A gap goes amber only when this league actually *requires* the
+ * document: a blank in a league that never asked for one isn't a gap the
+ * organizer needs to chase.
  */
-function DocSlot({
-  label, url, caption, required, onView,
+function DocChip({
+  tone, label, title, onView,
 }: {
+  tone: ChipTone;
   label: string;
-  url: string | null;
-  caption?: string;
-  required: boolean;
-  onView: () => void;
+  title: string;
+  onView?: () => void;
 }) {
-  if (!url) {
-    return (
-      <div className="w-20 shrink-0 text-center">
-        <div className={`w-full h-11 rounded-lg border border-dashed flex items-center justify-center ${
-          required ? 'border-amber-500/40 bg-amber-500/5' : 'border-border'
-        }`}>
-          <span className={`text-[10px] font-semibold ${required ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground/50'}`}>
-            {required ? 'Missing' : '—'}
-          </span>
-        </div>
-        <p className="text-[10px] text-muted-foreground/60 mt-0.5 truncate">{label}</p>
-      </div>
-    );
-  }
+  const className = `inline-flex h-8 max-w-full items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${CHIP_TONES[tone]}`;
+  if (!onView) return <span className={className} title={title}><span className="truncate">{label}</span></span>;
   return (
-    <div className="w-20 shrink-0 text-center">
-      <button
-        type="button"
-        onClick={onView}
-        className="w-full rounded-lg overflow-hidden border border-border hover:ring-2 hover:ring-green-500/40 transition-all"
-        title={`View ${label}`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={thumb(url, 'fit')} alt={label} className="w-full h-11 object-contain bg-muted" />
-      </button>
-      <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{caption ?? label}</p>
-    </div>
+    <button type="button" onClick={onView} className={`${className} cursor-pointer`} title={title}>
+      <Check className="w-3.5 h-3.5 shrink-0" /><span className="truncate">{label}</span>
+    </button>
   );
 }
 
 /**
  * The organizer's own tick that this player's fee arrived — the one control on
- * this page that writes rather than reads. It sits beside the receipt slot on
+ * this page that writes rather than reads. It sits beside the receipt chip on
  * purpose: an uploaded screenshot is a claim, this is the confirmation, and
- * seeing the two next to each other is the whole point of the register. Sized
- * to match `DocSlot` so the three cells line up.
+ * seeing the two next to each other is the whole point of the register.
  */
-function PaidToggle({
+function FeeButton({
   paid, busy, onToggle,
 }: {
   paid: boolean;
@@ -157,30 +159,27 @@ function PaidToggle({
   onToggle: () => void;
 }) {
   return (
-    <div className="w-20 shrink-0 text-center">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={paid}
-        aria-label={paid ? 'Entry fee received — click to unmark' : 'Mark entry fee as received'}
-        title={paid ? 'Marked paid — click to unmark' : 'Mark the entry fee as received'}
-        disabled={busy}
-        onClick={onToggle}
-        className={`w-full h-11 rounded-lg border flex items-center justify-center gap-1 transition-all duration-200 ${
-          busy ? 'opacity-60 cursor-wait' : 'cursor-pointer'
-        } ${
-          paid
-            ? 'border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/15'
-            : 'border-border bg-card text-muted-foreground hover:border-green-500/40 hover:text-foreground'
-        }`}
-      >
-        {busy
-          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-          : paid ? <BadgeCheck className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5 opacity-50" />}
-        <span className="text-[11px] font-bold">{paid ? 'Paid' : 'Unpaid'}</span>
-      </button>
-      <p className="text-[10px] text-muted-foreground/60 mt-0.5 truncate">Entry fee</p>
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={paid}
+      aria-label={paid ? 'Entry fee received — click to unmark' : 'Mark entry fee as received'}
+      title={paid ? 'Marked paid — click to unmark' : 'Mark the entry fee as received'}
+      disabled={busy}
+      onClick={onToggle}
+      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-bold whitespace-nowrap transition-colors ${
+        busy ? 'opacity-60 cursor-wait' : 'cursor-pointer'
+      } ${
+        paid
+          ? 'border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400 hover:bg-green-500/15'
+          : 'border-border bg-card text-foreground hover:border-green-500/40'
+      }`}
+    >
+      {busy
+        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        : paid ? <BadgeCheck className="w-3.5 h-3.5" /> : <Circle className="w-3.5 h-3.5 opacity-50" />}
+      {paid ? 'Paid' : 'Mark paid'}
+    </button>
   );
 }
 
@@ -194,12 +193,16 @@ export default function LeagueDocumentsPage() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortKey>('added');
+  const [filter, setFilter] = useState<FilterKey>('all');
   /** Card ids with a payment toggle in flight, so only that row shows a spinner. */
   const [marking, setMarking] = useState<string[]>([]);
   /** `DownloadOption.key` of the PDF being built, so only that row spins. */
   const [downloading, setDownloading] = useState<string | null>(null);
   const [downloadsOpen, setDownloadsOpen] = useState(false);
+  // The menu has two anchors (the header on wider screens, the bottom bar on
+  // a phone) and only one is visible, so a click outside both closes it.
   const downloadsRef = useRef<HTMLDivElement>(null);
+  const downloadsBarRef = useRef<HTMLDivElement>(null);
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const [zoomed, setZoomed] = useState(false);
   const [remindOpen, setRemindOpen] = useState(false);
@@ -224,7 +227,8 @@ export default function LeagueDocumentsPage() {
   useEffect(() => {
     if (!downloadsOpen) return;
     function onPointerDown(e: MouseEvent) {
-      if (downloadsRef.current && !downloadsRef.current.contains(e.target as Node)) setDownloadsOpen(false);
+      const target = e.target as Node;
+      if (!downloadsRef.current?.contains(target) && !downloadsBarRef.current?.contains(target)) setDownloadsOpen(false);
     }
     function onKeyDown(e: KeyboardEvent) {
       if (e.key === 'Escape') setDownloadsOpen(false);
@@ -337,14 +341,43 @@ export default function LeagueDocumentsPage() {
 
   if (!data) return null;
 
+  // ── Reminders ──────────────────────────────────────────────────────────────
+  // What each player still owes, by the league's own rules: a fee the organizer
+  // hasn't ticked, and a receipt or an ID only where this league requires one.
+  // An unlinked card can't submit an ID at all, so it is never chased for one.
+  const needsOf = (p: PlayerDocuments): ReminderNeeds => ({
+    fee: !p.paymentReceived,
+    receipt: data.paymentRequired && !p.paymentProofUrl,
+    idProof: data.idRequired && p.linked && !p.idProofUrl,
+  });
+  const isFlagged = (n: ReminderNeeds) => n.fee || n.receipt || n.idProof;
+  const inFilter = (p: PlayerDocuments, key: FilterKey): boolean => {
+    const needs = needsOf(p);
+    switch (key) {
+      case 'all': return true;
+      case 'owes': return needs.fee;
+      // A receipt is on file but nobody has ticked the fee: the one an
+      // organizer can settle just by looking.
+      case 'check': return !!p.paymentProofUrl && !p.paymentReceived;
+      case 'docs': return needs.receipt || needs.idProof;
+      case 'settled': return !isFlagged(needs);
+    }
+  };
+  // "Missing documents" means nothing in a league that requires neither.
+  const filterKeys = (Object.keys(FILTER_LABELS) as FilterKey[])
+    .filter((key) => key !== 'docs' || data.idRequired || data.paymentRequired);
+  const activeFilter = filterKeys.includes(filter) ? filter : 'all';
+
   const total = data.players.length;
+  // Only a linked card can carry an ID, so those are the ones it is counted against.
+  const linkedCount = data.players.filter((p) => p.linked).length;
   const withId = data.players.filter((p) => p.idProofUrl).length;
   const withPayment = data.players.filter((p) => p.paymentProofUrl).length;
   const paidCount = data.players.filter((p) => p.paymentReceived).length;
+  const teamById = new Map(data.teams.map((t) => [t.id, t]));
   const needle = query.trim().toLowerCase();
-  const matched = needle
-    ? data.players.filter((p) => p.playerName.toLowerCase().includes(needle))
-    : data.players;
+  const matched = data.players.filter((p) =>
+    inFilter(p, activeFilter) && (!needle || p.playerName.toLowerCase().includes(needle)));
   // `sort` is stable in every engine this runs on, so equal rows keep the
   // registration order the API sent them in — the payment sorts group without
   // shuffling names inside a group.
@@ -370,14 +403,14 @@ export default function LeagueDocumentsPage() {
     {
       field: 'idProofRequired',
       on: data.idRequired,
-      title: 'Require an ID to register',
+      title: 'ID proof required',
       onCopy: 'Players need an identity proof on their profile before they can add a card.',
       offCopy: 'Players can register without one. Turn this on to make it mandatory.',
     },
     {
       field: 'paymentProofRequired',
       on: data.paymentRequired,
-      title: 'Require a payment receipt to register',
+      title: 'Payment receipt required',
       onCopy: 'Players must attach proof of the entry fee when they add their card.',
       offCopy: 'Players can register without paying first. Turn this on to make it mandatory.',
     },
@@ -418,16 +451,6 @@ export default function LeagueDocumentsPage() {
     },
   ];
 
-  // ── Reminders ──────────────────────────────────────────────────────────────
-  // What each player still owes, by the league's own rules: a fee the organizer
-  // hasn't ticked, and a receipt or an ID only where this league requires one.
-  // An unlinked card can't submit an ID at all, so it is never chased for one.
-  const needsOf = (p: PlayerDocuments): ReminderNeeds => ({
-    fee: !p.paymentReceived,
-    receipt: data.paymentRequired && !p.paymentProofUrl,
-    idProof: data.idRequired && p.linked && !p.idProofUrl,
-  });
-  const isFlagged = (n: ReminderNeeds) => n.fee || n.receipt || n.idProof;
   const leagueUrl = typeof window !== 'undefined' ? `${window.location.origin}/leagues/${id}` : undefined;
   const reminderFor = (p: PlayerDocuments, needs: ReminderNeeds) => {
     const message = buildReminderMessage({ playerName: p.playerName, leagueName, needs, leagueUrl });
@@ -462,238 +485,348 @@ export default function LeagueDocumentsPage() {
     );
   };
 
-  return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 animate-fade-in-up">
-      <button onClick={() => router.push(`/leagues/${id}`)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-4">
-        <ArrowLeft className="w-4 h-4" />{data.leagueName}
+  /**
+   * The Download menu, drawn at two anchors: under the header button on wider
+   * screens, and opening upwards from the phone's bottom bar.
+   */
+  const renderDownloads = (placement: 'header' | 'bar') => (
+    <div className={placement === 'header' ? 'relative' : 'relative shrink-0'} ref={placement === 'header' ? downloadsRef : downloadsBarRef}>
+      <button
+        type="button"
+        onClick={() => setDownloadsOpen((v) => !v)}
+        className={placement === 'header'
+          ? 'toolbar-btn h-10!'
+          : 'flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-card shadow-lg'}
+        aria-expanded={downloadsOpen}
+        aria-haspopup="menu"
+        aria-label={placement === 'bar' ? 'Download payment lists' : undefined}
+      >
+        {downloading
+          ? <Loader2 className="w-4 h-4 animate-spin" />
+          : <Download className="w-4 h-4" />}
+        {placement === 'header' && (
+          <>
+            Download
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${downloadsOpen ? 'rotate-180' : ''}`} />
+          </>
+        )}
       </button>
-
-      <h1 className="text-2xl sm:text-3xl font-black tracking-tight flex items-center gap-2.5">
-        <ShieldCheck className="w-6 h-6 text-green-600 dark:text-green-500" />Player Documents
-      </h1>
-      <p className="text-muted-foreground text-sm mt-1">
-        Identity proofs and entry-fee receipts, visible to you and your co-organizers only.
-        They never appear on player cards, posters or downloads. Tick a player off once
-        their fee lands — cash or transfer, receipt or not.
-      </p>
-
-      {/* Requirement switches */}
-      <div className="space-y-2 mt-6">
-        {switches.map((sw) => (
-          <button
-            key={sw.field}
-            type="button"
-            role="switch"
-            aria-checked={sw.on}
-            disabled={saving}
-            onClick={() => handleToggle(sw.field, !sw.on)}
-            className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl border text-left transition-all duration-200 cursor-pointer ${
-              sw.on ? 'border-green-500/40 bg-green-500/8' : 'border-border bg-card hover:border-primary/30'
-            }`}
-          >
-            <span>
-              <span className="block text-sm font-medium text-foreground">{sw.title}</span>
-              <span className="block text-xs text-muted-foreground mt-0.5">{sw.on ? sw.onCopy : sw.offCopy}</span>
-            </span>
-            <span
-              aria-hidden="true"
-              className={`relative inline-flex h-5.5 w-10 shrink-0 items-center rounded-full transition-colors duration-200 ${
-                sw.on ? 'bg-green-600' : 'bg-muted-foreground/25'
-              }`}
-            >
-              <span className={`inline-block h-4 w-4 rounded-full bg-white shadow transform transition-transform duration-200 ${sw.on ? 'translate-x-5' : 'translate-x-1'}`} />
-            </span>
-          </button>
-        ))}
-      </div>
-
-      {total === 0 ? (
-        <div className="rounded-2xl border border-border bg-card p-12 text-center text-muted-foreground mt-6">
-          <FileText className="w-10 h-10 mx-auto mb-3 opacity-30" />
-          <p className="text-sm">No players yet — the register fills up as cards are added.</p>
+      {downloadsOpen && (
+        <div
+          role="menu"
+          aria-label="Download payment lists"
+          className={`menu-panel absolute right-0 w-80 max-w-[calc(100vw-2rem)] max-h-[70vh] overflow-y-auto p-1.5 z-50 ${
+            placement === 'header' ? 'top-full mt-2' : 'bottom-full mb-2'
+          }`}
+        >
+          <p className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Payment lists</p>
+          {flatLists.map(renderOption)}
+          <div className="my-1.5 h-px bg-border/70" />
+          <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Team-wise</p>
+          {teams.length > 0
+            ? teamLists.map(renderOption)
+            : (
+              <p className="px-3 py-2 text-xs text-muted-foreground">
+                Team-wise lists appear once the league has teams.
+              </p>
+            )}
+          <p className="px-3 pt-2 pb-1 mt-1 border-t border-border/70 text-[10px] text-muted-foreground/70">
+            PDFs list every player — search and filters don&apos;t apply.
+          </p>
         </div>
-      ) : (
-        <>
-          {/* Counts. Receipts and fees are counted separately on purpose: a
-              receipt on file is the player's claim, "paid" is what an organizer
-              ticked, and a cash payment has the second without the first. */}
-          <div className="flex flex-wrap items-center gap-2 mt-6">
-            <span className={`clay-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              withId === total ? 'text-green-700 dark:text-green-400 bg-green-500/10' : 'text-amber-700 dark:text-amber-400 bg-amber-500/10'
-            }`}>
-              {withId === total ? <ShieldCheck className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
-              {withId}/{total} ID
-            </span>
-            <span className={`clay-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              withPayment === total ? 'text-green-700 dark:text-green-400 bg-green-500/10' : 'text-amber-700 dark:text-amber-400 bg-amber-500/10'
-            }`}>
-              <ReceiptIndianRupee className="w-3.5 h-3.5" />{withPayment}/{total} receipts
-            </span>
-            <span className={`clay-pill inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold ${
-              paidCount === total ? 'text-green-700 dark:text-green-400 bg-green-500/10' : 'text-amber-700 dark:text-amber-400 bg-amber-500/10'
-            }`}>
-              <IndianRupee className="w-3.5 h-3.5" />{paidCount}/{total} paid
-            </span>
+      )}
+    </div>
+  );
+
+  const remindTitle = flagged.length === 0
+    ? 'Nobody has anything outstanding'
+    : 'Send WhatsApp reminders to players with an unpaid fee or a missing document';
+
+  return (
+    <div className={`broadcast-scope ${displayBroadcast.variable}`}>
+      <header className="tm-header">
+        <div className="max-w-4xl mx-auto px-4 sm:px-6 pt-8 pb-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-muted-foreground">
+                <Lock className="w-3 h-3 shrink-0" />
+                <span className="truncate">{data.leagueName} · organizers only</span>
+              </p>
+              <h1 className="tm-display mt-3 text-4xl sm:text-5xl">Player Documents</h1>
+              <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                Fees, receipts and ID proofs in one place, for you and your co-organizers only.
+                They never appear on player cards, posters or downloads. Mark a fee paid once it
+                lands, by cash or transfer, receipt or not.
+              </p>
+            </div>
+            {total > 0 && (
+              <div className="hidden sm:flex shrink-0 items-center gap-2">
+                {renderDownloads('header')}
+                <button
+                  type="button"
+                  onClick={() => setRemindOpen(true)}
+                  disabled={flagged.length === 0}
+                  title={remindTitle}
+                  className="tm-gold-btn inline-flex h-10 items-center gap-1.5 rounded-lg px-4 text-[13px] font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+                >
+                  <MessageCircle className="w-4 h-4" />
+                  Remind{flagged.length > 0 ? ` ${flagged.length}` : ''}
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* Search, sort, and the downloads. The row is `relative` so that on a
-              phone — where the Download button can wrap onto a line of its own
-              — the menu spans the row instead of hanging off the button and
-              running past the screen's left edge. */}
-          <div className="relative flex flex-wrap items-center gap-2 mt-3">
-            <div className="relative min-w-45 flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search players…"
-                className="w-full h-9 pl-8.5 pr-3 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-green-500/40"
-              />
+          {/* The scoreboard. Receipts and fees are counted separately on
+              purpose: a receipt on file is the player's claim, "paid" is what
+              an organizer ticked, and a cash payment has the second without
+              the first. */}
+          {total > 0 && (
+            <div className="mt-6 grid grid-cols-3 gap-1.5 sm:flex sm:gap-0 sm:h-16">
+              <div className="sm:[clip-path:polygon(0_0,100%_0,calc(100%_-_0.75rem)_100%,0_100%)] sm:flex-[1.3] rounded-xl sm:rounded-none bg-[var(--tm-gold)] text-[var(--tm-gold-ink)] px-3 py-2.5 sm:pl-4 sm:pr-7 flex flex-col justify-center">
+                <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between">
+                  <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em]">Fees received</span>
+                  <span className="tm-display tabular-nums text-2xl sm:text-3xl mt-1 sm:mt-0">
+                    {paidCount}<span className="text-base opacity-60"> / {total}</span>
+                  </span>
+                </div>
+                <div className="hidden sm:block h-1.5 rounded-full bg-black/15 mt-1.5" aria-hidden="true">
+                  <div className="h-full rounded-full bg-[var(--tm-gold-ink)]" style={{ width: `${Math.round((paidCount / total) * 100)}%` }} />
+                </div>
+              </div>
+              <div className="sm:[clip-path:polygon(0.75rem_0,100%_0,calc(100%_-_0.75rem)_100%,0_100%)] sm:-ml-2.5 sm:flex-1 rounded-xl sm:rounded-none bg-muted px-3 py-2.5 sm:px-7 flex flex-col sm:flex-row justify-center sm:items-center sm:justify-between">
+                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">ID proofs</span>
+                <span className="tm-display tabular-nums text-2xl sm:text-3xl mt-1 sm:mt-0">
+                  {withId}<span className="text-base text-muted-foreground"> / {linkedCount}</span>
+                </span>
+              </div>
+              <div className="sm:[clip-path:polygon(0.75rem_0,100%_0,100%_100%,0_100%)] sm:-ml-2.5 sm:flex-1 rounded-xl sm:rounded-none bg-muted/70 px-3 py-2.5 sm:pl-7 sm:pr-4 flex flex-col sm:flex-row justify-center sm:items-center sm:justify-between">
+                <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Receipts</span>
+                <span className="tm-display tabular-nums text-2xl sm:text-3xl mt-1 sm:mt-0">
+                  {withPayment}<span className="text-base text-muted-foreground"> / {total}</span>
+                </span>
+              </div>
             </div>
-            <div className="relative">
-              <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
-              <select
-                value={sort}
-                onChange={(e) => setSort(e.target.value as SortKey)}
-                aria-label="Sort players"
-                className="h-9 pl-8.5 pr-3 rounded-xl border border-border bg-card text-sm font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-green-500/40"
-              >
-                {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
-                  <option key={key} value={key}>{SORT_LABELS[key]}</option>
-                ))}
-              </select>
-            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 pb-8">
+        {/* Requirement switches */}
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-border bg-card px-4 py-2.5">
+          <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">To register</span>
+          {switches.map((sw) => (
             <button
+              key={sw.field}
               type="button"
-              onClick={() => setRemindOpen(true)}
-              disabled={flagged.length === 0}
-              className="toolbar-btn disabled:opacity-50 disabled:cursor-not-allowed"
-              title={flagged.length === 0
-                ? 'Nobody has anything outstanding'
-                : 'Send WhatsApp reminders to players with an unpaid fee or a missing document'}
+              role="switch"
+              aria-checked={sw.on}
+              disabled={saving}
+              onClick={() => handleToggle(sw.field, !sw.on)}
+              title={sw.on ? sw.onCopy : sw.offCopy}
+              className={`inline-flex min-h-9 items-center gap-2 text-sm font-medium cursor-pointer disabled:cursor-wait ${sw.on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             >
-              <MessageCircle className="w-3.5 h-3.5 text-green-600 dark:text-green-400" />
-              Remind{flagged.length > 0 ? ` (${flagged.length})` : ''}
+              <span
+                aria-hidden="true"
+                className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                  sw.on ? 'bg-green-600' : 'bg-muted-foreground/25'
+                }`}
+              >
+                <span className={`inline-block h-3.5 w-3.5 rounded-full bg-white shadow transform transition-transform duration-200 ${sw.on ? 'translate-x-[1.125rem]' : 'translate-x-[0.1875rem]'}`} />
+              </span>
+              {sw.title}
             </button>
-            <div className="static sm:relative" ref={downloadsRef}>
+          ))}
+        </div>
+
+        {total === 0 ? (
+          <div className="rounded-2xl border border-border bg-card p-12 text-center text-muted-foreground mt-6">
+            <FileText className="w-10 h-10 mx-auto mb-3 opacity-30" />
+            <p className="text-sm">No players yet — the register fills up as cards are added.</p>
+          </div>
+        ) : (
+          <>
+            {/* Filters, search and sort. Counts come from the whole register,
+                so a chip still says how many owe while a search is typed. */}
+            <div className="flex flex-col gap-2 mt-5">
+              <div className="flex gap-1.5 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap sm:overflow-visible [scrollbar-width:none]">
+                {filterKeys.map((key) => {
+                  const on = activeFilter === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      aria-pressed={on}
+                      onClick={() => setFilter(key)}
+                      className={`shrink-0 h-9 px-3.5 rounded-full text-[13px] font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
+                        on ? 'border-foreground bg-foreground text-background' : 'border-border text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      {FILTER_LABELS[key]} <span className="tabular-nums opacity-65">{players.filter((p) => inFilter(p, key)).length}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Search players…"
+                    aria-label="Search players"
+                    className="w-full h-9 pl-8.5 pr-3 rounded-xl border border-border bg-card text-sm focus:outline-none focus:ring-2 focus:ring-green-500/40"
+                  />
+                </div>
+                <div className="relative">
+                  <ArrowUpDown className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+                  <select
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as SortKey)}
+                    aria-label="Sort players"
+                    className="h-9 w-10 appearance-none text-transparent [&>option]:text-foreground sm:w-auto sm:appearance-auto sm:text-foreground pl-8.5 pr-1 sm:pr-3 rounded-xl border border-border bg-card text-sm font-medium cursor-pointer focus:outline-none focus:ring-2 focus:ring-green-500/40"
+                  >
+                    {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
+                      <option key={key} value={key}>{SORT_LABELS[key]}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* The register: a table from `sm` up, a card per player below it.
+                One row serves both. On a phone it is a two-column grid (name
+                and fee, then documents and the reminder), and from `sm` the
+                document group dissolves with `contents` into the table's
+                columns. */}
+            <div className="rounded-2xl border border-border bg-card overflow-hidden mt-3">
+              <div className="hidden sm:grid grid-cols-[minmax(0,1fr)_8.5rem_7.5rem_7.5rem_2.25rem] gap-3 px-4 py-2.5 bg-muted/50 text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
+                <span>Player</span><span>ID proof</span><span>Receipt</span><span>Entry fee</span><span />
+              </div>
+              <ul className="divide-y divide-border/60">
+                {shown.map((p) => {
+                  const team = p.teamId ? teamById.get(p.teamId) : undefined;
+                  const needs = needsOf(p);
+                  const flaggedRow = isFlagged(needs);
+                  const sent = reminded.includes(p.playerId);
+                  const link = flaggedRow ? reminderFor(p, needs).link : null;
+                  return (
+                    <li
+                      key={p.playerId}
+                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_8.5rem_7.5rem_7.5rem_2.25rem]"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span
+                          className="w-10 h-10 rounded-full bg-muted overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-muted-foreground border-2 border-border"
+                          style={team ? { borderColor: team.colorHex } : undefined}
+                        >
+                          {p.photo
+                            // eslint-disable-next-line @next/next/no-img-element
+                            ? <img src={thumb(p.photo)} alt="" className="w-full h-full object-cover object-top" />
+                            : initials(p.playerName)}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold truncate">{p.playerName}</p>
+                          <p className="text-xs text-muted-foreground flex items-center gap-1.5 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-sm shrink-0 bg-muted-foreground/40"
+                              style={team ? { backgroundColor: team.colorHex } : undefined}
+                            />
+                            <span className="truncate">{team?.name ?? 'Not in a team'}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="order-3 flex flex-wrap gap-1.5 min-w-0 sm:order-none sm:contents">
+                        {/* An unlinked card can never carry an ID — say so,
+                            rather than leaving the organizer to chase a player
+                            who has no way to submit one. */}
+                        {!p.linked ? (
+                          <DocChip tone="none" label="No account" title="No account linked — this card can't submit an ID" />
+                        ) : p.idProofUrl ? (
+                          <DocChip tone="ok" label={p.idProofType ?? 'ID'} title={`View ${p.idProofType ?? 'ID document'}`} onView={() => openDoc(p, 'id')} />
+                        ) : (
+                          <DocChip
+                            tone={data.idRequired ? 'missing' : 'none'}
+                            label={data.idRequired ? 'ID missing' : 'No ID'}
+                            title={data.idRequired ? 'This league requires an ID and none is on file' : 'No ID on file — not required here'}
+                          />
+                        )}
+                        {p.paymentProofUrl ? (
+                          <DocChip tone="ok" label="Receipt" title="View payment receipt" onView={() => openDoc(p, 'payment')} />
+                        ) : (
+                          <DocChip
+                            tone={data.paymentRequired ? 'missing' : 'none'}
+                            label={data.paymentRequired ? 'Receipt missing' : 'No receipt'}
+                            title={data.paymentRequired ? 'This league requires a receipt and none is attached' : 'No receipt attached — not required here'}
+                          />
+                        )}
+                      </div>
+
+                      <div className="order-2 sm:order-none">
+                        <FeeButton
+                          paid={p.paymentReceived}
+                          busy={marking.includes(p.playerId)}
+                          onToggle={() => handleTogglePaid(p)}
+                        />
+                      </div>
+
+                      <div className="order-4 justify-self-end sm:order-none">
+                        {!flaggedRow ? (
+                          <span className="hidden sm:block w-9" />
+                        ) : link ? (
+                          <a
+                            href={link} target="_blank" rel="noopener noreferrer"
+                            onClick={() => markReminded(p.playerId)}
+                            title={`Remind ${p.playerName} on WhatsApp — ${needsLabel(needs)}`}
+                            aria-label={`Remind ${p.playerName} on WhatsApp`}
+                            className={`w-9 h-9 rounded-lg border flex items-center justify-center transition-colors ${
+                              sent
+                                ? 'border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400'
+                                : 'border-border text-green-600 dark:text-green-400 hover:border-green-500/40 hover:bg-green-500/5'
+                            }`}
+                          >
+                            {sent ? <Check className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
+                          </a>
+                        ) : (
+                          <span
+                            title="No phone number on this card — can't send a reminder"
+                            className="w-9 h-9 rounded-lg border border-dashed border-border flex items-center justify-center text-muted-foreground/40"
+                          >
+                            <PhoneOff className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+                {shown.length === 0 && (
+                  <li className="px-4 py-8 text-center text-sm text-muted-foreground">
+                    {needle ? <>No player matches “{query}”.</> : 'Nobody in this group.'}
+                  </li>
+                )}
+              </ul>
+            </div>
+
+            {/* On a phone the actions ride along at the bottom of the screen
+                rather than sitting above a long list. */}
+            <div className="sm:hidden sticky bottom-4 z-30 mt-4 flex gap-2">
               <button
                 type="button"
-                onClick={() => setDownloadsOpen((v) => !v)}
-                className="toolbar-btn"
-                aria-expanded={downloadsOpen}
-                aria-haspopup="menu"
+                onClick={() => setRemindOpen(true)}
+                disabled={flagged.length === 0}
+                title={remindTitle}
+                className="tm-gold-btn flex-1 inline-flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold shadow-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
               >
-                {downloading
-                  ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  : <Download className="w-3.5 h-3.5" />}
-                Download
-                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${downloadsOpen ? 'rotate-180' : ''}`} />
+                <MessageCircle className="w-4 h-4" />
+                {flagged.length > 0 ? `Remind ${flagged.length} player${flagged.length === 1 ? '' : 's'}` : 'Nobody to remind'}
               </button>
-              {downloadsOpen && (
-                <div
-                  role="menu"
-                  aria-label="Download payment lists"
-                  className="menu-panel absolute top-full mt-2 left-0 right-0 sm:left-auto sm:w-80 max-h-[70vh] overflow-y-auto p-1.5 z-50"
-                >
-                  <p className="px-3 pt-1.5 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Payment lists</p>
-                  {flatLists.map(renderOption)}
-                  <div className="my-1.5 h-px bg-border/70" />
-                  <p className="px-3 pb-1 text-[10px] font-bold uppercase tracking-widest text-muted-foreground/70">Team-wise</p>
-                  {teams.length > 0
-                    ? teamLists.map(renderOption)
-                    : (
-                      <p className="px-3 py-2 text-xs text-muted-foreground">
-                        Team-wise lists appear once the league has teams.
-                      </p>
-                    )}
-                  <p className="px-3 pt-2 pb-1 mt-1 border-t border-border/70 text-[10px] text-muted-foreground/70">
-                    PDFs list every player — search and sort don&apos;t apply.
-                  </p>
-                </div>
-              )}
+              {renderDownloads('bar')}
             </div>
-          </div>
+          </>
+        )}
+      </div>
 
-          <ul className="rounded-2xl border border-border bg-card overflow-hidden divide-y divide-border/60 mt-4">
-            {shown.map((p) => (
-              <li key={p.playerId} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <span className="w-10 h-10 rounded-full bg-muted overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold text-muted-foreground">
-                  {p.photo
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={thumb(p.photo)} alt="" className="w-full h-full object-cover object-top" />
-                    : initials(p.playerName)}
-                </span>
-
-                <div className="flex-1 min-w-0 basis-36">
-                  <p className="text-sm font-semibold truncate">{p.playerName}</p>
-                  {/* An unlinked card can never carry an ID — say so, rather than
-                      leaving the organizer to chase a player who has no way to
-                      submit one. The receipt still works for these cards. */}
-                  {!p.linked && (
-                    <p className="text-xs text-muted-foreground flex items-center gap-1">
-                      <UserX className="w-3 h-3 shrink-0" />No account linked — can&apos;t submit an ID
-                    </p>
-                  )}
-                </div>
-
-                {/* The three cells travel as one block, so on a phone they wrap
-                    under the name together instead of breaking up mid-row. */}
-                <div className="flex items-start gap-2 ml-auto">
-                  {(() => {
-                    const needs = needsOf(p);
-                    if (!isFlagged(needs)) return null;
-                    const { link } = reminderFor(p, needs);
-                    const sent = reminded.includes(p.playerId);
-                    return link ? (
-                      <a
-                        href={link} target="_blank" rel="noopener noreferrer"
-                        onClick={() => markReminded(p.playerId)}
-                        title={`Remind ${p.playerName} on WhatsApp — ${needsLabel(needs)}`}
-                        aria-label={`Remind ${p.playerName} on WhatsApp`}
-                        className={`w-9 h-11 shrink-0 rounded-lg border flex items-center justify-center transition-colors ${
-                          sent
-                            ? 'border-green-500/40 bg-green-500/10 text-green-700 dark:text-green-400'
-                            : 'border-border text-green-600 dark:text-green-400 hover:border-green-500/40 hover:bg-green-500/5'
-                        }`}
-                      >
-                        {sent ? <Check className="w-4 h-4" /> : <MessageCircle className="w-4 h-4" />}
-                      </a>
-                    ) : (
-                      <span
-                        title="No phone number on this card — can't send a reminder"
-                        className="w-9 h-11 shrink-0 rounded-lg border border-dashed border-border flex items-center justify-center text-muted-foreground/40"
-                      >
-                        <PhoneOff className="w-3.5 h-3.5" />
-                      </span>
-                    );
-                  })()}
-                  <DocSlot
-                    label="ID"
-                    url={p.idProofUrl}
-                    caption={p.idProofType ?? 'ID'}
-                    required={data.idRequired && p.linked}
-                    onView={() => openDoc(p, 'id')}
-                  />
-                  <DocSlot
-                    label="Payment"
-                    url={p.paymentProofUrl}
-                    required={data.paymentRequired}
-                    onView={() => openDoc(p, 'payment')}
-                  />
-                  <PaidToggle
-                    paid={p.paymentReceived}
-                    busy={marking.includes(p.playerId)}
-                    onToggle={() => handleTogglePaid(p)}
-                  />
-                </div>
-              </li>
-            ))}
-            {shown.length === 0 && (
-              <li className="px-4 py-8 text-center text-sm text-muted-foreground">No player matches “{query}”.</li>
-            )}
-          </ul>
-        </>
-      )}
 
       {/* Reminders. One chat at a time on purpose: a browser blocks a page
           from opening a stack of tabs, and each message goes from the
