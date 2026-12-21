@@ -1,5 +1,36 @@
 # Changelog
 
+## [0.18.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.17.0...v0.18.0) (2026-12-21)
+
+
+### Features
+
+* add AdSense site ownership token to metadata ([ee09071](https://github.com/Soul-Ajay4502/pickbid/commit/ee09071ebab4ecaf1f1510ca4207653464075f10))
+* add leaderboards section to documentation ([4b6b487](https://github.com/Soul-Ajay4502/pickbid/commit/4b6b487d19f1940507851794fb4d5842fe0d44a1))
+* add live-stream overlay functionality ([343e655](https://github.com/Soul-Ajay4502/pickbid/commit/343e6555fa4e8039223b777b0622ecf519af6236))
+* add MatchCard and MatchesHero components for match display ([c8f8418](https://github.com/Soul-Ajay4502/pickbid/commit/c8f8418e1981bb026579833bd632efa16896f59d))
+* add sample data and visuals for landing page showcase ([0506f50](https://github.com/Soul-Ajay4502/pickbid/commit/0506f50a85916409aa4c688ad6fbfffea5c0c181))
+* add TeamScheduleDialog component for displaying team schedules ([d642971](https://github.com/Soul-Ajay4502/pickbid/commit/d6429710ab2cd8a2195f19fe6d7d0a5049011feb))
+* adjust font sizes for form fields on touch screens ([87281f8](https://github.com/Soul-Ajay4502/pickbid/commit/87281f8c2d48f58b77c80aca7efc7014c32c8f69))
+* enhance dashboard with new mobile leagues interface and search functionality ([6fe2547](https://github.com/Soul-Ajay4502/pickbid/commit/6fe2547d5d776e56aa1c9a6cb9bc53376ff2f9af))
+* filter out cards without photos in getTopBids function ([c448444](https://github.com/Soul-Ajay4502/pickbid/commit/c448444aa150a41af2a400b8c7f489676b164a17))
+* integrate AdSense client ID into metadata and layout ([6935753](https://github.com/Soul-Ajay4502/pickbid/commit/69357539f66757d33369d2c5bff7ffd3a8c54a82))
+* **league:** enhance sidebar and chrome components with improved styling and functionality ([d20e894](https://github.com/Soul-Ajay4502/pickbid/commit/d20e894f1e312fc068aba790cd00fbdcad8fd674))
+* sold share cards, team logos, points table → team fixtures ([#34](https://github.com/Soul-Ajay4502/pickbid/issues/34)) ([8a4b319](https://github.com/Soul-Ajay4502/pickbid/commit/8a4b3197d37d0424f39398f0abce86e10cee574c))
+* **teams:** add new components for team management and player selection ([c3182a5](https://github.com/Soul-Ajay4502/pickbid/commit/c3182a5c0ad99291a83a120104cb02c7f12f04e8))
+* update token handling for player card operations and enhance image upload error handling ([401fed5](https://github.com/Soul-Ajay4502/pickbid/commit/401fed59ee3f3cff33355bae0400ab9bcda04d9e))
+
+
+### Code Refactoring
+
+* enhance tournament UI components with improved styling and structure ([ef1b73c](https://github.com/Soul-Ajay4502/pickbid/commit/ef1b73c4ce29bc433302489fedefe08eed3866a6))
+* simplify theme toggle logic and remove redundant useEffect ([ad8d688](https://github.com/Soul-Ajay4502/pickbid/commit/ad8d688717aeb17d5f9860aef734a08abceb1377))
+
+
+### Reverts
+
+* sold share cards, team logos, points table → team fixtures ([#34](https://github.com/Soul-Ajay4502/pickbid/issues/34)) ([#35](https://github.com/Soul-Ajay4502/pickbid/issues/35)) ([ec34e1f](https://github.com/Soul-Ajay4502/pickbid/commit/ec34e1f96908e29d6401ba18e68e59f593ef51f1))
+
 ## [0.17.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.16.0...v0.17.0) (2026-12-16)
 
 
