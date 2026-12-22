@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.19.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.18.0...v0.19.0) (2026-12-22)
+
+
+### Features
+
+* add functionality to sync new Google sign-ups with Resend contacts ([81d6540](https://github.com/Soul-Ajay4502/pickbid/commit/81d654061ebdcf1638671a8deccc6cfb97d2d02e))
+* add ReportsTab component for detailed platform analytics ([e2b9ca4](https://github.com/Soul-Ajay4502/pickbid/commit/e2b9ca451469872e343cffcffa8e5e1eac8b0ce7))
+* enhance player documents page with filtering and improved UI components ([8d91ebd](https://github.com/Soul-Ajay4502/pickbid/commit/8d91ebd6d68fefc6251b9a5d315891051f4786b0))
+* enhance tournament status logic to account for registration state and player slots ([e5c1fbc](https://github.com/Soul-Ajay4502/pickbid/commit/e5c1fbc093123e51f02884904528a401eb53c07d))
+* **profile:** add seasons endpoint and integrate into profile page ([096d64f](https://github.com/Soul-Ajay4502/pickbid/commit/096d64f72fcd9fe709d7a3ff26844d7c2adbbfc2))
+* **rewards:** implement rewards page with new fonts, loading skeleton, and styles ([118fde2](https://github.com/Soul-Ajay4502/pickbid/commit/118fde280100c9fac22d1af529e721813965da4d))
+
+
+### Bug Fixes
+
+* refine global styles for admin console ([e2b9ca4](https://github.com/Soul-Ajay4502/pickbid/commit/e2b9ca451469872e343cffcffa8e5e1eac8b0ce7))
+
+
+### Code Refactoring
+
+* **ScorerKeypad:** simplify key handling and remove unnecessary state management ([ccf7e0a](https://github.com/Soul-Ajay4502/pickbid/commit/ccf7e0a3b2c48dfaadc59889a36a0e20d9fe2bd1))
+
 ## [0.18.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.17.0...v0.18.0) (2026-12-21)
 
 
