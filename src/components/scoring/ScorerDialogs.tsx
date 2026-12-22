@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeftRight, UserPlus } from 'lucide-react';
+import { ArrowLeftRight, Check, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   DISMISSAL_LABELS, LIMITS, SUB_FIELDER, allowedDismissals, bowlerOptions, creditsBowler, currentInnings, dismissalText, economy,
@@ -137,27 +137,53 @@ function NbAsPicker({ value, onChange }: { value: NbRunsAs; onChange: (v: NbRuns
   );
 }
 
-/** A tappable player for the pickers: name, an optional line under it, an optional corner badge. */
-function PlayerTile({ name, sub, badge, active, disabled, onClick, tone = 'primary' }: {
-  name: string; sub?: ReactNode; badge?: ReactNode; active?: boolean; disabled?: boolean; onClick: () => void;
-  tone?: 'primary' | 'danger';
+/** Up to two initials for a player's avatar circle, skipping marks like "(c)". */
+function initialsOf(name: string): string {
+  return name.split(/\s+/).filter((w) => /\p{L}/u.test(w[0] ?? '')).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
+}
+
+/** A player's avatar: initials on their team colour when chosen, neutral otherwise. */
+export function Initials({ name, color, size = 'md' }: { name: string; color?: string; size?: 'md' | 'lg' }) {
+  return (
+    <span aria-hidden
+      className={cn('shrink-0 rounded-full inline-flex items-center justify-center font-black',
+        size === 'lg' ? 'w-11 h-11 text-sm' : 'w-10 h-10 text-[13px]',
+        !color && 'bg-muted-foreground/15 text-foreground/80')}
+      style={color ? { background: color, color: '#fff' } : undefined}>
+      {initialsOf(name)}
+    </span>
+  );
+}
+
+/** One player in a picker list: avatar, name, a line under it, figures on the right. */
+function PlayerRow({ name, suffix = '', sub, right, active, disabled, onClick, color, tone = 'primary' }: {
+  name: string; suffix?: string; sub?: ReactNode; right?: ReactNode; active?: boolean; disabled?: boolean;
+  onClick: () => void; color?: string; tone?: 'primary' | 'danger';
 }) {
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-pressed={active}
       className={cn(
-        'relative w-full h-full min-h-12 rounded-xl border px-3 py-2 text-left transition-colors touch-manipulation',
+        'w-full flex items-center gap-3 rounded-2xl border-2 px-3 py-2 text-left transition-colors touch-manipulation',
         'disabled:opacity-45 disabled:cursor-not-allowed',
         active
-          ? tone === 'danger' ? 'border-red-500 bg-red-500/10 ring-1 ring-red-500/30' : 'border-primary bg-primary/10 ring-1 ring-primary/30'
-          : 'border-border bg-card hover:bg-muted/60 disabled:hover:bg-card',
+          ? tone === 'danger' ? 'border-red-500 bg-red-500/8' : 'border-primary bg-primary/8'
+          : 'border-transparent bg-muted/60 hover:bg-muted disabled:hover:bg-muted/60',
       )}>
-      <span className={cn('block text-sm font-semibold truncate', badge !== undefined && 'pr-6',
-        active && (tone === 'danger' ? 'text-red-700 dark:text-red-300' : 'text-primary'))}>{name}</span>
-      {sub && <span className="block mt-0.5 text-[11px] leading-tight text-muted-foreground truncate tabular-nums">{sub}</span>}
-      {badge !== undefined && badge !== null && <span className="absolute top-2 right-2">{badge}</span>}
+      <Initials name={name} color={active ? color ?? 'var(--primary)' : undefined} />
+      <span className="flex-1 min-w-0">
+        <span className="block text-[15px] font-bold truncate">{name}{suffix}</span>
+        {sub && <span className="block text-xs text-muted-foreground truncate tabular-nums">{sub}</span>}
+      </span>
+      {right && <span className="shrink-0 text-sm font-bold tabular-nums">{right}</span>}
+      {active && (
+        <span className={cn('shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center text-white', tone === 'danger' ? 'bg-red-600' : 'bg-primary')}>
+          <Check className="w-3.5 h-3.5" />
+        </span>
+      )}
     </button>
   );
 }
+
 
 /** "(c)" and "†" after a name, the way scorecards mark captains and keepers. */
 function marks(state: MatchState, teamId: string, playerId: string): string {
@@ -265,163 +291,157 @@ export function QuickAddPlayer({ state, teamId, players, send, onAdded }: {
 
 // ── Start of an innings ──────────────────────────────────────────────────────
 
-function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cn('rounded-3xl border border-border bg-card p-4 sm:p-5', className)}>{children}</section>;
+type OpenerSlot = 'striker' | 'nonStriker' | 'bowler';
+const SLOT_ORDER: OpenerSlot[] = ['striker', 'nonStriker', 'bowler'];
+const SLOT_LABEL: Record<OpenerSlot, string> = { striker: 'Striker', nonStriker: 'Non-striker', bowler: 'Opening bowler' };
+
+/** A filled or empty opener slot; tapping it opens that slot's picker. */
+function OpenerSlotButton({ label, name, color, onClick }: { label: string; name: string | null; color?: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick}
+      className={cn('w-full flex items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left transition-colors hover:bg-muted/50 touch-manipulation',
+        name ? 'border-primary' : 'border-dashed border-primary/50')}>
+      {name
+        ? <Initials name={name} color={color} size="lg" />
+        : <span aria-hidden className="w-11 h-11 shrink-0 rounded-full bg-primary/10 text-primary inline-flex items-center justify-center"><Plus className="w-5 h-5" /></span>}
+      <span className="flex-1 min-w-0">
+        <span className="block text-[11px] font-bold uppercase tracking-wider text-primary">{label}</span>
+        <span className={cn('block text-base font-bold truncate', !name && 'text-muted-foreground')}>{name ?? 'Tap to choose'}</span>
+      </span>
+      {name && <span className="shrink-0 text-sm font-semibold text-primary">Change</span>}
+    </button>
+  );
 }
 
 /**
- * Openers and the opening bowler, picked by tapping names rather than from
- * drop-downs: the first batter tapped takes strike, the second the other end.
- * The start button rides the bottom edge so a long squad never hides it.
+ * Openers and the opening bowler as three slots, the way CricHeroes asks:
+ * each slot opens a list of that side's XI, and choosing one moves straight
+ * on to the next empty slot. The start button rides the bottom edge.
  */
 export function StartInningsPanel({ state, players, send }: { state: MatchState; players: Player[]; send: Send }) {
   const next = upcomingInnings(state);
-  const [striker, setStriker] = useState<string | null>(null);
-  const [nonStriker, setNonStriker] = useState<string | null>(null);
-  const [bowler, setBowler] = useState<string | null>(null);
+  const [picks, setPicks] = useState<Record<OpenerSlot, string | null>>({ striker: null, nonStriker: null, bowler: null });
+  const [picking, setPicking] = useState<OpenerSlot | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   if (!next) return null;
-  const batting = state.squads[next.battingTeamId] ?? [];
-  const bowling = state.squads[next.bowlingTeamId] ?? [];
   const side = (id: string) => state.setup.sides.find((s) => s.teamId === id);
+  const bat = side(next.battingTeamId);
+  const bowl = side(next.bowlingTeamId);
   const ordinal = next.superOver ? 'Super Over' : next.index === 0 ? '1st innings' : '2nd innings';
   const nameOf = nameLookup(state);
 
-  function tapBatter(id: string) {
+  function choose(slot: OpenerSlot, id: string) {
+    const nextPicks = { ...picks, [slot]: id };
+    // The same batter can't take both ends
+    if (slot === 'striker' && nextPicks.nonStriker === id) nextPicks.nonStriker = null;
+    if (slot === 'nonStriker' && nextPicks.striker === id) nextPicks.striker = null;
+    setPicks(nextPicks);
     setProblem(null);
-    if (striker === id) { setStriker(null); return; }
-    if (nonStriker === id) { setNonStriker(null); return; }
-    if (!striker) setStriker(id);
-    else setNonStriker(id);
+    setPicking(SLOT_ORDER.find((s) => !nextPicks[s]) ?? null);
   }
 
-  const badge = (n: 1 | 2) => (
-    <span className="inline-flex w-5 h-5 items-center justify-center rounded-full bg-primary text-[10px] font-black text-primary-foreground">{n}</span>
-  );
+  const pickingBatters = picking === 'striker' || picking === 'nonStriker';
+  const teamId = pickingBatters ? next.battingTeamId : next.bowlingTeamId;
+  const list = state.squads[teamId] ?? [];
+  const other = picking === 'striker' ? picks.nonStriker : picking === 'nonStriker' ? picks.striker : null;
+  const ready = !!picks.striker && !!picks.nonStriker && !!picks.bowler;
 
   return (
     <>
-      <Card className="relative overflow-hidden">
-        <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: side(next.battingTeamId)?.color }} />
-        <p className="text-[11px] font-bold uppercase tracking-wider text-primary">{ordinal}</p>
-        <h2 className="mt-1 flex items-center gap-2 text-xl font-black tracking-tight">
-          <TeamDot color={side(next.battingTeamId)?.color ?? '#64748b'} className="w-3 h-3" />
-          <span className="truncate">{side(next.battingTeamId)?.name} to bat</span>
-        </h2>
+      <section className="rounded-3xl bg-emerald-950 text-white p-5">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-300">{ordinal}</p>
+        <h2 className="mt-1 text-2xl font-black tracking-tight">Who opens?</h2>
+        <p className="mt-1 text-sm text-emerald-100/85 truncate">{bat?.name} bat · {bowl?.name} bowl</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold tabular-nums">{next.overs} over{next.overs === 1 ? '' : 's'}</span>
+          <span className="rounded-full bg-white/12 px-3 py-1 text-xs font-semibold tabular-nums">{next.overs} over{next.overs === 1 ? '' : 's'}</span>
           {next.target !== null && (
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary tabular-nums">Target {next.target}</span>
+            <span className="rounded-full bg-amber-400 px-3 py-1 text-xs font-black text-amber-950 tabular-nums">Target {next.target}</span>
           )}
-          <span className="rounded-full bg-muted px-3 py-1 text-xs font-semibold">{side(next.bowlingTeamId)?.name} bowling</span>
         </div>
-      </Card>
+      </section>
 
-      <Card>
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <div>
-            <h3 className="font-bold">Opening batters</h3>
-            <p className="text-xs text-muted-foreground">Tap the striker first, then the non-striker</p>
-          </div>
-          {striker && nonStriker && (
-            <button type="button" onClick={() => { setStriker(nonStriker); setNonStriker(striker); }}
-              className="shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-full border border-border text-xs font-semibold hover:bg-muted">
-              <ArrowLeftRight className="w-3.5 h-3.5" />Swap
+      <div className="space-y-2">
+        <p className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <TeamDot color={bat?.color ?? '#64748b'} />{bat?.name} · batting
+        </p>
+        <OpenerSlotButton label={SLOT_LABEL.striker} name={picks.striker ? nameOf(picks.striker) : null} color={bat?.color} onClick={() => setPicking('striker')} />
+        {picks.striker && picks.nonStriker && (
+          <div className="flex justify-center -my-1">
+            <button type="button" onClick={() => setPicks({ ...picks, striker: picks.nonStriker, nonStriker: picks.striker })}
+              className="h-8 px-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-card text-xs font-semibold hover:bg-muted">
+              <ArrowLeftRight className="w-3.5 h-3.5 rotate-90" />Swap ends
             </button>
-          )}
-        </div>
-        <ul className="grid grid-cols-2 gap-1.5">
-          {batting.map((p) => (
-            <li key={p.id}>
-              <PlayerTile name={`${p.name}${marks(state, next.battingTeamId, p.id)}`} onClick={() => tapBatter(p.id)}
-                active={striker === p.id || nonStriker === p.id}
-                sub={striker === p.id ? 'On strike' : nonStriker === p.id ? 'Non-striker' : undefined}
-                badge={striker === p.id ? badge(1) : nonStriker === p.id ? badge(2) : null} />
-            </li>
-          ))}
-        </ul>
-        <div className="mt-2">
-          <QuickAddPlayer state={state} teamId={next.battingTeamId} players={players} send={send}
-            onAdded={(pid) => { if (!striker) setStriker(pid); else if (!nonStriker) setNonStriker(pid); }} />
-        </div>
-      </Card>
+          </div>
+        )}
+        <OpenerSlotButton label={SLOT_LABEL.nonStriker} name={picks.nonStriker ? nameOf(picks.nonStriker) : null} color={bat?.color} onClick={() => setPicking('nonStriker')} />
+      </div>
 
-      <Card>
-        <div className="mb-3">
-          <h3 className="font-bold">Opening bowler</h3>
-          <p className="text-xs text-muted-foreground">{side(next.bowlingTeamId)?.name}</p>
-        </div>
-        <ul className="grid grid-cols-2 gap-1.5">
-          {bowling.map((p) => (
-            <li key={p.id}>
-              <PlayerTile name={`${p.name}${marks(state, next.bowlingTeamId, p.id)}`} active={bowler === p.id}
-                onClick={() => { setProblem(null); setBowler(bowler === p.id ? null : p.id); }} />
-            </li>
-          ))}
-        </ul>
-        <div className="mt-2">
-          <QuickAddPlayer state={state} teamId={next.bowlingTeamId} players={players} send={send} onAdded={setBowler} />
-        </div>
-      </Card>
+      <div className="space-y-2">
+        <p className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+          <TeamDot color={bowl?.color ?? '#64748b'} />{bowl?.name} · bowling
+        </p>
+        <OpenerSlotButton label={SLOT_LABEL.bowler} name={picks.bowler ? nameOf(picks.bowler) : null} color={bowl?.color} onClick={() => setPicking('bowler')} />
+      </div>
 
       <div className="sticky bottom-0 z-10 -mx-3 sm:-mx-4 px-3 sm:px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-background/95 backdrop-blur-xl border-t border-border/60 space-y-2">
         <Problem text={problem} />
-        <p className="text-center text-xs text-muted-foreground truncate">
-          {striker || nonStriker || bowler ? (
-            <>
-              <span className="font-semibold text-foreground">{striker ? `${nameOf(striker)}*` : '—'}</span>
-              {' & '}
-              <span className="font-semibold text-foreground">{nonStriker ? nameOf(nonStriker) : '—'}</span>
-              {' · '}
-              <span className="font-semibold text-foreground">{bowler ? nameOf(bowler) : '—'}</span> to bowl
-            </>
-          ) : 'Pick two openers and a bowler'}
-        </p>
         <Submit
-          disabled={!striker || !nonStriker || !bowler}
-          onClick={() => setProblem(send({ type: 'start_innings', strikerId: striker!, nonStrikerId: nonStriker, bowlerId: bowler! }))}
+          disabled={!ready}
+          onClick={() => setProblem(send({ type: 'start_innings', strikerId: picks.striker!, nonStrikerId: picks.nonStriker, bowlerId: picks.bowler! }))}
         >
-          Start {ordinal}
+          {ready ? `Start ${ordinal}` : `Choose the ${SLOT_LABEL[SLOT_ORDER.find((s) => !picks[s])!].toLowerCase()}`}
         </Submit>
       </div>
+
+      {picking && (
+        <Sheet open onClose={() => setPicking(null)} title={SLOT_LABEL[picking]}
+          description={`${side(teamId)?.name ?? ''} · ${list.length} in the XI`}>
+          <ul className="grid gap-2">
+            {list.map((p) => (
+              <li key={p.id}>
+                <PlayerRow name={p.name} suffix={marks(state, teamId, p.id)} active={picks[picking] === p.id}
+                  color={side(teamId)?.color}
+                  sub={p.id === other ? 'Picked for the other end' : undefined}
+                  onClick={() => choose(picking, p.id)} />
+              </li>
+            ))}
+          </ul>
+          <QuickAddPlayer state={state} teamId={teamId} players={players} send={send} onAdded={(pid) => choose(picking, pid)} />
+        </Sheet>
+      )}
     </>
   );
 }
 
 // ── Bowler ───────────────────────────────────────────────────────────────────
 
+/** Who may bowl next: the attack already in use first, then fresh arms, then anyone who can't bowl now. */
 export function BowlerPicker({ state, players, send, onDone }: { state: MatchState; players: Player[]; send: Send; onDone?: () => void }) {
   const inn = currentInnings(state);
   const fieldingTeamId = inn?.bowlingTeamId ?? null;
   const bpo = state.setup.rules.ballsPerOver;
   const quota = inn?.superOver ? null : state.setup.rules.maxOversPerBowler;
   const options = bowlerOptions(state);
-  // The attack already in use first, then fresh arms, then anyone who can't bowl now
   const rank = (o: (typeof options)[number]) => (o.blocked ? 2 : o.figures ? 0 : 1);
   const sorted = [...options].sort((a, b) => rank(a) - rank(b));
+  const color = state.setup.sides.find((s) => s.teamId === fieldingTeamId)?.color;
   return (
     <div className="space-y-2">
-      <ul className="grid grid-cols-2 gap-1.5">
+      <ul className="grid gap-2">
         {sorted.map(({ player, blocked, figures }) => (
           <li key={player.id}>
-            <PlayerTile
-              name={`${player.name}${fieldingTeamId ? marks(state, fieldingTeamId, player.id) : ''}`}
+            <PlayerRow
+              name={player.name}
+              suffix={fieldingTeamId ? marks(state, fieldingTeamId, player.id) : ''}
+              color={color}
               disabled={!!blocked}
               onClick={() => { if (!send({ type: 'bowler', bowlerId: player.id })) onDone?.(); }}
-              sub={
-                <>
-                  <span className={cn(blocked && 'text-amber-700 dark:text-amber-300')}>
-                    {blocked ?? (figures
-                      ? `${figures.wickets}/${figures.runs} · ${oversText(figures.balls, bpo)} ov · Econ ${economy(figures.runs, figures.balls, bpo)}`
-                      : 'Yet to bowl')}
-                  </span>
-                  {quota !== null && figures && (
-                    <span className="mt-1.5 block h-1 rounded-full bg-muted overflow-hidden" aria-label={`${oversText(figures?.balls ?? 0, bpo)} of ${quota} overs`}>
-                      <span className="block h-full rounded-full bg-primary/70" style={{ width: `${Math.min(100, ((figures?.balls ?? 0) / (quota * bpo)) * 100)}%` }} />
-                    </span>
-                  )}
-                </>
-              }
+              sub={blocked ?? (quota !== null
+                ? `${oversText(Math.max(0, quota * bpo - (figures?.balls ?? 0)), bpo)} of ${quota} over${quota === 1 ? '' : 's'} left`
+                : figures ? `Econ ${economy(figures.runs, figures.balls, bpo)}` : 'Yet to bowl')}
+              right={figures
+                ? `${oversText(figures.balls, bpo)}-${figures.maidens}-${figures.runs}-${figures.wickets}`
+                : <span className="text-muted-foreground font-medium">–</span>}
             />
           </li>
         ))}
@@ -434,6 +454,7 @@ export function BowlerPicker({ state, players, send, onDone }: { state: MatchSta
     </div>
   );
 }
+
 
 // ── Runs the keypad has no key for ───────────────────────────────────────────
 
@@ -517,14 +538,109 @@ export function MoreRunsSheet({ extra, nbRunsAs = 'bat', state, send, onClose }:
   );
 }
 
+// ── Extras ───────────────────────────────────────────────────────────────────
+
+const EXTRA_TITLE: Record<Extra, string> = { wd: 'Wide', nb: 'No ball', b: 'Byes', lb: 'Leg byes' };
+const EXTRA_NOUN: Record<Extra, string> = { wd: 'wide', nb: 'no ball', b: 'bye', lb: 'leg bye' };
+
+/**
+ * What the keypad's Wide, No ball, Bye and Leg bye keys open: one tap on the
+ * runs taken records the delivery. Fours and sixes here are to the rope; a
+ * run-out or stumping off the extra goes to the wicket steps instead.
+ */
+export function ExtraSheet({ extra, state, send, onMore, onWicket, onClose }: {
+  extra: Extra;
+  state: MatchState;
+  send: Send;
+  /** Five or more, or runs the batters ran that didn't all count. */
+  onMore: (nbRunsAs: NbRunsAs) => void;
+  onWicket: () => void;
+  onClose: () => void;
+}) {
+  const rules = state.setup.rules;
+  const [as, setAs] = useState<NbRunsAs>('bat');
+  const penalty = extra === 'wd' ? rules.wideRuns : extra === 'nb' ? rules.noBallRuns : 0;
+  const options = extra === 'b' || extra === 'lb' ? [1, 2, 3, 4] : extra === 'wd' ? [0, 1, 2, 3, 4] : [0, 1, 2, 3, 4, 6];
+  const description = extra === 'wd'
+    ? 'Any runs taken on top? One tap records it.'
+    : extra === 'nb'
+      ? `Runs scored off it${rules.freeHit ? ' · next ball is a free hit' : ''}.`
+      : 'How many did the batters run?';
+
+  function record(runs: number) {
+    const err = send({
+      type: 'ball', runs, extra,
+      ...(runs === 4 || runs === 6 ? { boundary: true } : {}),
+      ...(extra === 'nb' ? { nbRunsAs: as } : {}),
+    });
+    if (!err) onClose();
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={penalty > 0 ? `${EXTRA_TITLE[extra]} +${penalty}` : EXTRA_TITLE[extra]} description={description}>
+      <div className="space-y-3">
+        {extra === 'nb' && <NbAsPicker value={as} onChange={setAs} />}
+        <div className="grid grid-cols-3 gap-2">
+          {options.map((n) => {
+            const total = penalty + n;
+            return (
+              <button key={n} type="button" onClick={() => record(n)} disabled={n === 6 && as !== 'bat'}
+                className={cn('h-16 rounded-2xl flex flex-col items-center justify-center touch-manipulation transition-[transform,background-color] active:scale-95 disabled:opacity-30',
+                  n === 0 ? 'bg-amber-500/12 ring-2 ring-amber-500/60' : 'bg-muted/70 hover:bg-muted')}>
+                <span className="text-2xl font-black leading-none tabular-nums">{n}</span>
+                <span className="mt-1 text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  {draftChip(n, extra)} · {total} run{total === 1 ? '' : 's'}
+                </span>
+              </button>
+            );
+          })}
+          <button type="button" onClick={() => onMore(as)}
+            className="h-16 rounded-2xl bg-muted/70 hover:bg-muted flex flex-col items-center justify-center touch-manipulation active:scale-95">
+            <span className="text-xl font-black leading-none">5+</span>
+            <span className="mt-1 text-[11px] font-semibold text-muted-foreground">more</span>
+          </button>
+        </div>
+        <button type="button" onClick={onWicket}
+          className="w-full h-12 rounded-2xl bg-red-500/10 text-sm font-bold text-red-700 dark:text-red-300 hover:bg-red-500/15">
+          Wicket on this {EXTRA_NOUN[extra]}
+        </button>
+      </div>
+    </Sheet>
+  );
+}
+
 // ── Wickets ──────────────────────────────────────────────────────────────────
 
-const DELIVERY_KINDS: DeliveryDismissal[] = ['bowled', 'caught', 'lbw', 'stumped', 'run_out', 'hit_wicket', 'obstructing_field', 'hit_ball_twice'];
+const MAIN_KINDS: DeliveryDismissal[] = ['caught', 'bowled', 'lbw', 'run_out', 'stumped', 'hit_wicket'];
+const RARE_KINDS: DeliveryDismissal[] = ['obstructing_field', 'hit_ball_twice'];
 const CREASE_KINDS: CreaseDismissal[] = ['retired_hurt', 'retired_out', 'timed_out', 'run_out'];
 type DeliveryType = 'legal' | Extra;
 const DELIVERY_LABEL: Record<DeliveryType, string> = { legal: 'Legal ball', wd: 'Wide', nb: 'No-ball', b: 'Bye', lb: 'Leg bye' };
 const toExtra = (t: DeliveryType): Extra | null => (t === 'legal' ? null : t);
 
+const ICON_PATHS: Partial<Record<DismissalKind, ReactNode>> = {
+  caught: <><path d="M7 11V6a2 2 0 0 1 4 0v4" /><path d="M11 10V5a2 2 0 0 1 4 0v5" /><path d="M15 10V7a2 2 0 0 1 4 0v6a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-3l-2.5-4a1.7 1.7 0 0 1 2.8-1.8L7 13" /></>,
+  bowled: <><path d="M6 21V5M12 21V5M18 21V5" /><path d="M5 5h14" /><circle cx="17" cy="10" r="2.5" /></>,
+  lbw: <><path d="M10 3v11l-2 7M14 3v11l2 7" /><path d="M8 14h8" /></>,
+  run_out: <><path d="M4 18h9" /><path d="M13 18l7-7" /><path d="M15 6l3 3" /><circle cx="7" cy="9" r="2" /></>,
+  stumped: <><path d="M5 21V8M9 21V8M13 21V8" /><path d="M4 8h10" /><path d="M15 12h5v6h-5z" /></>,
+  hit_wicket: <><path d="M8 21V7M12 21V7M16 21V7" /><path d="M7 7h10" /><path d="M4 4l3 3" /></>,
+};
+
+function DismissalIcon({ kind }: { kind: DismissalKind }) {
+  const paths = ICON_PATHS[kind];
+  if (!paths) return <UserMinus className="w-7 h-7" aria-hidden />;
+  return <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{paths}</svg>;
+}
+
+type WicketStep = 'how' | 'details' | 'next';
+
+/**
+ * A wicket, one question at a time: how out, then only what that dismissal
+ * needs (the catcher, which batter was run out, runs completed), then who
+ * comes in. The scorecard line builds as the scorer picks, and nothing is
+ * recorded until *Confirm*.
+ */
 export function WicketSheet({ state, players, mode, presetExtra, send, preview, onClose }: {
   state: MatchState;
   /** The league roster, so a batter who isn't in the squad can be added as they walk in. */
@@ -537,6 +653,8 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
   onClose: () => void;
 }) {
   const inn = currentInnings(state);
+  const [step, setStep] = useState<WicketStep>('how');
+  const [showRare, setShowRare] = useState(false);
   const [kind, setKind] = useState<DeliveryDismissal | CreaseDismissal | null>(null);
   const [delivery, setDelivery] = useState<DeliveryType>(presetExtra ?? 'legal');
   const [outId, setOutId] = useState<string | null>(null);
@@ -579,22 +697,40 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
   const freeHit = inn.freeHit;
   const types: DeliveryType[] = presetExtra ? [presetExtra] : ['legal', 'wd', 'nb', 'b', 'lb'];
   const kindsFor = (t: DeliveryType) => allowedDismissals(toExtra(t), freeHit);
-  const deliveryKinds = DELIVERY_KINDS.filter((k) => types.some((t) => kindsFor(t).includes(k)));
-  const validTypes = kind && mode === 'delivery' ? types.filter((t) => kindsFor(t).includes(kind as DeliveryDismissal)) : [];
+  const possible = (k: DeliveryDismissal) => types.some((t) => kindsFor(t).includes(k));
+  const validFor = (k: DeliveryDismissal) => types.filter((t) => kindsFor(t).includes(k));
 
   const fielders = state.squads[inn.bowlingTeamId] ?? [];
   const keeperId = state.setup.sides.find((s) => s.teamId === inn.bowlingTeamId)?.keeperId ?? null;
+  const battingColor = state.setup.sides.find((s) => s.teamId === inn.battingTeamId)?.color;
   const atCrease = [inn.strikerId, inn.nonStrikerId].filter((x): x is string => !!x)
     .map((id) => inn.batters.find((b) => b.id === id)!);
   const candidates = nextBatterOptions(state);
   const problem = draft ? preview(draft) : null;
+  const nameOf = nameLookup(state);
+
+  // What each dismissal has to ask before the next batter
+  const needsFielderFor = (k: DeliveryDismissal | CreaseDismissal) => mode === 'delivery' && (k === 'caught' || k === 'stumped' || k === 'run_out');
+  const chooseBatterFor = (k: DeliveryDismissal | CreaseDismissal) => (mode === 'crease' ? k !== 'run_out' : !strikerOnly(k as DeliveryDismissal));
+  const takesRunsFor = (k: DeliveryDismissal | CreaseDismissal) => mode === 'delivery' && (k === 'run_out' || k === 'obstructing_field');
+  const detailsFor = (k: DeliveryDismissal | CreaseDismissal) => needsFielderFor(k) || chooseBatterFor(k) || takesRunsFor(k)
+    || (mode === 'delivery' && validFor(k as DeliveryDismissal).length > 1);
+
+  const needsFielder = kind !== null && needsFielderFor(kind);
+  const chooseBatter = kind !== null && chooseBatterFor(kind);
+  const takesRuns = kind !== null && takesRunsFor(kind);
+  const validTypes = kind && mode === 'delivery' ? validFor(kind as DeliveryDismissal) : [];
+  const endsAmbiguous = kind === 'run_out' || kind === 'obstructing_field' || mode === 'crease';
+  const freshCandidates = candidates.filter((p) => !inn.batters.some((b) => b.id === p.id));
+  const steps: WicketStep[] = ['how', ...(kind && detailsFor(kind) ? ['details' as const] : []), 'next'];
+  const at = steps.indexOf(step);
 
   function pick(k: DeliveryDismissal | CreaseDismissal) {
     setKind(k);
     setRuns(0);
     setNextOnStrike(undefined);
     if (mode === 'delivery') {
-      const valid = types.filter((t) => kindsFor(t).includes(k as DeliveryDismissal));
+      const valid = validFor(k as DeliveryDismissal);
       if (!valid.includes(delivery)) setDelivery(valid[0] ?? 'legal');
       setOutId(strikerOnly(k as DeliveryDismissal) ? inn!.strikerId : null);
       setFielderId(k === 'stumped' ? keeperId : null);
@@ -602,16 +738,9 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
       setOutId(k === 'run_out' ? inn!.nonStrikerId : null);
       setFielderId(null);
     }
+    setStep(detailsFor(k) ? 'details' : 'next');
   }
 
-  const needsFielder = kind === 'caught' || kind === 'stumped' || (kind === 'run_out' && mode === 'delivery');
-  const chooseBatter = kind !== null && (mode === 'crease' ? kind !== 'run_out' : !strikerOnly(kind as DeliveryDismissal));
-  const endsAmbiguous = kind === 'run_out' || kind === 'obstructing_field' || mode === 'crease';
-  const takesRuns = mode === 'delivery' && (kind === 'run_out' || kind === 'obstructing_field');
-  const freshCandidates = candidates.filter((p) => !inn.batters.some((b) => b.id === p.id));
-
-  // The line this wicket will leave on the scorecard, built as the scorer picks
-  const nameOf = nameLookup(state);
   const leaving = draft?.type === 'ball' ? draft.wicket?.outId ?? null : draft?.type === 'dismiss' ? draft.batterId : null;
   const summary = kind && leaving ? (() => {
     const k = kind as DismissalKind;
@@ -619,137 +748,179 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
     return dismissalText({ kind: k, bowlerId: creditsBowler(k) ? inn.bowlerId : null, fielderId: fielder }, nameOf);
   })() : null;
   const extraOn = mode === 'delivery' ? toExtra(delivery) : null;
+  const leavingLine = leaving ? inn.batters.find((b) => b.id === leaving) : null;
+
+  const title = step === 'how'
+    ? mode === 'crease' ? 'Retire or dismiss a batter' : 'How out?'
+    : step === 'details'
+      ? kind === 'caught' ? 'Caught by?' : kind === 'stumped' ? 'Stumped by?' : kind === 'run_out' ? 'Run out: who?' : chooseBatter ? 'Which batter?' : 'Off which delivery?'
+      : 'Who comes in?';
+  const description = `Step ${at + 1} of ${steps.length}${step === 'how' && freeHit && mode === 'delivery' ? ' · Free hit: only a run out (or obstruction, or hitting it twice) is out' : ''}`;
+  const kinds = mode === 'crease' ? CREASE_KINDS : [...MAIN_KINDS, ...(showRare ? RARE_KINDS : [])].filter(possible);
 
   return (
-    <Sheet open onClose={onClose} wide
-      title={mode === 'crease' ? 'Retire or dismiss a batter' : 'Wicket'}
-      description={freeHit && mode === 'delivery' ? 'Free hit — only a run out (or obstruction, or hitting it twice) is out' : undefined}>
+    <Sheet open onClose={onClose} wide title={title} description={description}>
       <div className="space-y-4">
-        <div>
-          <Label>How</Label>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-            {(mode === 'crease' ? CREASE_KINDS : deliveryKinds).map((k) => (
-              <Choice key={k} active={kind === k} tone="danger" onClick={() => pick(k)}>
-                {mode === 'crease' && k === 'run_out' ? 'Run out (backing up)' : DISMISSAL_LABELS[k]}
-              </Choice>
-            ))}
-          </div>
+        <div className="flex gap-1" aria-hidden>
+          {steps.map((s, i) => <span key={s} className={cn('h-1 flex-1 rounded-full', i <= at ? 'bg-red-600' : 'bg-muted')} />)}
         </div>
 
-        {kind && validTypes.length > 1 && (
-          <div>
-            <Label>Off a</Label>
-            <div className="flex flex-wrap gap-1.5">
-              {validTypes.map((t) => <Choice key={t} active={delivery === t} onClick={() => setDelivery(t)}>{DELIVERY_LABEL[t]}</Choice>)}
-            </div>
-          </div>
-        )}
-
-        {chooseBatter && (
-          <div>
-            <Label>Who</Label>
-            <div className="grid grid-cols-2 gap-1.5">
-              {atCrease.map((b) => (
-                <Choice key={b.id} active={outId === b.id} onClick={() => setOutId(b.id)}
-                  disabled={kind === 'timed_out' && b.balls > 0}>
-                  {b.name}{inn.strikerId === b.id ? ' *' : ''}
-                </Choice>
+        {step === 'how' && (
+          <>
+            <div className="grid grid-cols-3 gap-2">
+              {kinds.map((k) => (
+                <button key={k} type="button" onClick={() => pick(k)} aria-pressed={kind === k}
+                  className={cn('min-h-24 rounded-2xl border-2 px-2 py-3 flex flex-col items-center justify-center gap-2 text-center text-sm font-bold touch-manipulation transition-colors',
+                    kind === k ? 'border-red-500 bg-red-500/8 text-red-800 dark:text-red-200' : 'border-transparent bg-muted/60 hover:bg-muted')}>
+                  <DismissalIcon kind={k} />
+                  <span className="leading-tight">{mode === 'crease' && k === 'run_out' ? 'Run out (backing up)' : DISMISSAL_LABELS[k]}</span>
+                </button>
               ))}
             </div>
-          </div>
+            {mode === 'delivery' && !showRare && RARE_KINDS.some(possible) && (
+              <button type="button" onClick={() => setShowRare(true)}
+                className="w-full h-11 rounded-xl border border-border text-sm font-semibold text-muted-foreground hover:text-foreground hover:bg-muted">
+                More ways out
+              </button>
+            )}
+          </>
         )}
 
-        {takesRuns && (
-          <div className="flex items-center justify-between">
-            <div>
-              <Label>Runs completed</Label>
-              <p className="text-xs text-muted-foreground -mt-1">Before the wicket fell</p>
-            </div>
-            <Stepper value={runs} min={0} max={6} onChange={setRuns} />
-          </div>
-        )}
-        {takesRuns && delivery === 'nb' && runs > 0 && (
-          <div className="grid grid-cols-3 gap-1.5">
-            <Choice active={nbRunsAs === 'bat'} onClick={() => setNbRunsAs('bat')}>Off the bat</Choice>
-            <Choice active={nbRunsAs === 'bye'} onClick={() => setNbRunsAs('bye')}>Byes</Choice>
-            <Choice active={nbRunsAs === 'legbye'} onClick={() => setNbRunsAs('legbye')}>Leg byes</Choice>
-          </div>
-        )}
-
-        {needsFielder && (
-          <div>
-            <Label>{kind === 'caught' ? 'Caught by' : kind === 'stumped' ? 'Keeper' : 'Fielder (optional)'}</Label>
-            <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
-              {fielders.map((f) => (
-                <Choice key={f.id} active={fielderId === f.id} onClick={() => setFielderId(fielderId === f.id ? null : f.id)} className="min-h-9 py-1">
-                  {f.name}{f.id === inn.bowlerId ? ' (bowler)' : f.id === keeperId ? ' †' : ''}
-                </Choice>
-              ))}
-              <Choice active={fielderId === SUB_FIELDER} onClick={() => setFielderId(fielderId === SUB_FIELDER ? null : SUB_FIELDER)} className="min-h-9 py-1">
-                Substitute
-              </Choice>
-            </div>
-          </div>
-        )}
-
-        {kind && (
-          <div>
-            <Label>Next batter</Label>
-            <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto empty:hidden">
-              {candidates.map((p) => {
-                const back = !freshCandidates.some((c) => c.id === p.id);
-                return (
-                  <Choice key={p.id} active={nextBatterId === p.id} onClick={() => setNextBatterId(nextBatterId === p.id ? null : p.id)} className="min-h-9 py-1">
-                    {p.name}{back ? ' (returning)' : ''}
+        {step === 'details' && kind && (
+          <>
+            {validTypes.length > 1 && (
+              <div>
+                <Label>Off a</Label>
+                <div className="flex flex-wrap gap-1.5">
+                  {validTypes.map((t) => <Choice key={t} active={delivery === t} onClick={() => setDelivery(t)}>{DELIVERY_LABEL[t]}</Choice>)}
+                </div>
+              </div>
+            )}
+            {chooseBatter && (
+              <div>
+                <Label>Who is out</Label>
+                <div className="grid gap-2">
+                  {atCrease.map((b) => (
+                    <PlayerRow key={b.id} name={b.name} suffix={inn.strikerId === b.id ? ' *' : ''} tone="danger" color={battingColor}
+                      sub={`${b.runs} (${b.balls})${inn.strikerId === b.id ? ' · on strike' : ''}`}
+                      active={outId === b.id} disabled={kind === 'timed_out' && b.balls > 0}
+                      onClick={() => setOutId(b.id)} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {takesRuns && (
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label>Runs completed</Label>
+                  <p className="text-xs text-muted-foreground -mt-1">Before the wicket fell</p>
+                </div>
+                <Stepper value={runs} min={0} max={6} onChange={setRuns} />
+              </div>
+            )}
+            {takesRuns && delivery === 'nb' && runs > 0 && <NbAsPicker value={nbRunsAs} onChange={setNbRunsAs} />}
+            {needsFielder && (
+              <div>
+                <Label>{kind === 'caught' ? 'Caught by' : kind === 'stumped' ? 'Keeper' : 'Fielder (optional)'}</Label>
+                <div className="grid grid-cols-2 gap-1.5 max-h-64 overflow-y-auto">
+                  {fielders.map((f) => (
+                    <Choice key={f.id} active={fielderId === f.id} onClick={() => setFielderId(fielderId === f.id ? null : f.id)} className="text-left truncate">
+                      {f.name}{f.id === inn.bowlerId ? ' (bowler)' : f.id === keeperId ? ' †' : ''}
+                    </Choice>
+                  ))}
+                  <Choice active={fielderId === SUB_FIELDER} onClick={() => setFielderId(fielderId === SUB_FIELDER ? null : SUB_FIELDER)} className="text-left">
+                    Substitute
                   </Choice>
-                );
-              })}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {step === 'next' && kind && (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              <button type="button" onClick={() => setStep('how')}
+                className="rounded-full bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-800 dark:text-red-200">
+                {mode === 'crease' && kind === 'run_out' ? 'Run out (backing up)' : DISMISSAL_LABELS[kind]} ✓
+              </button>
+              {steps.includes('details') && (fielderId || outId) && (
+                <button type="button" onClick={() => setStep('details')}
+                  className="rounded-full bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-800 dark:text-red-200">
+                  {needsFielder && fielderId ? (fielderId === SUB_FIELDER ? 'Substitute' : nameOf(fielderId)) : outId ? nameOf(outId) : ''} ✓
+                </button>
+              )}
+              <span className="self-center text-xs text-muted-foreground">tap to change</span>
             </div>
+            {candidates.length > 0 && (
+              <ul className="grid gap-2 max-h-[40dvh] overflow-y-auto">
+                {candidates.map((p) => {
+                  const back = !freshCandidates.some((c) => c.id === p.id);
+                  return (
+                    <li key={p.id}>
+                      <PlayerRow name={p.name} suffix={marks(state, inn.battingTeamId, p.id)} color={battingColor}
+                        sub={back ? 'Returning' : undefined}
+                        active={nextBatterId === p.id} onClick={() => setNextBatterId(nextBatterId === p.id ? null : p.id)} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             {freshCandidates.length === 0 && (
-              <p className="text-xs text-muted-foreground mt-1.5">
+              <p className="text-xs text-muted-foreground">
                 {state.setup.rules.lastManStanding ? 'Leave empty to let the last batter carry on alone.' : 'Leave empty if nobody can come in — the innings ends.'}
               </p>
             )}
-            <div className="mt-2">
-              <QuickAddPlayer state={state} teamId={inn.battingTeamId} players={players} send={send} onAdded={setNextBatterId} />
-            </div>
-          </div>
+            <QuickAddPlayer state={state} teamId={inn.battingTeamId} players={players} send={send} onAdded={setNextBatterId} />
+            {endsAmbiguous && nextBatterId && (
+              <div>
+                <Label>Who faces the next ball</Label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <Choice active={nextOnStrike === true} onClick={() => setNextOnStrike(true)}>New batter</Choice>
+                  <Choice active={nextOnStrike === false} onClick={() => setNextOnStrike(false)}>Other batter</Choice>
+                </div>
+              </div>
+            )}
+            {summary && leaving && (
+              <div className={cn('rounded-2xl px-3.5 py-3', kind === 'retired_hurt' ? 'bg-muted/60' : 'bg-red-500/8')}>
+                <p className={cn('text-[10px] font-bold uppercase tracking-wider',
+                  kind === 'retired_hurt' ? 'text-muted-foreground' : 'text-red-600 dark:text-red-400')}>
+                  {kind === 'retired_hurt' ? 'Retiring' : 'Out'}
+                  {extraOn ? ` · off a ${DELIVERY_LABEL[extraOn].toLowerCase()}` : ''}
+                  {takesRuns && runs > 0 ? ` · ${runs} run${runs === 1 ? '' : 's'} completed` : ''}
+                </p>
+                <p className="mt-0.5 font-bold leading-snug">
+                  {nameOf(leaving)} <span className="font-semibold text-muted-foreground">{summary}</span>
+                  {leavingLine && <span className="tabular-nums"> {leavingLine.runs} ({leavingLine.balls})</span>}
+                </p>
+                {nextBatterId && <p className="mt-0.5 text-xs text-muted-foreground">{nameOf(nextBatterId)} comes in</p>}
+              </div>
+            )}
+          </>
         )}
 
-        {kind && endsAmbiguous && nextBatterId && (
-          <div>
-            <Label>Who faces the next ball</Label>
-            <div className="grid grid-cols-2 gap-1.5">
-              <Choice active={nextOnStrike === true} onClick={() => setNextOnStrike(true)}>New batter</Choice>
-              <Choice active={nextOnStrike === false} onClick={() => setNextOnStrike(false)}>Other batter</Choice>
-            </div>
+        {step === 'next' && <Problem text={problem} />}
+        {step !== 'how' && (
+          <div className="grid grid-cols-[auto_1fr] gap-2">
+            <button type="button" onClick={() => setStep(steps[at - 1])}
+              className="h-12 px-5 rounded-2xl border border-border bg-card text-sm font-semibold hover:bg-muted">
+              Back
+            </button>
+            {step === 'details'
+              ? <Submit disabled={!draft} onClick={() => setStep('next')}>Next</Submit>
+              : (
+                <Submit tone="danger" disabled={!draft || !!problem}
+                  onClick={() => { if (draft && !send(draft)) onClose(); }}>
+                  {kind === 'retired_hurt' ? 'Retire hurt' : kind === 'retired_out' ? 'Retire out' : 'Confirm wicket'}
+                </Submit>
+              )}
           </div>
         )}
-
-        {summary && leaving && (
-          <div className={cn('rounded-2xl border px-3.5 py-3',
-            kind === 'retired_hurt' ? 'border-border bg-muted/50' : 'border-red-500/30 bg-red-500/6')}>
-            <p className={cn('text-[10px] font-bold uppercase tracking-wider',
-              kind === 'retired_hurt' ? 'text-muted-foreground' : 'text-red-600 dark:text-red-400')}>
-              {kind === 'retired_hurt' ? 'Retiring' : 'Out'}
-              {extraOn ? ` · off a ${DELIVERY_LABEL[extraOn].toLowerCase()}` : ''}
-              {takesRuns && runs > 0 ? ` · ${runs} run${runs === 1 ? '' : 's'} completed` : ''}
-            </p>
-            <p className="mt-0.5 font-bold leading-snug">
-              {nameOf(leaving)} <span className="font-semibold text-muted-foreground">{summary}</span>
-            </p>
-            {nextBatterId && <p className="mt-0.5 text-xs text-muted-foreground">{nameOf(nextBatterId)} comes in</p>}
-          </div>
-        )}
-        <Problem text={kind ? problem : null} />
-        <Submit tone="danger" disabled={!draft || !!problem}
-          onClick={() => { if (draft && !send(draft)) onClose(); }}>
-          {kind === 'retired_hurt' ? 'Retire hurt' : kind === 'retired_out' ? 'Retire out' : 'Confirm wicket'}
-        </Submit>
       </div>
     </Sheet>
   );
 }
+
 
 // ── Match management ─────────────────────────────────────────────────────────
 

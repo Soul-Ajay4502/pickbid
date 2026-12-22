@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
 import MatchSetupForm from '@/components/scoring/MatchSetupForm';
 import ScorerConsole from '@/components/scoring/ScorerConsole';
 import { isSlot } from '@/lib/fixtures';
@@ -76,33 +75,16 @@ export default function ScoreMatchPage() {
 
   if (!card || editing) {
     return (
-      <div className="min-h-dvh bg-background">
-        <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur-xl">
-          <div className="max-w-2xl mx-auto flex items-center gap-2 px-3 h-14">
-            <button type="button"
-              onClick={() => (editing ? setEditing(false) : router.push(`/leagues/${id}/matches/${matchId}`))}
-              aria-label="Back"
-              className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted">
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <div className="min-w-0">
-              <p className="text-sm font-bold truncate">{team1.name} vs {team2.name}</p>
-              <p className="text-[11px] text-muted-foreground">Match setup · {league.name}</p>
-            </div>
-          </div>
-        </header>
-        <main className="max-w-2xl mx-auto px-3 py-4">
-          <MatchSetupForm
-            leagueId={id}
-            match={{ id: matchId, team1Id: team1.id, team2Id: team2.id }}
-            teams={league.teams}
-            players={league.players}
-            existing={card}
-            squadOnly={league.minSquadSize !== null}
-            onSaved={(saved: MatchScorecard) => { setCentre({ ...centre, scorecard: saved }); setEditing(false); }}
-          />
-        </main>
-      </div>
+      <MatchSetupForm
+        leagueId={id}
+        match={{ id: matchId, team1Id: team1.id, team2Id: team2.id }}
+        teams={league.teams}
+        players={league.players}
+        existing={card}
+        squadOnly={league.minSquadSize !== null}
+        onSaved={(saved: MatchScorecard) => { setCentre({ ...centre, scorecard: saved }); setEditing(false); }}
+        onExit={() => (editing ? setEditing(false) : router.push(`/leagues/${id}/matches/${matchId}`))}
+      />
     );
   }
 

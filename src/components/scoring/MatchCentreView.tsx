@@ -3,7 +3,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { ArrowLeft, CalendarDays, Clapperboard, Coins, Radio, Share2, Trophy, Pencil } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Clapperboard, Clock, Coins, Radio, Share2, Trophy, Pencil } from 'lucide-react';
+import { displayBroadcast } from '@/components/broadcast/font';
 import { formatMatchDay } from '@/lib/fixtures';
 import {
   oversText, playerMatchLines, statusText, strikeRate, tryReplay,
@@ -114,22 +115,25 @@ function Squads({ state }: { state: MatchState }) {
   );
 }
 
-/** Each side's score line, regulation innings first, super overs after. */
+const BOARD_SCORE = 'font-(family-name:--font-display) font-bold tabular-nums leading-none text-[40px] sm:text-[64px]';
+const BOARD_NOTE = 'mt-2 text-xs sm:text-[13px] text-slate-400 tabular-nums';
+
+/** Each side's score on the board, regulation innings first, super overs after. */
 function SideScore({ state, teamId }: { state: MatchState; teamId: string }) {
   const bpo = state.setup.rules.ballsPerOver;
   const innings = state.innings.filter((i) => i.battingTeamId === teamId);
   const main = innings.find((i) => !i.superOver);
   const supers = innings.filter((i) => i.superOver);
   const live = (i: InningsState) => !i.complete && state.phase === 'live';
-  if (!main) return <span className="text-sm text-muted-foreground">Yet to bat</span>;
+  if (!main) return <><p className={cn(BOARD_SCORE, 'text-slate-500')}>—</p><p className={BOARD_NOTE}>Yet to bat</p></>;
   return (
-    <span className="text-right">
-      <span className={cn('text-xl font-black tabular-nums', live(main) && 'text-primary')}>{main.runs}/{main.wickets}</span>
-      <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">({oversText(main.legalBalls, bpo)}{main.maxOvers !== state.setup.rules.overs ? `/${main.maxOvers}` : ''} ov)</span>
-      {supers.map((s) => (
-        <span key={s.index} className="block text-xs text-muted-foreground tabular-nums">SO {s.runs}/{s.wickets} ({oversText(s.legalBalls, bpo)})</span>
-      ))}
-    </span>
+    <>
+      <p className={cn(BOARD_SCORE, live(main) ? 'text-[#ffc94d]' : 'text-white')}>{main.runs}/{main.wickets}</p>
+      <p className={BOARD_NOTE}>
+        {oversText(main.legalBalls, bpo)}{main.maxOvers !== state.setup.rules.overs ? `/${main.maxOvers}` : ''} ov
+        {supers.map((s) => <span key={s.index} className="block">SO {s.runs}/{s.wickets} ({oversText(s.legalBalls, bpo)})</span>)}
+      </p>
+    </>
   );
 }
 
@@ -218,78 +222,121 @@ export default function MatchCentreView({
     ? `${state.setup.sides.find((s) => s.teamId === state.setup.toss.winnerTeamId)?.name} won the toss and chose to ${state.setup.toss.decision}`
     : null;
 
-  return (
-    <div className={cn('max-w-3xl mx-auto py-6 space-y-4', !embedded && 'px-4 sm:px-6')}>
-      <Link href={back?.href ?? `/leagues/${leagueId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors group">
-        <ArrowLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />{back?.label ?? match.leagueName}
-      </Link>
+  const winnerId = state?.result && 'winnerTeamId' in state.result ? state.result.winnerTeamId : !state ? match.winnerTeamId : null;
+  const flag = isLive ? 'live' : finished ? 'result' : 'upcoming';
+  // A hand-entered result has no scorecard, so the board says where it came from
+  const footerLine = state
+    ? statusText(state)
+    : finished ? 'Result entered by the organizers — no ball-by-ball scorecard.' : null;
 
-      {/* Match header */}
-      <section className="rounded-2xl border border-border bg-card overflow-hidden">
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border bg-muted/40 text-xs">
-          <span className="flex items-center gap-1.5 text-muted-foreground">
-            <CalendarDays className="w-3.5 h-3.5" />{match.matchDate ? formatMatchDay(match.matchDate) : 'Date to be confirmed'}
-          </span>
-          {isLive && (
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 font-black uppercase tracking-wider text-white">
+  // The same actions as a bar beside the back link (sm+) and as tiles under the
+  // board on a phone, where a thumb wants big targets and the primary one first.
+  const actions = (tiles: boolean) => {
+    const base = tiles
+      ? 'h-[76px] rounded-2xl flex flex-col items-center justify-center gap-1.5 px-1 text-[13px] font-bold leading-tight text-center cursor-pointer'
+      : 'h-10 px-4 rounded-xl inline-flex items-center justify-center gap-2 text-sm font-semibold whitespace-nowrap cursor-pointer';
+    const neutral = 'border border-border bg-card hover:bg-muted';
+    const icon = tiles ? 'w-[22px] h-[22px]' : 'w-4 h-4';
+    const shareButton = finished ? (
+      <button key="share" type="button" onClick={() => setSharingImage(true)}
+        className={cn(base, 'bg-[#ffc94d] text-[#221703] hover:bg-[#ffd672]', !tiles && 'font-bold')}>
+        <Share2 className={icon} />Share result
+      </button>
+    ) : (
+      <button key="share" type="button" onClick={share} className={cn(base, neutral)}>
+        <Share2 className={icon} />Share
+      </button>
+    );
+    if (!canManage) return [shareButton];
+    const scoreLink = (
+      <Link key="score" href={`/leagues/${leagueId}/matches/${matchId}/score`} className={cn(base, 'btn-premium')}>
+        {state
+          ? <><Pencil className={icon} />{phase === 'completed' ? 'Open scorer' : 'Continue scoring'}</>
+          : <><Radio className={icon} />Score live</>}
+      </Link>
+    );
+    const overlayButton = (
+      <button key="overlay" type="button" onClick={() => setStreaming(true)} className={cn(base, neutral)}>
+        <Clapperboard className={icon} />{tiles ? 'Overlay' : 'Stream overlay'}
+      </button>
+    );
+    return tiles ? [scoreLink, overlayButton, shareButton] : [shareButton, overlayButton, scoreLink];
+  };
+  // A spectator has Share alone, which reads better as one plain full-width button
+  const phoneActions = actions(canManage);
+
+  return (
+    <div className={cn('max-w-3xl mx-auto py-6 space-y-4', displayBroadcast.variable, !embedded && 'px-4 sm:px-6')}>
+      <div className="flex items-center justify-between gap-3">
+        <Link href={back?.href ?? `/leagues/${leagueId}`}
+          className="inline-flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors group">
+          <ArrowLeft className="w-4 h-4 shrink-0 group-hover:-translate-x-0.5 transition-transform" />
+          <span className="truncate">{back?.label ?? match.leagueName}</span>
+        </Link>
+        <div className="hidden sm:flex shrink-0 gap-2">{actions(false)}</div>
+      </div>
+
+      {/* The scoreboard: gold strap, a panel per side in its team colour, status underneath */}
+      <section className="rounded-[22px] overflow-hidden bg-[#0a0f1a] text-white shadow-[0_20px_40px_rgba(15,23,42,0.18)] ring-1 ring-white/5">
+        <div className="flex items-center justify-between gap-3 px-4 sm:px-6 py-2 bg-[#ffc94d] text-[#221703] font-(family-name:--font-display) font-extrabold uppercase tracking-[0.1em] text-[15px] sm:text-[17px]">
+          <span className="truncate">{match.leagueName}</span>
+          {flag === 'live' ? (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-2.5 py-0.5 text-xs font-black tracking-wider text-white">
               <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />Live
             </span>
+          ) : (
+            <span className="shrink-0">{flag === 'result' ? 'Result' : 'Upcoming'}</span>
           )}
-          {phase === 'completed' && <span className="font-bold uppercase tracking-wide text-muted-foreground">Result</span>}
         </div>
-        <div className="px-4 py-4 space-y-3">
-          {[match.team1, match.team2].map((t) => (
-            <div key={t.id} className="flex items-center justify-between gap-3">
-              <span className="flex items-center gap-2.5 min-w-0">
-                <TeamDot color={t.colorHex} className="w-3 h-3" />
-                <span className={cn('font-bold truncate', state?.result && 'winnerTeamId' in state.result && state.result.winnerTeamId === t.id && 'text-primary')}>
-                  {t.name}
-                </span>
-                {state?.result && 'winnerTeamId' in state.result && state.result.winnerTeamId === t.id && <Trophy className="w-4 h-4 text-amber-500 shrink-0" />}
-              </span>
-              {state
-                ? <SideScore state={state} teamId={t.id} />
-                : <span className="font-mono text-sm text-muted-foreground">{t.id === match.team1.id ? match.team1Score ?? '' : match.team2Score ?? ''}</span>}
+        <div className="grid grid-cols-2 sm:grid-cols-[minmax(0,1fr)_72px_minmax(0,1fr)]">
+          {[match.team1, match.team2].map((t, i) => (
+            <div key={t.id}
+              className={cn('min-w-0 flex flex-col px-4 sm:px-7 pt-4 sm:pt-7 pb-4 sm:pb-6 border-t-4 sm:border-t-[5px]',
+                i === 0 ? 'bg-[#121a2b]' : 'bg-[#0e1626] sm:bg-[#121a2b] text-right sm:col-start-3')}
+              style={{ borderTopColor: t.colorHex }}>
+              <p className={cn('flex items-center gap-1.5 font-(family-name:--font-display) font-extrabold uppercase tracking-wide leading-tight text-xl sm:text-[34px] break-words',
+                i === 1 && 'justify-end', winnerId === t.id && 'text-[#ffc94d]')}>
+                {i === 1 && winnerId === t.id && <Trophy className="w-4 h-4 sm:w-6 sm:h-6 shrink-0" aria-label="Winner" />}
+                <span className="min-w-0">{t.name}</span>
+                {i === 0 && winnerId === t.id && <Trophy className="w-4 h-4 sm:w-6 sm:h-6 shrink-0" aria-label="Winner" />}
+              </p>
+              {/* Pinned to the bottom, so the two scores line up when one name wraps */}
+              <div className="mt-auto pt-2 sm:pt-3">
+                {state ? <SideScore state={state} teamId={t.id} /> : (() => {
+                  const score = i === 0 ? match.team1Score : match.team2Score;
+                  return score
+                    ? <p className={cn(BOARD_SCORE, 'text-white text-[28px] sm:text-[44px] break-words')}>{score}</p>
+                    : <><p className={cn(BOARD_SCORE, 'text-slate-500')}>—</p>{!finished && <p className={BOARD_NOTE}>Yet to bat</p>}</>;
+                })()}
+              </div>
             </div>
           ))}
+          <div aria-hidden="true" className="hidden sm:grid sm:col-start-2 sm:row-start-1 place-items-center font-(family-name:--font-display) font-bold text-2xl text-slate-500">VS</div>
         </div>
-        <div className="px-4 pb-4 space-y-1">
-          {state ? (
-            <p className={cn('text-sm font-semibold', phase === 'completed' ? 'text-amber-600 dark:text-amber-400' : 'text-primary')}>{statusText(state)}</p>
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {match.winnerTeamId || match.team1Score ? 'Result entered by the organizers — no ball-by-ball scorecard.' : 'Not started yet.'}
-            </p>
+        <div className="px-4 sm:px-6 py-3 border-t border-slate-800 space-y-1">
+          {footerLine && (
+            <p className={cn('text-sm sm:text-base font-semibold', phase === 'completed' ? 'text-[#ffc94d]' : 'text-white')}>{footerLine}</p>
           )}
-          {tossLine && phase !== 'pre' && <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Coins className="w-3.5 h-3.5" />{tossLine}</p>}
-        </div>
-        <div className="flex flex-wrap gap-2 px-4 pb-4">
-          {finished ? (
-            <button type="button" onClick={() => setSharingImage(true)}
-              className="h-9 px-4 rounded-lg bg-[#ffc94d] text-[#221703] text-sm font-bold inline-flex items-center gap-1.5 hover:bg-[#ffd672] cursor-pointer">
-              <Share2 className="w-4 h-4" />Share result
-            </button>
-          ) : (
-            <button type="button" onClick={share}
-              className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted">
-              <Share2 className="w-4 h-4" />Share
-            </button>
-          )}
-          {canManage && (
-            <Link href={`/leagues/${leagueId}/matches/${matchId}/score`}
-              className="btn-premium h-9 px-3 rounded-lg text-sm font-semibold inline-flex items-center gap-1.5">
-              {state ? <><Pencil className="w-4 h-4" />{phase === 'completed' ? 'Open scorer' : 'Continue scoring'}</> : <><Radio className="w-4 h-4" />Score live</>}
-            </Link>
-          )}
-          {canManage && (
-            <button type="button" onClick={() => setStreaming(true)}
-              className="h-9 px-3 rounded-lg border border-border bg-card text-sm font-semibold inline-flex items-center gap-1.5 hover:bg-muted">
-              <Clapperboard className="w-4 h-4" />Stream overlay
-            </button>
-          )}
+          <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-[13px] text-slate-300">
+            <span className="inline-flex items-center gap-1.5">
+              <CalendarDays className="w-3.5 h-3.5" />{match.matchDate ? formatMatchDay(match.matchDate) : 'Date to be confirmed'}
+            </span>
+            {tossLine && phase !== 'pre' && <span className="inline-flex items-center gap-1.5"><Coins className="w-3.5 h-3.5" />{tossLine}</span>}
+          </p>
         </div>
       </section>
+
+      <div className={cn('sm:hidden grid gap-2', phoneActions.length === 3 ? 'grid-cols-3' : 'grid-cols-1')}>{phoneActions}</div>
+
+      {!centre.scorecard && !finished && (
+        <section className="rounded-2xl border border-dashed border-border bg-card px-5 py-6 sm:py-7 text-center">
+          <Clock className="mx-auto w-8 h-8 text-muted-foreground" aria-hidden="true" />
+          <p className="mt-2 font-bold">The first ball is yet to be bowled</p>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Live score, commentary and the scorecard appear here as soon as scoring starts. This page updates on its own.
+          </p>
+        </section>
+      )}
 
       {streaming && <StreamOverlayDialog leagueId={leagueId} matchId={matchId} onClose={() => setStreaming(false)} />}
 

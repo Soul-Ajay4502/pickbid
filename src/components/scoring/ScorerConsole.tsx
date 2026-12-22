@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import {
-  ArrowLeft, ArrowLeftRight, Award, CircleDot, CloudOff, CloudRain, Coins, Flag, Gavel, ListOrdered, MoreHorizontal, Pencil,
+  ArrowLeft, ArrowLeftRight, Award, CloudOff, CloudRain, Coins, Flag, Gavel, ListOrdered, MoreHorizontal, Pencil,
   PlusCircle, Radio, RefreshCw, RotateCcw, Share2, Trash2, Trophy, UserMinus, UserPlus, Users,
 } from 'lucide-react';
 import ConfirmDialog from '@/components/ui/confirm-dialog';
@@ -21,7 +21,7 @@ import MatchAwards from './MatchAwards';
 import ScorerKeypad from './ScorerKeypad';
 import { BallChip, Commentary, InningsCard, TeamDot, currentStand } from './ScorecardParts';
 import {
-  AddPlayerSheet, BowlerPicker, EditBallSheet, EndMatchSheet, MoreRunsSheet, PenaltySheet, PotmSheet, ReviseSheet,
+  AddPlayerSheet, BowlerPicker, EditBallSheet, EndMatchSheet, ExtraSheet, MoreRunsSheet, PenaltySheet, PotmSheet, ReviseSheet,
   Sheet, StartInningsPanel, WicketSheet, type Draft, type NbRunsAs, type Preview, type Send,
 } from './ScorerDialogs';
 
@@ -29,6 +29,7 @@ type SheetState =
   | null
   | { kind: 'menu' }
   | { kind: 'runs'; extra: Extra | null; nbRunsAs: NbRunsAs }
+  | { kind: 'extra'; extra: Extra }
   | { kind: 'wicket'; mode: 'delivery' | 'crease'; extra: Extra | null }
   | { kind: 'bowler' }
   | { kind: 'revise' }
@@ -109,132 +110,97 @@ function undoHint(state: MatchState, e: ScoringEvent): string {
 
 // ── Header ───────────────────────────────────────────────────────────────────
 
+/** Save state, drawn on the green score band. */
 function SyncPill({ status, pending, errorText, done, onRetry }: {
   status: SyncStatus; pending: number; errorText: string | null; done: boolean; onRetry: () => void;
 }) {
   if (status === 'error') {
     return (
-      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-600 dark:text-red-400 truncate">
-        <span className="w-1.5 h-1.5 rounded-full bg-red-500 shrink-0" />{errorText}
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-red-300 truncate">
+        <span className="w-1.5 h-1.5 rounded-full bg-red-400 shrink-0" />{errorText}
       </p>
     );
   }
   if (status === 'offline') {
     return (
-      <button type="button" onClick={onRetry} className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+      <button type="button" onClick={onRetry} className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
         <CloudOff className="w-3 h-3" />Offline · {pending} queued · retry
       </button>
     );
   }
   if (status === 'saving') {
     return (
-      <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-[11px] font-medium text-emerald-100/75">
         <span className="w-2.5 h-2.5 border-[1.5px] border-current/30 border-t-current rounded-full animate-spin" />Saving…
       </p>
     );
   }
   return (
-    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-300">
       <span className="relative flex w-1.5 h-1.5">
-        {!done && <span className="absolute inset-0 rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />}
-        <span className="relative w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        {!done && <span className="absolute inset-0 rounded-full bg-emerald-400 opacity-60 motion-safe:animate-ping" />}
+        <span className="relative w-1.5 h-1.5 rounded-full bg-emerald-400" />
       </span>
       {done ? 'Saved' : 'Live · saved'}
     </p>
   );
 }
 
-const iconButton = 'w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted transition-colors';
+const iconButton = 'w-10 h-10 shrink-0 inline-flex items-center justify-center rounded-xl bg-white/10 text-white hover:bg-white/20 transition-colors';
 
 // ── Live panels ──────────────────────────────────────────────────────────────
 
-function Scoreboard({ state, inn, flash }: { state: MatchState; inn: InningsState; flash: Flash | null }) {
+/** The score on the green band: runs, overs, run rates and the chase. */
+function ScoreLine({ state, inn, flash }: { state: MatchState; inn: InningsState; flash: Flash | null }) {
   const bpo = state.setup.rules.ballsPerOver;
   const side = state.setup.sides.find((s) => s.teamId === inn.battingTeamId);
-  const color = side?.color ?? '#64748b';
   const ballsLeft = Math.max(0, inn.maxOvers * bpo - inn.legalBalls);
   const target = inn.target;
   const need = target !== null ? Math.max(0, target - inn.runs) : 0;
-  const stand = currentStand(inn);
   const projected = target === null && !inn.superOver && inn.legalBalls >= bpo
     ? Math.round(inn.runs + (inn.runs / inn.legalBalls) * ballsLeft)
     : null;
   const label = inn.superOver ? 'Super Over' : inn.index === 0 ? '1st innings' : '2nd innings';
-  const stats: { label: string; value: string; accent?: boolean }[] = [
-    { label: 'CRR', value: runRate(inn.runs, inn.legalBalls, bpo) },
-    ...(target !== null
-      ? [
-        { label: 'RRR', value: ballsLeft > 0 ? runRate(need, ballsLeft, bpo) : '—', accent: true },
-        { label: inn.targetRevised ? 'Target*' : 'Target', value: String(target) },
-      ]
-      : [{ label: 'Projected', value: projected !== null ? String(projected) : '—' }]),
-    { label: 'P’ship', value: stand ? `${stand.runs} (${stand.balls})` : '—' },
-  ];
 
   return (
-    <section className="relative overflow-hidden rounded-3xl border border-border bg-card" aria-label="Score">
-      <div aria-hidden className="pointer-events-none absolute inset-0"
-        style={{ background: `radial-gradient(120% 90% at 0% 0%, color-mix(in oklab, ${color} 20%, transparent), transparent 62%)` }} />
-      <span aria-hidden className="absolute inset-x-0 top-0 h-1" style={{ background: color }} />
-
-      <div className="relative p-4 sm:p-5">
-        <div className="flex items-center justify-between gap-2">
-          <p className="flex items-center gap-2 min-w-0 text-sm font-bold">
-            <TeamDot color={color} />
-            <span className="truncate">{side?.name ?? 'Batting'}</span>
-          </p>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {inn.freeHit && (
-              <span className="rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white motion-safe:animate-pulse">
-                Free hit
-              </span>
-            )}
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">{label}</span>
-          </div>
-        </div>
-
-        <div className="mt-2 flex items-end justify-between gap-3">
-          <p className="flex items-baseline leading-none tabular-nums" aria-label={`${inn.runs} for ${inn.wickets}`}>
-            <span className="text-[3.5rem] sm:text-6xl font-black tracking-tight">{inn.runs}</span>
-            <span className="text-4xl sm:text-[2.75rem] font-black tracking-tight text-muted-foreground/60">/{inn.wickets}</span>
-          </p>
-          <div className="text-right pb-1">
-            <p className="text-2xl font-black tabular-nums leading-none">
-              {oversText(inn.legalBalls, bpo)}<span className="text-base font-bold text-muted-foreground">/{inn.maxOvers}</span>
-            </p>
-            <p className="mt-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Overs</p>
-          </div>
-        </div>
-
-        {target !== null && (
-          <div className="mt-3">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-sm font-bold">
-                {need > 0
-                  ? <>Need <span className="text-primary tabular-nums">{need}</span> from <span className="tabular-nums">{ballsLeft}</span> ball{ballsLeft === 1 ? '' : 's'}</>
-                  : 'Target reached'}
-              </p>
-              <p className="text-xs font-semibold text-muted-foreground tabular-nums">{inn.runs}/{target}</p>
-            </div>
-            <div className="mt-1.5 h-2 rounded-full bg-muted overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(inn.runs, target)} aria-label="Chase progress">
-              <div className="h-full rounded-full transition-[width] duration-500" style={{ width: `${Math.min(100, (inn.runs / Math.max(1, target)) * 100)}%`, background: color }} />
-            </div>
-          </div>
+    <section className="relative mt-3" aria-label="Score">
+      <p className="flex items-center gap-2 min-w-0 text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+        <TeamDot color={side?.color ?? '#64748b'} className="ring-1 ring-white/40" />
+        <span className="truncate">{side?.name ?? 'Batting'} · {label}</span>
+        {inn.freeHit && (
+          <span className="shrink-0 rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black tracking-wider text-amber-950 motion-safe:animate-pulse">
+            FREE HIT
+          </span>
         )}
-
-        <dl className={cn('mt-3 grid gap-1.5', stats.length === 4 ? 'grid-cols-4' : 'grid-cols-3')}>
-          {stats.map((s) => (
-            <div key={s.label} className="rounded-xl border border-border/60 bg-background/60 px-2.5 py-1.5 min-w-0">
-              <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">{s.label}</dt>
-              <dd className={cn('text-sm font-black tabular-nums truncate', s.accent && 'text-primary')}>{s.value}</dd>
-            </div>
-          ))}
+      </p>
+      <div className="mt-1 flex items-end justify-between gap-3">
+        <p className="flex items-baseline gap-2 leading-none tabular-nums" aria-label={`${inn.runs} for ${inn.wickets} in ${oversText(inn.legalBalls, bpo)} overs`}>
+          <span className="text-[3.25rem] sm:text-6xl font-black tracking-tight">
+            {inn.runs}<span className="text-emerald-300">/{inn.wickets}</span>
+          </span>
+          <span className="text-2xl font-bold text-emerald-100/85">
+            ({oversText(inn.legalBalls, bpo)}<span className="text-base">/{inn.maxOvers}</span>)
+          </span>
+        </p>
+        <dl className="shrink-0 pb-1 text-right text-xs leading-relaxed text-emerald-100/85 tabular-nums">
+          <div>CRR <b className="text-sm text-white">{runRate(inn.runs, inn.legalBalls, bpo)}</b></div>
+          {target !== null
+            ? <div>RRR <b className="text-sm text-amber-300">{ballsLeft > 0 ? runRate(need, ballsLeft, bpo) : '—'}</b></div>
+            : projected !== null && <div>Proj <b className="text-sm text-white">{projected}</b></div>}
         </dl>
       </div>
+      {target !== null && (
+        <p className="mt-2.5 rounded-lg bg-white/10 px-3 py-1.5 text-sm font-semibold tabular-nums">
+          {need > 0
+            ? <>Need <b className="text-amber-300">{need}</b> from <b>{ballsLeft}</b> ball{ballsLeft === 1 ? '' : 's'}</>
+            : 'Target reached'}
+          <span className="text-emerald-100/75"> · {inn.targetRevised ? 'Revised target' : 'Target'} {target}</span>
+        </p>
+      )}
 
       {flash && (
         <div key={flash.key} aria-hidden
-          className={cn('scorer-flash pointer-events-none absolute inset-0 flex items-center justify-center', FLASH_TONE[flash.tone])}>
+          className={cn('scorer-flash pointer-events-none absolute -inset-2 rounded-2xl flex items-center justify-center', FLASH_TONE[flash.tone])}>
           <span className="scorer-flash-word text-6xl sm:text-7xl font-black tracking-[0.12em] text-white drop-shadow-lg">{flash.text}</span>
         </div>
       )}
@@ -242,85 +208,76 @@ function Scoreboard({ state, inn, flash }: { state: MatchState; inn: InningsStat
   );
 }
 
-function BatterTile({ b, onStrike, onClick, className }: { b: BatterState; onStrike: boolean; onClick?: () => void; className?: string }) {
-  const body = (
-    <>
-      <span className={cn('flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider', onStrike ? 'text-primary' : 'text-muted-foreground')}>
-        {onStrike && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
-        {onStrike ? 'On strike' : 'Non-striker'}
-      </span>
-      <span className="mt-1 block font-bold truncate">{b.name}</span>
-      <span className="mt-1.5 flex items-baseline gap-1">
-        <span className="text-2xl font-black tabular-nums leading-none">{b.runs}</span>
-        <span className="text-sm font-semibold text-muted-foreground tabular-nums">({b.balls})</span>
-      </span>
-      <span className="mt-1 block text-[11px] text-muted-foreground tabular-nums truncate">
-        {b.fours}×4 · {b.sixes}×6 · SR {strikeRate(b.runs, b.balls)}
-      </span>
-    </>
-  );
-  const cls = cn('block w-full rounded-2xl border px-3 py-2.5 text-left',
-    onStrike ? 'border-primary/40 bg-primary/6 ring-1 ring-primary/15' : 'border-border bg-card', className);
-  return onClick
-    ? <button type="button" onClick={onClick} title="Tap to give this batter the strike" className={cn(cls, 'hover:bg-muted/50 transition-colors')}>{body}</button>
-    : <div className={cls}>{body}</div>;
-}
+const TABLE_COLS = 'grid grid-cols-[minmax(0,1fr)_2.25rem_2.25rem_1.75rem_1.75rem_3rem] gap-1 items-center';
 
-function Crease({ state, inn, canBowl, onSwap, onChangeBowler }: {
+/** Batters and bowler as one compact scorecard table, the way CricHeroes shows them. */
+function CreaseTable({ state, inn, canBowl, onSwap, onChangeBowler }: {
   state: MatchState; inn: InningsState; canBowl: boolean; onSwap: () => void; onChangeBowler: () => void;
 }) {
   const bpo = state.setup.rules.ballsPerOver;
-  const quota = inn.superOver ? null : state.setup.rules.maxOversPerBowler;
-  const striker = inn.batters.find((b) => b.id === inn.strikerId) ?? null;
-  const nonStriker = inn.batters.find((b) => b.id === inn.nonStrikerId) ?? null;
+  const batters = [inn.strikerId, inn.nonStrikerId]
+    .map((id) => inn.batters.find((b) => b.id === id) ?? null)
+    .filter((b): b is BatterState => b !== null);
   const bowler = inn.bowlers.find((b) => b.id === inn.bowlerId) ?? null;
+  const stand = currentStand(inn);
+  const head = 'text-[11px] font-semibold text-muted-foreground';
   return (
-    <section className="space-y-2" aria-label="At the crease">
-      <div className="relative grid grid-cols-2 gap-2">
-        {striker && <BatterTile b={striker} onStrike className="pr-6" />}
-        {nonStriker
-          ? <BatterTile b={nonStriker} onStrike={false} onClick={onSwap} className="pl-6" />
-          : striker && (
-            <div className="flex items-center justify-center rounded-2xl border border-dashed border-border p-3 text-center text-xs text-muted-foreground">
-              Last man standing — batting alone
-            </div>
+    <section className="rounded-2xl border border-border bg-card px-3 sm:px-4 text-sm" aria-label="At the crease">
+      <div className={cn(TABLE_COLS, 'py-2 border-b border-border/70', head)}>
+        <span className="flex items-center gap-2">
+          Batter
+          {inn.strikerId && inn.nonStrikerId && (
+            <button type="button" onClick={onSwap} aria-label="Swap strike" title="Swap strike"
+              className="h-6 px-2 inline-flex items-center gap-1 rounded-full bg-muted text-[11px] font-semibold text-foreground hover:bg-muted/70">
+              <ArrowLeftRight className="w-3 h-3" />Swap
+            </button>
           )}
-        {striker && nonStriker && (
-          <button type="button" onClick={onSwap} aria-label="Swap strike" title="Swap strike"
-            className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 w-9 h-9 inline-flex items-center justify-center rounded-full border border-border bg-background text-muted-foreground shadow-md hover:text-foreground hover:bg-muted transition-colors">
-            <ArrowLeftRight className="w-4 h-4" />
-          </button>
-        )}
-      </div>
-
-      <div className="flex items-center gap-3 rounded-2xl border border-border bg-card px-3 py-2.5">
-        <span className="w-9 h-9 shrink-0 rounded-xl bg-muted inline-flex items-center justify-center text-muted-foreground">
-          <CircleDot className="w-4 h-4" />
         </span>
-        {bowler ? (
-          <>
-            <div className="flex-1 min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Bowling</p>
-              <p className="font-bold truncate">{bowler.name}</p>
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="tabular-nums leading-tight">
-                <span className="font-black">{bowler.wickets}/{bowler.runs}</span>{' '}
-                <span className="text-xs text-muted-foreground">({oversText(bowler.balls, bpo)}{quota !== null ? `/${quota}` : ''})</span>
-              </p>
-              <p className="text-[11px] text-muted-foreground tabular-nums">
-                Econ {economy(bowler.runs, bowler.balls, bpo)}{bowler.maidens ? ` · ${bowler.maidens}M` : ''}
-              </p>
-            </div>
+        <span className="text-right">R</span><span className="text-right">B</span><span className="text-right">4s</span><span className="text-right">6s</span><span className="text-right">SR</span>
+      </div>
+      {batters.map((b) => {
+        const onStrike = b.id === inn.strikerId;
+        return (
+          <div key={b.id} className={cn(TABLE_COLS, 'py-2 border-b border-border/70 tabular-nums')}>
+            <span className={cn('truncate', onStrike ? 'font-bold text-primary' : 'font-semibold')}>{b.name}{onStrike ? ' *' : ''}</span>
+            <b className="text-right">{b.runs}</b>
+            <span className="text-right">{b.balls}</span>
+            <span className="text-right">{b.fours}</span>
+            <span className="text-right">{b.sixes}</span>
+            <span className="text-right text-muted-foreground">{strikeRate(b.runs, b.balls)}</span>
+          </div>
+        );
+      })}
+      {batters.length === 1 && (
+        <p className="py-2 border-b border-border/70 text-xs text-muted-foreground">Last man standing — batting alone</p>
+      )}
+      <div className={cn(TABLE_COLS, 'pt-2 pb-1', head)}>
+        <span>Bowler</span>
+        <span className="text-right">O</span><span className="text-right">M</span><span className="text-right">R</span><span className="text-right">W</span><span className="text-right">Econ</span>
+      </div>
+      {bowler ? (
+        <div className={cn(TABLE_COLS, 'pb-2.5 tabular-nums')}>
+          <span className="flex items-center gap-2 min-w-0">
+            <span className="truncate font-semibold">{bowler.name}</span>
             {canBowl && (
               <button type="button" onClick={onChangeBowler}
-                className="shrink-0 h-8 px-3 rounded-full border border-border text-xs font-semibold hover:bg-muted transition-colors">
+                className="shrink-0 h-6 px-2 rounded-full bg-muted text-[11px] font-semibold hover:bg-muted/70">
                 Change
               </button>
             )}
-          </>
-        ) : <p className="flex-1 text-sm text-muted-foreground">Choose the next bowler</p>}
-      </div>
+          </span>
+          <span className="text-right">{oversText(bowler.balls, bpo)}</span>
+          <span className="text-right">{bowler.maidens}</span>
+          <span className="text-right">{bowler.runs}</span>
+          <b className="text-right">{bowler.wickets}</b>
+          <span className="text-right text-muted-foreground">{economy(bowler.runs, bowler.balls, bpo)}</span>
+        </div>
+      ) : <p className="pb-2.5 text-xs text-muted-foreground">Choose the next bowler</p>}
+      {stand && (
+        <p className="border-t border-border/70 py-1.5 text-[11px] text-muted-foreground tabular-nums">
+          Partnership <b className="text-foreground">{stand.runs}</b> ({stand.balls})
+        </p>
+      )}
     </section>
   );
 }
@@ -332,28 +289,23 @@ function ThisOver({ state, inn }: { state: MatchState; inn: InningsState }) {
   const current = last && (state.awaiting === 'bowler' || last.index === Math.floor(inn.legalBalls / bpo)) ? last : null;
   const overNo = current ? current.index + 1 : Math.floor(inn.legalBalls / bpo) + 1;
   const remaining = Math.max(0, bpo - (current?.legal ?? 0));
-  const previous = inn.overs.find((o) => o.index === overNo - 2);
   const runs = current?.runs ?? 0;
   return (
-    <section className="rounded-2xl border border-border bg-card px-3 py-2.5" aria-label={`Over ${overNo}`}>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Over {overNo}</p>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {previous && <>Last over {previous.runs}{previous.wickets ? `/${previous.wickets}` : ''} · </>}
-          <strong className="text-foreground">{runs} run{runs === 1 ? '' : 's'}</strong>
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+    <section className="flex items-center gap-2 rounded-2xl border border-border bg-card px-3 py-2" aria-label={`Over ${overNo}`}>
+      <p className="shrink-0 text-[11px] font-bold text-muted-foreground">Over {overNo}</p>
+      <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto [scrollbar-width:none]">
         {current?.balls.map((b, i) => (
-          <BallChip key={b.eventId} ball={b} size="lg" className={i === current.balls.length - 1 ? 'animate-ball-pop' : undefined} />
+          <BallChip key={b.eventId} ball={b} className={i === current.balls.length - 1 ? 'animate-ball-pop' : undefined} />
         ))}
         {Array.from({ length: remaining }, (_, i) => (
-          <span key={`slot-${i}`} aria-hidden className="h-9 w-9 rounded-full border-2 border-dashed border-border" />
+          <span key={`slot-${i}`} aria-hidden className="h-8 w-8 shrink-0 rounded-full border-2 border-dashed border-border" />
         ))}
       </div>
+      <p className="shrink-0 text-xs font-bold tabular-nums">{runs} run{runs === 1 ? '' : 's'}</p>
     </section>
   );
 }
+
 
 // ── Menu ─────────────────────────────────────────────────────────────────────
 
@@ -493,32 +445,35 @@ export default function ScorerConsole({ leagueId, card, players, onEditSetup }: 
   }
 
   const header = (
-    <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur-xl">
-      <div className={cn('mx-auto flex items-center gap-1 px-2 sm:px-3 h-14', inn ? 'max-w-xl lg:max-w-5xl' : 'max-w-xl')}>
-        <Link href={centreHref} aria-label="Back to the match centre" className={iconButton}>
-          <ArrowLeft className="w-4 h-4" />
-        </Link>
-        <div className="flex-1 min-w-0 px-1">
-          <p className="flex items-center gap-1.5 text-sm font-bold min-w-0">
-            <TeamDot color={sideA.color} className="w-2 h-2" />
-            <span className="truncate min-w-0">{sideA.name}</span>
-            <span className="shrink-0 text-xs font-medium text-muted-foreground">vs</span>
-            <TeamDot color={sideB.color} className="w-2 h-2" />
-            <span className="truncate min-w-0">{sideB.name}</span>
-          </p>
-          <SyncPill status={status} pending={pending} errorText={errorText} done={state.phase === 'completed'} onRetry={() => { void retry(); }} />
+    <header className="bg-emerald-950 text-white">
+      <div className={cn('mx-auto px-3 sm:px-4 pt-2.5 pb-3.5', inn ? 'max-w-xl lg:max-w-5xl' : 'max-w-xl')}>
+        <div className="flex items-center gap-2">
+          <Link href={centreHref} aria-label="Back to the match centre" className={iconButton}>
+            <ArrowLeft className="w-4 h-4" />
+          </Link>
+          <div className="flex-1 min-w-0 px-0.5">
+            <p className="flex items-center gap-1.5 text-sm font-bold min-w-0">
+              <span className="truncate min-w-0">{sideA.name}</span>
+              <span className="shrink-0 text-xs font-medium text-emerald-100/70">v</span>
+              <span className="truncate min-w-0">{sideB.name}</span>
+            </p>
+            <SyncPill status={status} pending={pending} errorText={errorText} done={state.phase === 'completed'} onRetry={() => { void retry(); }} />
+          </div>
+          <button type="button" onClick={() => setSheet({ kind: 'scorecard' })} title="Full scorecard"
+            className="h-9 px-3 shrink-0 inline-flex items-center gap-1.5 rounded-full bg-white/10 text-xs font-semibold hover:bg-white/20 transition-colors">
+            <ListOrdered className="w-4 h-4" /><span className="hidden min-[380px]:inline">Scorecard</span>
+          </button>
+          <button type="button" onClick={() => setSheet({ kind: 'menu' })} aria-label="Match options" title="Match options" className={iconButton}>
+            <MoreHorizontal className="w-5 h-5" />
+          </button>
         </div>
-        <button type="button" onClick={() => setSheet({ kind: 'scorecard' })} aria-label="Full scorecard" title="Full scorecard" className={iconButton}>
-          <ListOrdered className="w-4.5 h-4.5" />
-        </button>
-        <button type="button" onClick={() => setSheet({ kind: 'menu' })} aria-label="Match options" title="Match options" className={iconButton}>
-          <MoreHorizontal className="w-5 h-5" />
-        </button>
+        {inn && <ScoreLine state={state} inn={inn} flash={flash} />}
       </div>
     </header>
   );
 
   const lastInnings = state.innings[state.innings.length - 1] ?? null;
+  const finishedOver = inn && state.awaiting === 'bowler' ? inn.overs[inn.overs.length - 1] ?? null : null;
 
   return (
     <div className="min-h-dvh flex flex-col bg-background">
@@ -527,10 +482,9 @@ export default function ScorerConsole({ leagueId, card, players, onEditSetup }: 
       <p className="sr-only" aria-live="polite">{lastBall ? commentary(lastBall, nameLookup(state)) : ''}</p>
 
       {inn ? (
-        <main className="flex-1 w-full max-w-xl lg:max-w-5xl mx-auto px-3 sm:px-4 pt-3 lg:pt-6 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:items-start">
+        <main className="flex-1 w-full max-w-xl lg:max-w-5xl mx-auto px-3 sm:px-4 pt-3 lg:pt-5 flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:gap-6 lg:items-start">
           <div className="space-y-2.5 pb-3 lg:pb-6">
-            <Scoreboard state={state} inn={inn} flash={flash} />
-            <Crease state={state} inn={inn} canBowl={canBowl}
+            <CreaseTable state={state} inn={inn} canBowl={canBowl}
               onSwap={() => { send({ type: 'swap' }); }}
               onChangeBowler={() => setSheet({ kind: 'bowler' })} />
             <ThisOver state={state} inn={inn} />
@@ -542,41 +496,43 @@ export default function ScorerConsole({ leagueId, card, players, onEditSetup }: 
           </div>
 
           {state.awaiting === 'bowler' ? (
-            <section className="mb-6 rounded-3xl border border-primary/30 bg-primary/4 p-3 sm:p-4 lg:sticky lg:top-20">
-              <div className="mb-3 flex items-start justify-between gap-3 px-1">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                    End of over {Math.floor(inn.legalBalls / bpo)}
-                  </p>
-                  <h2 className="text-lg font-black tracking-tight">Who bowls over {Math.floor(inn.legalBalls / bpo) + 1}?</h2>
-                </div>
-                {lastEvent && (
-                  <button type="button" onClick={doUndo}
-                    className="shrink-0 h-8 px-3 inline-flex items-center gap-1.5 rounded-full border border-border bg-card text-xs font-semibold hover:bg-muted">
-                    <RotateCcw className="w-3.5 h-3.5" />Undo
-                  </button>
+            <section className="mb-6 rounded-3xl border border-border bg-card p-3 sm:p-4 lg:sticky lg:top-6">
+              <div className="mb-3 text-center">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-primary tabular-nums">
+                  End of over {Math.floor(inn.legalBalls / bpo)}
+                  {finishedOver ? ` · ${finishedOver.runs} run${finishedOver.runs === 1 ? '' : 's'}${finishedOver.wickets ? `, ${finishedOver.wickets} wkt` : ''}` : ''}
+                </p>
+                {finishedOver && (
+                  <div className="mt-2 flex flex-wrap justify-center gap-1.5">
+                    {finishedOver.balls.map((b) => <BallChip key={b.eventId} ball={b} size="sm" />)}
+                  </div>
                 )}
+                <h2 className="mt-2 text-xl font-black tracking-tight">Who bowls over {Math.floor(inn.legalBalls / bpo) + 1}?</h2>
               </div>
               <BowlerPicker state={state} players={players} send={send} />
+              {lastEvent && (
+                <div className="mt-3 flex justify-center">
+                  <button type="button" onClick={doUndo}
+                    className="h-9 px-4 inline-flex items-center gap-1.5 rounded-full bg-muted text-xs font-semibold hover:bg-muted/70">
+                    <RotateCcw className="w-3.5 h-3.5" />Undo {describeEvent(state, lastEvent)}
+                  </button>
+                </div>
+              )}
             </section>
           ) : (
             <div className={cn(
-              'sticky bottom-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
+              'mt-auto sticky bottom-0 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 pt-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]',
               'border-t border-border/60 bg-background/95 backdrop-blur-xl',
-              'lg:top-20 lg:bottom-auto lg:mx-0 lg:p-4 lg:rounded-3xl lg:border lg:bg-card lg:backdrop-blur-none',
+              'lg:mt-0 lg:top-6 lg:bottom-auto lg:mx-0 lg:p-4 lg:rounded-3xl lg:border lg:bg-card lg:backdrop-blur-none',
             )}>
               <ScorerKeypad
-                state={state}
                 enabled={canBowl}
                 keyboard={sheet === null && !deleteOpen}
                 undoHint={lastEvent ? undoHint(state, lastEvent) : null}
-                onBall={(b) => send({
-                  type: 'ball', runs: b.runs, extra: b.extra,
-                  ...(b.boundary ? { boundary: true } : {}),
-                  ...(b.nbRunsAs ? { nbRunsAs: b.nbRunsAs } : {}),
-                })}
-                onMore={(extra, nbRunsAs) => setSheet({ kind: 'runs', extra, nbRunsAs })}
-                onOut={(extra) => setSheet({ kind: 'wicket', mode: 'delivery', extra })}
+                onRuns={(runs) => send({ type: 'ball', runs, extra: null, ...(runs === 4 || runs === 6 ? { boundary: true } : {}) })}
+                onMore={() => setSheet({ kind: 'runs', extra: null, nbRunsAs: 'bat' })}
+                onExtra={(extra) => setSheet({ kind: 'extra', extra })}
+                onOut={() => setSheet({ kind: 'wicket', mode: 'delivery', extra: null })}
                 onUndo={doUndo}
               />
             </div>
@@ -705,6 +661,11 @@ export default function ScorerConsole({ leagueId, card, players, onEditSetup }: 
       {/* Sheets */}
       {sheet?.kind === 'runs' && (
         <MoreRunsSheet extra={sheet.extra} nbRunsAs={sheet.nbRunsAs} state={state} send={send} onClose={close} />
+      )}
+      {sheet?.kind === 'extra' && (
+        <ExtraSheet extra={sheet.extra} state={state} send={send} onClose={close}
+          onMore={(nbRunsAs) => setSheet({ kind: 'runs', extra: sheet.extra, nbRunsAs })}
+          onWicket={() => setSheet({ kind: 'wicket', mode: 'delivery', extra: sheet.extra })} />
       )}
       {sheet?.kind === 'wicket' && (
         <WicketSheet state={state} players={players} mode={sheet.mode} presetExtra={sheet.extra} send={send} preview={preview} onClose={close} />
