@@ -224,6 +224,14 @@ here is ever shared with players or spectators. **Never put `idProofUrl` or
 `PlayerCard` renders on the public `/watch` screen, so anything added to it is
 world-readable.
 
+**An account can opt out of organizers' account search.**
+`users.profilePublic` (default true, the switch on `/profile`, saved by
+`PATCH api/profile`) is filtered in `searchUserCandidatesForLeague`, the one
+query behind *Add from Accounts* and the Add Player picker — so a new account
+search for players must read it too. It hides the account from *search* only:
+joining a league yourself, and an organizer typing the email into the Add
+Player form, still work.
+
 **An account's ID proof reaches a league only through a card its owner
 registered.** Organizers can link a card to any account (by email, the sheet
 import, *Add from Accounts*), so linking alone must not show them that

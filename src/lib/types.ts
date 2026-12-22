@@ -519,6 +519,25 @@ export interface LeagueCertificate {
   releasedAt: string;
 }
 
+/**
+ * One league the signed-in user has a card in, for the team history on
+ * /profile. Only ever built for the card's own account, and carries nothing a
+ * fellow league member couldn't already see on the roster.
+ */
+export interface ProfileSeason {
+  playerId: string;
+  leagueId: string;
+  leagueName: string;
+  /** When the card was created — the season's date on the sheet. */
+  joinedAt: string;
+  teamId: string | null;
+  teamName: string | null;
+  teamColorHex: string | null;
+  soldPrice: number | null;
+  isIcon: boolean;
+  isUnsold: boolean;
+}
+
 export interface UserProfile {
   userId: string;
   name: string;
@@ -537,6 +556,13 @@ export interface UserProfile {
    * and nowhere else. Never put it on a player card, poster or PDF.
    */
   idProofUrl?: string | null;
+  /**
+   * Whether organizers can find this account in *Add from Accounts* and the
+   * Add Player search. Default true; the owner switches it off on `/profile`.
+   * It only hides the account from search — a card the owner registers, or
+   * one an organizer adds by typing their email, is unaffected.
+   */
+  profilePublic: boolean;
   updatedAt: string;
 }
 

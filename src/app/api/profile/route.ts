@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@/auth';
-import { getProfile, setProfile, cleanupImages } from '@/lib/store';
+import { getProfile, setProfile, setProfilePublic, cleanupImages } from '@/lib/store';
 import { logActivity } from '@/lib/activityLog';
 import { parseIdProofType } from '@/lib/types';
 
@@ -50,4 +50,27 @@ export async function PUT(request: NextRequest) {
   }
   logActivity(session.user.id, 'account.profile_updated');
   return NextResponse.json(profile);
+}
+
+// The account-visibility switch on /profile. Saved on its own, away from the
+// cricket-profile form, so a toggle never needs the whole form to validate.
+export async function PATCH(request: NextRequest) {
+  try {
+    const session = await auth();
+    if (!session?.user?.id) {
+      return NextResponse.json({ error: 'Unauthorised' }, { status: 401 });
+    }
+    const data = await request.json().catch(() => null);
+    if (typeof data?.profilePublic !== 'boolean') {
+      return NextResponse.json({ error: 'profilePublic must be true or false' }, { status: 400 });
+    }
+    if (!(await setProfilePublic(session.user.id, data.profilePublic))) {
+      return NextResponse.json({ error: 'Account not found' }, { status: 404 });
+    }
+    logActivity(session.user.id, 'account.visibility_changed', { subject: data.profilePublic ? 'Public' : 'Private' });
+    return NextResponse.json({ profilePublic: data.profilePublic });
+  } catch (error) {
+    console.error('Error updating account visibility:', error);
+    return NextResponse.json({ error: 'Failed to update account visibility' }, { status: 500 });
+  }
 }

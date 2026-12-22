@@ -10,6 +10,7 @@ export const ACTIVITY_ACTIONS = {
   'account.created':              'Created their account',
   'account.signed_in':            'Signed in',
   'account.profile_updated':      'Updated their profile',
+  'account.visibility_changed':   'Changed their account visibility',
   'account.support_message':      'Messaged Pickbid Support',
 
   'league.created':               'Created a league',

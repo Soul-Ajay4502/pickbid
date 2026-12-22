@@ -74,17 +74,21 @@ interface PlayerFormProps {
    * `stacked` (default) is the narrow one-field-per-row form used inside a
    * dialog-width card. `grid` spreads the same fields across a page-wide
    * two-column layout with the photo in its own column, so a full card fits on
-   * one screen without scrolling.
+   * one screen without scrolling. `poster` is the profile editor: the preview
+   * (the profile's poster) with the photo button on it, and the fields in
+   * titled sections beside it; it draws broadcast straps, so render it inside
+   * `.broadcast-scope` with the display font.
    */
-  layout?: 'stacked' | 'grid';
+  layout?: 'stacked' | 'grid' | 'poster';
   /**
    * `id` for the `<form>`, so a submit button rendered outside it (the mobile
    * header action) can drive it with `form="…"`.
    */
   formId?: string;
   /**
-   * Draws the card as it stands, live — `grid` layout only, where it takes
-   * the photo column and the photo is picked with a button under it.
+   * Draws the card as it stands, live — `grid` and `poster` layouts only,
+   * where it takes the photo column and the photo is picked with a button
+   * under it (`grid`) or on it (`poster`).
    */
   renderPreview?: (draft: CardDraft) => ReactNode;
   /**
@@ -307,6 +311,8 @@ export default function PlayerForm({
   const span2 = grid ? 'sm:col-span-2' : '';
   /** Selects are `w-fit` by default, which reads as ragged inside the grid. */
   const triggerClass = grid ? 'w-full' : undefined;
+  /** The document uploads match the `poster` layout's white field sections. */
+  const uploadBox = layout === 'poster' ? 'rounded-2xl bg-card sm:p-5' : 'rounded-xl bg-muted/25';
 
   const photoPicker = (size: string) => (
     <button
@@ -561,7 +567,7 @@ export default function PlayerForm({
   /* Identity proof — profile only. Organizers of a league you hold a card
      in can open the document; it never reaches a card, poster or PDF. */
   const idProofSection = showIdProof && (
-    <div className={`space-y-3 rounded-xl border border-border bg-muted/25 p-4 ${span2}`}>
+    <div className={`space-y-3 border border-border p-4 ${uploadBox} ${span2}`}>
       <div className="flex items-start gap-2">
         <ShieldCheck className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
         <div>
@@ -634,7 +640,7 @@ export default function PlayerForm({
      payment upload on a free league's form is just noise. Organizer-only,
      same as the ID: it never reaches a card, poster or download. */
   const paymentSection = showPaymentProof && (
-    <div className={`space-y-2.5 rounded-xl border border-border bg-muted/25 p-4 ${span2}`}>
+    <div className={`space-y-2.5 border border-border p-4 ${uploadBox} ${span2}`}>
       <div className="flex items-start gap-2">
         <ReceiptIndianRupee className="w-4 h-4 mt-0.5 shrink-0 text-muted-foreground" />
         <div>
@@ -771,6 +777,64 @@ export default function PlayerForm({
     );
   }
 
+  // Poster layout: the preview with the photo button laid on it, sticky beside
+  // the fields from `lg` up and above them on a phone; every choice is one tap.
+  if (layout === 'poster') {
+    const draft: CardDraft = { name, photo: displaySrc, battingType, bowlingType, role, isWicketKeeper };
+    return (
+      <form id={formId} noValidate onSubmit={handleSubmit} className="lg:flex lg:items-start lg:gap-9">
+        <div className="shrink-0 lg:sticky lg:top-6 lg:w-80">
+          <div className="relative">
+            {renderPreview?.(draft)}
+            {/* Top-right from `lg` up, where the poster's name sits along the bottom */}
+            <button
+              type="button"
+              id="player-photo"
+              onClick={() => fileRef.current?.click()}
+              disabled={loading}
+              className="tm-gold-btn absolute bottom-3 right-3 inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-bold shadow-lg disabled:cursor-not-allowed lg:bottom-auto lg:top-3"
+            >
+              <Camera className="size-4" />{displaySrc ? 'Change photo' : 'Add photo'}
+              {requirePhoto && !displaySrc && <span className="text-destructive">*</span>}
+            </button>
+          </div>
+          <div className="mt-2 flex min-h-7 items-center justify-between gap-3 px-1">
+            {photoError
+              ? <p role="alert" className="text-xs font-medium text-destructive">{photoError}</p>
+              : <p className="text-xs text-muted-foreground">{displaySrc ? 'Shown on your card and the auction screen' : 'A clear face shot works best'}</p>}
+            {displaySrc && removePhotoButton}
+          </div>
+        </div>
+
+        <div className="mt-6 min-w-0 flex-1 space-y-5 lg:mt-0">
+          <FormSection title="The basics">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {nameField}
+              {phoneField}
+              {emailField && <div className="sm:col-span-2">{emailField}</div>}
+            </div>
+          </FormSection>
+          <FormSection title="Your game">
+            <ChoiceTiles label="Role" value={role} onChange={setRole} disabled={loading}
+              options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+              className="grid-cols-2 sm:grid-cols-4" />
+            <ChoiceTiles label="Bats" value={battingType} onChange={setBattingType} disabled={loading}
+              options={BATTING_TYPES.map((b) => ({ value: b, label: b === 'Right-Hand Bat' ? 'Right-hand' : 'Left-hand' }))}
+              className="grid-cols-2 sm:max-w-sm" />
+            <ChoiceTiles label="Bowls" value={bowlingType} onChange={setBowlingType} disabled={loading}
+              options={BOWLING_TYPES.map((b) => ({ value: b, label: BOWLING_LABEL[b] }))}
+              className="grid-cols-2 sm:grid-cols-4" />
+            {wicketKeeperField}
+          </FormSection>
+          {idProofSection}
+          {paymentSection}
+          {!hideSubmit && submitButton}
+        </div>
+        {photoInput}
+      </form>
+    );
+  }
+
   return (
     <form id={formId} noValidate onSubmit={handleSubmit} className="space-y-5">
       {nameField}
@@ -798,6 +862,30 @@ const ROLE_LABEL: Record<Player['role'], string> = {
   'All-Rounder': 'All-rounder',
   'Wicket-Keeper Batter': 'WK batter',
 };
+
+/** Short enough for a two-column tile on a phone. */
+const BOWLING_LABEL: Record<Player['bowlingType'], string> = {
+  'Right-Arm Fast': 'RA Fast',
+  'Right-Arm Medium': 'RA Medium',
+  'Right-Arm Off-Spin': 'RA Off-spin',
+  'Right-Arm Leg-Spin': 'RA Leg-spin',
+  'Left-Arm Fast': 'LA Fast',
+  'Left-Arm Medium': 'LA Medium',
+  'Left-Arm Spin': 'LA Spin',
+  'N/A': 'Doesn’t bowl',
+};
+
+/** A group of fields under a slanted broadcast strap — the `poster` layout's. */
+function FormSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-4 rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <h2 className="tm-strap-tag tm-display inline-block bg-foreground py-1 pl-3 pr-6 text-sm uppercase tracking-[0.06em] text-background">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
 
 /** One-tap choice between a few options, as a radio group of pills. */
 function ChoiceTiles<T extends string>({ label, value, onChange, options, disabled, className }: {

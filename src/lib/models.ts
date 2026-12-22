@@ -26,6 +26,7 @@ export class UserModel extends Model<
   declare idProofType: CreationOptional<string | null>;
   declare idProofUrl: CreationOptional<string | null>;
   declare profileCompleted: CreationOptional<boolean>;
+  declare profilePublic: CreationOptional<boolean>;
   declare updatedAt: CreationOptional<Date>;
 }
 
@@ -43,6 +44,7 @@ UserModel.init(
     idProofType:      { type: DataTypes.STRING,  allowNull: true,  defaultValue: null },
     idProofUrl:       { type: DataTypes.TEXT,    allowNull: true,  defaultValue: null },
     profileCompleted: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    profilePublic:    { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     updatedAt:        { type: DataTypes.DATE,    allowNull: true,  defaultValue: DataTypes.NOW },
   },
   { sequelize, modelName: 'UserModel', tableName: 'users', timestamps: false, underscored: true }

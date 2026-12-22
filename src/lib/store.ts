@@ -17,7 +17,7 @@ import { deriveTournamentStatus, tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
 import type { ActivityAction } from './activity';
-import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
+import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, ProfileSeason, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -137,6 +137,7 @@ function toProfile(row: UserModel): UserProfile | null {
     contactNumber:  row.contactNumber ?? null,
     idProofType:    (row.idProofType ?? null) as UserProfile['idProofType'],
     idProofUrl:     row.idProofUrl ?? null,
+    profilePublic:  row.profilePublic ?? true,
     updatedAt:      row.updatedAt?.toISOString() ?? new Date().toISOString(),
   };
 }
@@ -817,6 +818,9 @@ export async function searchUsersForCoOrganizer(
  *  - accounts with no name or no email. Those are the stubs
  *    `findOrCreateUserIdByEmail` mints for on-behalf-of cards; there is no
  *    profile behind one to build a card from, and no address to link it by.
+ *
+ * And an account whose owner made it private (`profilePublic` off on
+ * `/profile`) never appears, whatever the query — not even on an exact email.
  */
 export async function searchUserCandidatesForLeague(
   leagueId: string,
@@ -829,6 +833,7 @@ export async function searchUserCandidatesForLeague(
   const q = `%${query}%`;
   const rows = await UserModel.findAll({
     where: {
+      profilePublic: true,
       name:  { [Op.ne]: '' },
       email: { [Op.ne]: '' },
       ...(rosteredUserIds.length > 0 ? { id: { [Op.notIn]: rosteredUserIds } } : {}),
@@ -1294,6 +1299,50 @@ export async function getCertificatesForUser(userId: string): Promise<LeagueCert
     const player = playersByLeague.get(league.id);
     if (!player) return [];
     return [toCertificate(league, player, player.teamId ? teamById.get(player.teamId) ?? null : null)];
+  });
+}
+
+/**
+ * Every league this user has a card in, newest card first, with the team the
+ * auction put them in. Matches on the card's `userId`, like certificates, so
+ * it follows the account across devices; reads only the columns it maps, so
+ * nothing organizer-only (contact, receipts, the card token) is loaded.
+ */
+export async function getSeasonsForUser(userId: string): Promise<ProfileSeason[]> {
+  const players = await PlayerModel.findAll({
+    where: { userId },
+    attributes: ['id', 'leagueId', 'teamId', 'soldPrice', 'isIcon', 'isUnsold', 'createdAt'],
+    order: [['createdAt', 'DESC']],
+  });
+  if (players.length === 0) return [];
+
+  const leagueIds = [...new Set(players.map((p) => p.leagueId!))];
+  const teamIds = [...new Set(players.map((p) => p.teamId).filter((t): t is string => !!t))];
+  const [leagues, teams] = await Promise.all([
+    LeagueModel.findAll({ where: { id: { [Op.in]: leagueIds } }, attributes: ['id', 'name'] }),
+    teamIds.length
+      ? TeamModel.findAll({ where: { id: { [Op.in]: teamIds } }, attributes: ['id', 'name', 'colorHex'] })
+      : Promise.resolve([]),
+  ]);
+  const leagueById = new Map(leagues.map((l) => [l.id, l]));
+  const teamById = new Map(teams.map((t) => [t.id, t]));
+
+  return players.flatMap((p) => {
+    const league = leagueById.get(p.leagueId!);
+    if (!league) return [];
+    const team = p.teamId ? teamById.get(p.teamId) ?? null : null;
+    return [{
+      playerId: p.id,
+      leagueId: league.id,
+      leagueName: league.name,
+      joinedAt: (p.createdAt ?? new Date()).toISOString(),
+      teamId: team?.id ?? null,
+      teamName: team?.name ?? null,
+      teamColorHex: team?.colorHex ?? null,
+      soldPrice: p.soldPrice ?? null,
+      isIcon: p.isIcon ?? false,
+      isUnsold: p.isUnsold ?? false,
+    }];
   });
 }
 
@@ -2297,7 +2346,7 @@ export async function getProfile(userId: string): Promise<UserProfile | null> {
 
 export async function setProfile(
   userId: string, email: string,
-  data: Omit<UserProfile, 'userId' | 'updatedAt'>
+  data: Omit<UserProfile, 'userId' | 'updatedAt' | 'profilePublic'>
 ): Promise<UserProfile> {
   const [row] = await UserModel.upsert({
     id:               userId, email,
@@ -2317,7 +2366,7 @@ export async function setProfile(
 
 export async function updateProfile(
   userId: string, email: string,
-  data: Partial<Omit<UserProfile, 'userId' | 'updatedAt'>>
+  data: Partial<Omit<UserProfile, 'userId' | 'updatedAt' | 'profilePublic'>>
 ): Promise<UserProfile | null> {
   const row = await UserModel.findByPk(userId);
   if (!row) return null;
@@ -2335,6 +2384,16 @@ export async function updateProfile(
     profileCompleted: true,
   });
   return toProfile(row)!;
+}
+
+/**
+ * Show or hide this account in organizers' account search. Its own setter,
+ * not part of `setProfile`, so saving the cricket profile can never flip it.
+ * False when the account row doesn't exist yet.
+ */
+export async function setProfilePublic(userId: string, profilePublic: boolean): Promise<boolean> {
+  const [updated] = await UserModel.update({ profilePublic }, { where: { id: userId } });
+  return updated > 0;
 }
 
 // ── Image cleanup ─────────────────────────────────────────────────────────────
