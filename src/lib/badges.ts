@@ -826,16 +826,104 @@ export function badgeStanding(def: BadgeDefinition, metrics: RewardMetrics, tier
  * in progress is pointed at making its first card.
  */
 export function nextGoal(metrics: RewardMetrics, earned: readonly EarnedBadge[]): RewardGoal | null {
+  return nextGoals(metrics, earned, 1)[0] ?? null;
+}
+
+/**
+ * The `count` locked tiers nearest completion, nearest first — the rewards
+ * page's quests. Same ordering as `nextGoal`, which is its first entry.
+ */
+export function nextGoals(metrics: RewardMetrics, earned: readonly EarnedBadge[], count: number): RewardGoal[] {
   const tiers = highestTiers(earned);
-  let best: BadgeStanding | null = null;
+  const open: BadgeStanding[] = [];
   for (const def of BADGES) {
     const s = badgeStanding(def, metrics, tiers.get(def.id) ?? 0);
     // progress 1 on a locked tier means the award is pending the next check-in
     if (s.nextTier === null || s.target === null || s.progress >= 1) continue;
-    if (!best || s.progress > best.progress) best = s;
+    open.push(s);
   }
-  if (!best || best.nextTier === null || best.target === null) return null;
-  return { badgeId: best.def.id, tier: best.nextTier, value: best.value, target: best.target };
+  // A stable sort, so equal progress keeps catalog order
+  open.sort((a, b) => b.progress - a.progress);
+  return open.slice(0, count).map((s) => ({
+    badgeId: s.def.id, tier: s.nextTier as BadgeTier, value: s.value, target: s.target as number,
+  }));
+}
+
+// ── Levels ──────────────────────────────────────────────────────────────────
+
+/** Badge levels (tiers struck) per player level. */
+export const LEVEL_STEP = 5;
+
+/** The title a level carries, from the level it starts at. Ascending. */
+const LEVEL_TITLES: readonly (readonly [number, string])[] = [
+  [1, 'Rookie'], [3, 'Club player'], [6, 'Regular'], [10, 'Star player'],
+  [16, 'Captain'], [25, 'Icon'], [35, 'Legend'],
+];
+
+export interface PlayerLevel {
+  level: number;
+  title: string;
+  /** Badge levels earned towards the next level, 0 to `LEVEL_STEP - 1`. */
+  into: number;
+  /** Title of the next level, when it changes there. */
+  nextTitle: string | null;
+}
+
+function levelTitle(level: number): string {
+  let title = LEVEL_TITLES[0][1];
+  for (const [from, name] of LEVEL_TITLES) if (level >= from) title = name;
+  return title;
+}
+
+/**
+ * The player level shown at the top of the rewards page. Derived from
+ * `badgeLevels` alone, so it needs no storage and can never disagree with
+ * the badges: every `LEVEL_STEP` tiers struck is a level, starting at 1.
+ */
+export function playerLevel(badgeLevels: number): PlayerLevel {
+  const levels = Math.max(0, Math.floor(badgeLevels));
+  const level = Math.floor(levels / LEVEL_STEP) + 1;
+  const title = levelTitle(level);
+  const next = levelTitle(level + 1);
+  return { level, title, into: levels % LEVEL_STEP, nextTitle: next === title ? null : next };
+}
+
+// ── Quests ──────────────────────────────────────────────────────────────────
+
+export interface QuestAction {
+  label: string;
+  href: string;
+}
+
+const OPEN_PROFILE: QuestAction = { label: 'Open profile', href: '/profile' };
+const FIND_LEAGUE: QuestAction = { label: 'Find a league', href: '/leagues/discover' };
+const CREATE_LEAGUE: QuestAction = { label: 'Create a league', href: '/leagues/new' };
+const MY_LEAGUES: QuestAction = { label: 'My leagues', href: '/dashboard' };
+
+/** Metrics a player moves from their own profile. */
+const PROFILE_METRICS: ReadonlySet<RewardMetric> = new Set<RewardMetric>([
+  'profileCompleted', 'idProofOnFile', 'contactOnFile', 'uploadedPhotos',
+]);
+
+/**
+ * Where a quest's button goes: the screen a badge is earned from. Keyed by
+ * group rather than per badge, so a new badge gets a sensible button with no
+ * extra entry. Streaks and milestones are earned by coming back and by other
+ * badges, so they have none.
+ */
+export function questAction(def: BadgeDefinition): QuestAction | null {
+  if (PROFILE_METRICS.has(def.metric)) return OPEN_PROFILE;
+  switch (def.category) {
+    case 'career':
+    case 'auction':
+      return FIND_LEAGUE;
+    case 'match':
+      return MY_LEAGUES;
+    case 'organizer':
+      return def.metric === 'leaguesCreated' ? CREATE_LEAGUE : MY_LEAGUES;
+    default:
+      return null;
+  }
 }
 
 /** Current and longest runs of '1' in a sequence like "1101" (oldest first). */

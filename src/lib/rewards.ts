@@ -1,9 +1,9 @@
 import { unstable_cache } from 'next/cache';
 import { trackVisit } from './activityLog';
-import { awardBadges, getBadgeRarity, getRewardMetrics, recordWeeklyActivity } from './store';
+import { awardBadges, getActiveWeekdays, getBadgeRarity, getRewardMetrics, recordWeeklyActivity } from './store';
 import {
   BADGES, badgeKey, countBounceBacks, countEarnedBadges, countFlyingStarts, countReturns, countWeeks,
-  milestoneMetrics, monthRuns, nextGoal, qualifyingTiers, runLengths, weekFlags, type BadgeDefinition,
+  milestoneMetrics, monthRuns, nextGoal, nextGoals, qualifyingTiers, runLengths, weekFlags, type BadgeDefinition,
 } from './badges';
 import type { RewardMetrics, RewardsCheckIn, RewardsOverview } from './types';
 
@@ -76,6 +76,9 @@ async function evaluateRewards(userId: string) {
   };
 }
 
+/** How many quests the rewards page offers at once. */
+const QUEST_COUNT = 3;
+
 // Counting holders scans every award on the platform, and rarity drifting by an
 // hour is invisible — so it's computed once an hour, not per page view.
 const getCachedRarity = unstable_cache(getBadgeRarity, ['badge-rarity'], { revalidate: 3600 });
@@ -101,13 +104,15 @@ export async function checkInRewards(userId: string): Promise<RewardsCheckIn> {
  * Rarity is decorative: if it fails the cabinet still renders, without it.
  */
 export async function getRewardsOverview(userId: string): Promise<RewardsOverview> {
-  const [ev, rarity] = await Promise.all([
+  const [ev, rarity, thisWeek] = await Promise.all([
     evaluateRewards(userId),
     getCachedRarity().catch((err) => {
       console.error('Badge rarity unavailable:', err);
       return {} as Record<string, number>;
     }),
+    getActiveWeekdays(userId),
   ]);
+  const quests = nextGoals(ev.metrics, ev.earned, QUEST_COUNT);
   return {
     metrics: ev.metrics,
     earned: ev.earned,
@@ -118,7 +123,9 @@ export async function getRewardsOverview(userId: string): Promise<RewardsOvervie
       weeks: weekFlags(ev.weekly.history),
     },
     pickStreak: { current: ev.picks.current, longest: ev.picks.longest, auctions: ev.auctions },
-    next: nextGoal(ev.metrics, ev.earned),
+    thisWeek,
+    next: quests[0] ?? null,
+    quests,
     rarity,
     evaluatedAt: new Date().toISOString(),
   };

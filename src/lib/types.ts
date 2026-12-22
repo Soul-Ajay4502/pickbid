@@ -1335,7 +1335,11 @@ export interface RewardsOverview {
   justUnlocked: string[];
   weekly: WeeklyStreak;
   pickStreak: PickStreak;
+  /** This week, Monday to Sunday (India time): which days the account was here, and which day is today. */
+  thisWeek: { days: boolean[]; today: number };
   next: RewardGoal | null;
+  /** The few locked tiers nearest completion, nearest first — the page's quests. */
+  quests: RewardGoal[];
   /**
    * Share of all accounts holding each `badgeId:tier`, 0–1. Cached for an hour,
    * so a tier earned since can be missing — read a miss as "not counted yet",

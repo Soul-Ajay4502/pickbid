@@ -107,8 +107,11 @@ shared with a single link. It runs in any modern browser with no app install.
   record and bargain buys), on the field (wins, big totals, ties, rivalries,
   points tables, seasons of the year), organizer (creating, filling, staffing,
   sponsoring, auctioning and completing leagues), streaks (active weeks,
-  auctions picked in a row, wins in a row) and milestones. Badges are private
-  to their owner and never appear on cards or spectator screens.
+  auctions picked in a row, wins in a row) and milestones. Every five badge
+  levels raises a player level, the rewards screen offers the three nearest
+  badges as quests with a link to where each is earned, and a new badge opens
+  as a full-screen unlock. Badges are private to their owner and never appear
+  on cards or spectator screens.
 - **Auction Wrapped** — a shareable end-of-auction recap, plus holographic
   pack-opening squad reveals and a sponsor marquee display board.
 - **Tournament Hub** — every tournament gets its own public website at

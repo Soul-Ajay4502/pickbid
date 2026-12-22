@@ -1,17 +1,24 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { Check, ChevronRight, Flame, Lock, Sparkles } from 'lucide-react';
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { toast } from 'sonner';
+import { ArrowLeft, Check, ChevronRight, Flame, Lock, Share2, X } from 'lucide-react';
 import Confetti from '@/components/Confetti';
-import BadgeMedal, { TierPips } from '@/components/rewards/BadgeMedal';
+import BadgeMedal from '@/components/rewards/BadgeMedal';
 import { primeRewards } from '@/components/rewards/rewardsStore';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
-  BADGES, BADGE_BY_ID, CATEGORY_LABELS, badgeKey, badgeStanding, countEarnedBadges, highestTiers,
-  isTiered, medalTone, progressLabel, remainingLabel, tierName,
-  type BadgeCategory, type BadgeDefinition, type BadgeStanding, type MedalTone,
+  BADGES, BADGE_BY_ID, CATEGORY_LABELS, LEVEL_STEP, badgeKey, badgeStanding, countEarnedBadges, highestTiers,
+  medalTone, playerLevel, progressLabel, questAction, remainingLabel, tierName,
+  type BadgeCategory, type BadgeStanding, type MedalTone, type PlayerLevel,
 } from '@/lib/badges';
-import type { PickStreak, RewardsOverview, WeeklyStreak } from '@/lib/types';
+import { SITE_URL } from '@/lib/seo';
+import { copyToClipboard } from '@/lib/utils';
+import type { EarnedBadge, PickStreak, RewardGoal, RewardsOverview, WeeklyStreak } from '@/lib/types';
+import { REWARDS_FONTS } from './font';
+import './rewards.css';
 
 const CATEGORIES: BadgeCategory[] = ['career', 'auction', 'match', 'organizer', 'streak', 'milestone'];
 
@@ -24,30 +31,29 @@ const CATEGORY_BLURBS: Record<BadgeCategory, string> = {
   milestone: 'Badges for collecting badges.',
 };
 
-type Filter = 'all' | 'earned' | 'locked';
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'earned', label: 'Earned' },
-  { id: 'locked', label: 'Locked' },
-];
+/** Each set's tile colour and the darker edge it sits on. */
+const SET_COLORS: Record<BadgeCategory, { bg: string; edge: string }> = {
+  career: { bg: '#3ddc84', edge: '#1f9e55' },
+  auction: { bg: '#ffc94d', edge: '#c9921a' },
+  match: { bg: '#5ec8ff', edge: '#2a8fc4' },
+  organizer: { bg: '#c59bff', edge: '#8a5fd6' },
+  streak: { bg: '#ff8a1f', edge: '#b85a07' },
+  milestone: { bg: '#ff7aa8', edge: '#c94a77' },
+};
+
+const TONE_TEXT: Record<MedalTone, string> = {
+  bronze: 'text-[#e6a774]',
+  silver: 'text-[#dfe3ea]',
+  gold: 'text-[#ffc94d]',
+  emerald: 'text-[#5fe3a1]',
+  locked: 'text-[var(--rw-ink-2)]',
+};
+
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /** A tier wears the "New" tag for a week after it's struck. */
 const NEW_FOR_MS = 7 * 24 * 60 * 60 * 1000;
-
-const TONE_TEXT: Record<MedalTone, string> = {
-  bronze: 'text-amber-700 dark:text-amber-500',
-  silver: 'text-slate-500 dark:text-slate-300',
-  gold: 'text-yellow-600 dark:text-yellow-400',
-  emerald: 'text-emerald-600 dark:text-emerald-400',
-  locked: 'text-muted-foreground',
-};
-
-const TALLY: { tone: Exclude<MedalTone, 'locked'>; label: string }[] = [
-  { tone: 'gold', label: 'Gold' },
-  { tone: 'silver', label: 'Silver' },
-  { tone: 'bronze', label: 'Bronze' },
-  { tone: 'emerald', label: 'Special' },
-];
 
 // True once hydrated. `Confetti` styles its pieces with long floats that the
 // server and the browser don't always print identically, so it only ever
@@ -73,28 +79,54 @@ function formatDate(iso: string): string {
   });
 }
 
+/** "Premium Pick Silver", or just the name for a one-off badge. */
+function tierTitle(badgeId: string, tier: number): string {
+  const def = BADGE_BY_ID.get(badgeId);
+  if (!def) return badgeId;
+  const t = tierName(def, tier);
+  return t ? `${def.name} ${t}` : def.name;
+}
+
 /** "Silver", "Earned" for a one-off, "Locked" before the first tier. */
 function statusText(s: BadgeStanding): string {
   if (s.tier === 0) return 'Locked';
   return tierName(s.def, s.tier) || 'Earned';
 }
 
-/** The line under a tile: the first goal while locked, progress to the next tier, or done. */
-function tileHint(s: BadgeStanding): string {
-  if (s.tier === 0) return s.def.goal(s.def.thresholds[0]);
-  if (s.nextTier !== null && s.target !== null) return `Next: ${progressLabel(s.def, s.value, s.target)}`;
-  return isTiered(s.def) ? 'Every tier earned' : s.def.goal(s.def.thresholds[0]);
+/** The browser's share sheet where there is one, else the link on the clipboard. */
+async function shareText(text: string) {
+  const url = `${SITE_URL}/rewards`;
+  try {
+    if (typeof navigator.share === 'function') {
+      await navigator.share({ text, url });
+      return;
+    }
+    if (await copyToClipboard(`${text}\n${url}`)) toast.success('Copied — paste it anywhere');
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') return;
+    if (await copyToClipboard(`${text}\n${url}`)) toast.success('Copied — paste it anywhere');
+  }
 }
 
 /**
- * The trophy cabinet. Server-rendered with its data by `page.tsx`; this only
- * adds the detail dialog and hands the summary to the app shell's store.
+ * The rewards page, as a game screen: level, this week's streak, three quests
+ * with a button to where each is earned, and the latest unlocks — with the
+ * full catalogue one tap away as the collection view (`?view=collection`).
+ * Server-rendered with its data by `page.tsx`; anything this visit unlocked
+ * opens as a full-screen moment.
  */
 export default function RewardsClient({ userId, overview }: { userId: string; overview: RewardsOverview }) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [filter, setFilter] = useState<Filter>('all');
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [detailOpen, setDetailOpen] = useState(false);
   const hydrated = useHydrated();
+
+  // The collection is a view of this page, not a route: opening it must not
+  // re-run the evaluation in page.tsx. Native history keeps Back working.
+  const params = useSearchParams();
+  const view = params.get('view') === 'collection' ? 'collection' : 'home';
+  const setParam = params.get('set');
+  const activeSet: BadgeCategory = CATEGORIES.includes(setParam as BadgeCategory) ? (setParam as BadgeCategory) : 'career';
+  const pushedRef = useRef(false);
 
   const tiers = useMemo(() => highestTiers(overview.earned), [overview.earned]);
   const earnedAt = useMemo(
@@ -105,17 +137,13 @@ export default function RewardsClient({ userId, overview }: { userId: string; ov
     () => new Map(BADGES.map((def) => [def.id, badgeStanding(def, overview.metrics, tiers.get(def.id) ?? 0)])),
     [overview.metrics, tiers]
   );
-  const justUnlocked = useMemo(() => new Set(overview.justUnlocked), [overview.justUnlocked]);
   const badgesEarned = countEarnedBadges(overview.earned);
+  const level = playerLevel(overview.metrics.badgeLevels);
 
   // Measured against the evaluation's clock, not the browser's, so the server
   // render and hydration agree on which tiers are new.
   const now = Date.parse(overview.evaluatedAt);
-  const isNew = (badgeId: string, tier: number) => {
-    const at = earnedAt.get(badgeKey(badgeId, tier));
-    return at !== undefined && now - Date.parse(at) < NEW_FOR_MS;
-  };
-  const struckNow = (badgeId: string) => [1, 2, 3].some((t) => justUnlocked.has(badgeKey(badgeId, t)));
+  const isNew = (e: EarnedBadge) => now - Date.parse(e.earnedAt) < NEW_FOR_MS;
 
   // A layout effect so it lands before the nav's watcher runs its passive
   // effect — this evaluation makes that check-in redundant.
@@ -128,458 +156,656 @@ export default function RewardsClient({ userId, overview }: { userId: string; ov
     });
   }, [userId, overview, badgesEarned]);
 
+  // The unlock moment walks through what this visit struck, one tier at a time
+  const unlocked = useMemo(
+    () => overview.justUnlocked
+      .map((key) => {
+        const [badgeId, t] = key.split(':');
+        return { badgeId, tier: Number(t) };
+      })
+      .filter((u) => BADGE_BY_ID.has(u.badgeId)),
+    [overview.justUnlocked]
+  );
+  const [unlockIndex, setUnlockIndex] = useState(0);
+  const [unlockOpen, setUnlockOpen] = useState(unlocked.length > 0);
+
   function openBadge(id: string) {
-    setSelectedId(id);
-    setDialogOpen(true);
+    setDetailId(id);
+    setDetailOpen(true);
   }
 
-  const unlockedBadgeIds = [...new Set(overview.justUnlocked.map((k) => k.split(':')[0]))].filter((id) => BADGE_BY_ID.has(id));
-  let unlockMessage = `You just unlocked ${unlockedBadgeIds.length} badges — they're shining below.`;
-  if (unlockedBadgeIds.length === 1) {
-    const def = BADGE_BY_ID.get(unlockedBadgeIds[0])!;
-    const tier = tierName(def, tiers.get(def.id) ?? 0);
-    unlockMessage = `You just earned ${def.name}${tier ? ` ${tier}` : ''} — it's shining below.`;
+  function showCollection(set: BadgeCategory) {
+    const url = `/rewards?view=collection&set=${set}`;
+    if (view === 'collection') {
+      window.history.replaceState(null, '', url);
+    } else {
+      window.history.pushState(null, '', url);
+      pushedRef.current = true;
+      window.scrollTo(0, 0);
+    }
   }
-  const selected = selectedId ? standings.get(selectedId) ?? null : null;
 
-  const matchesFilter = (badgeId: string) => {
-    if (filter === 'all') return true;
-    const earned = (tiers.get(badgeId) ?? 0) > 0;
-    return filter === 'earned' ? earned : !earned;
-  };
-  const visibleCount = BADGES.filter((d) => matchesFilter(d.id)).length;
+  function showHome() {
+    if (pushedRef.current) {
+      pushedRef.current = false;
+      window.history.back();
+    } else {
+      window.history.replaceState(null, '', '/rewards');
+    }
+    window.scrollTo(0, 0);
+  }
+
+  const detail = detailId ? standings.get(detailId) ?? null : null;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-      {hydrated && unlockedBadgeIds.length > 0 && <Confetti fixed />}
+    <div className={`rw-scope rw-page min-h-dvh ${REWARDS_FONTS}`}>
+      {hydrated && unlocked.length > 0 && <Confetti fixed />}
 
-      <header className="animate-rise-in">
-        <span className="eyebrow-badge">
-          <Sparkles className="size-3" />
-          Rewards
-        </span>
-        <h1 className="mt-3 text-3xl font-black tracking-tight text-gradient-green sm:text-4xl">Trophy cabinet</h1>
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Badges for what you do on Pickbid — as a player and as an organizer — and a streak for every
-          week you show up. Once earned, a badge is yours to keep.
-        </p>
-      </header>
-
-      {unlockedBadgeIds.length > 0 && (
-        <div
-          role="status"
-          className="mt-6 flex items-center gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 animate-badge-pop"
-        >
-          <Sparkles className="size-4 shrink-0 text-amber-500" />
-          <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">{unlockMessage}</p>
-        </div>
-      )}
-
-      <section aria-label="Your progress" className="mt-8 grid gap-5 lg:grid-cols-5">
-        <StreakPanel
-          weekly={overview.weekly}
-          pick={overview.pickStreak}
-          roll={standings.get('on-a-roll')!}
-          hot={standings.get('hot-property')!}
-          onOpen={openBadge}
-        />
-        <CollectionPanel
-          overview={overview}
-          badgesEarned={badgesEarned}
-          onOpen={openBadge}
-        />
-      </section>
-
-      <div className="mt-12 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-black tracking-tight text-foreground">
-          All badges <span className="font-semibold text-muted-foreground tabular-nums">· {BADGES.length}</span>
-        </h2>
-        <div role="group" aria-label="Show badges" className="inline-flex rounded-full border border-border/60 bg-muted/40 p-1">
-          {FILTERS.map((f) => {
-            const count = f.id === 'all' ? BADGES.length : f.id === 'earned' ? badgesEarned : BADGES.length - badgesEarned;
-            const active = filter === f.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => setFilter(f.id)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-[color,background-color,box-shadow] duration-150 ${
-                  active
-                    ? 'bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_3px_oklch(0_0_0/0.08)] dark:bg-white/8'
-                    : 'text-muted-foreground hover:bg-foreground/6 hover:text-foreground'
-                }`}
-              >
-                {f.label}
-                <span className="text-xs tabular-nums text-muted-foreground">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {visibleCount === 0 && (
-        <p className="mt-6 rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-          {filter === 'earned'
-            ? 'Nothing earned yet — make a player card or create a league and your first badge lands.'
-            : 'Every badge earned. Nothing left to unlock.'}
-        </p>
-      )}
-
-      <div className="mt-6 space-y-10">
-        {CATEGORIES.map((category) => {
-          const defs = BADGES.filter((d) => d.category === category);
-          const visible = defs.filter((d) => matchesFilter(d.id));
-          if (visible.length === 0) return null;
-          const earnedHere = defs.filter((d) => (tiers.get(d.id) ?? 0) > 0).length;
-          return (
-            <section key={category} aria-labelledby={`badges-${category}`}>
-              <div className="flex items-center gap-3">
-                <h3 id={`badges-${category}`} className="section-label">{CATEGORY_LABELS[category]}</h3>
-                <span className="rounded-full border border-green-500/20 bg-green-500/10 px-2 py-0.5 text-xs font-semibold tabular-nums text-green-600 dark:text-green-400">
-                  {earnedHere}/{defs.length}
-                </span>
-                <div className="h-px flex-1 bg-border/60" />
-              </div>
-              <p className="mt-1.5 mb-4 text-xs text-muted-foreground">{CATEGORY_BLURBS[category]}</p>
-              <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-                {visible.map((def, i) => {
-                  const s = standings.get(def.id)!;
-                  return (
-                    <BadgeTile
-                      key={def.id}
-                      s={s}
-                      index={i}
-                      isNew={s.tier > 0 && isNew(def.id, s.tier)}
-                      celebrate={struckNow(def.id)}
-                      rarity={s.tier > 0 ? rarityLabel(overview.rarity[badgeKey(def.id, s.tier)]) : null}
-                      onOpen={openBadge}
-                    />
-                  );
-                })}
-              </ul>
-            </section>
-          );
-        })}
-      </div>
-
-      <p className="mt-12 text-xs leading-relaxed text-muted-foreground">
-        Badges count your cards, auctions and results across every league, and update each time you open
-        Pickbid. Weeks run Monday to Sunday, India time.
-      </p>
-
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        {selected && (
-          <BadgeDetail
-            s={selected}
-            earnedAt={earnedAt}
-            rarity={overview.rarity}
+      <div className="mx-auto max-w-6xl px-4 pb-14 pt-6 sm:px-6 lg:px-8">
+        {view === 'home' ? (
+          <div className="grid gap-6 lg:grid-cols-12 lg:gap-7">
+            <div className="flex flex-col gap-6 lg:col-span-5">
+              <LevelCard level={level} />
+              <StreakCard
+                weekly={overview.weekly}
+                thisWeek={overview.thisWeek}
+                pick={overview.pickStreak}
+                tiers={tiers}
+                onOpen={openBadge}
+              />
+            </div>
+            <div className="flex flex-col gap-7 lg:col-span-7">
+              <Quests quests={overview.quests} standings={standings} onOpen={openBadge} />
+              <RecentUnlocks
+                earned={overview.earned}
+                isNew={isNew}
+                onOpen={openBadge}
+                onShare={() => shareText(
+                  `I'm Level ${level.level} · ${level.title} on Pickbid, with ${plural(badgesEarned, 'badge')} collected.`
+                )}
+              />
+              <CollectionLink badgesEarned={badgesEarned} tiers={tiers} onOpen={() => showCollection('career')} />
+            </div>
+          </div>
+        ) : (
+          <CollectionView
+            active={activeSet}
+            badgesEarned={badgesEarned}
+            standings={standings}
+            onSet={showCollection}
+            onBack={showHome}
+            onOpen={openBadge}
           />
         )}
+
+        <p className="mt-12 text-xs leading-relaxed text-(--rw-ink-2)">
+          Badges count your cards, auctions and results across every league, and update each time you open
+          Pickbid. Every {LEVEL_STEP} badge levels is a new player level. Weeks run Monday to Sunday, India time.
+        </p>
+      </div>
+
+      <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
+        {detail && <BadgeDetail s={detail} earnedAt={earnedAt} rarity={overview.rarity} />}
       </Dialog>
+
+      {unlocked.length > 0 && (
+        <UnlockMoment
+          open={unlockOpen}
+          onOpenChange={setUnlockOpen}
+          unlocked={unlocked}
+          index={unlockIndex}
+          onNext={() => setUnlockIndex((i) => i + 1)}
+          level={level}
+          rarity={overview.rarity}
+        />
+      )}
     </div>
+  );
+}
+
+// ── Level ─────────────────────────────────────────────────────────────────────
+
+function LevelCard({ level }: { level: PlayerLevel }) {
+  const toGo = LEVEL_STEP - level.into;
+  return (
+    <section aria-label="Your level" className="rw-level rounded-[1.75rem] p-5 sm:p-6 animate-rise-in">
+      <div className="flex items-center gap-4">
+        <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-(--rw-gold) text-(--rw-gold-ink) shadow-[0_5px_0_var(--rw-gold-edge)] sm:size-24">
+          <span className="rw-display text-[2.6rem] sm:text-5xl">{level.level}</span>
+        </span>
+        <div className="min-w-0">
+          <p className="text-xs font-black uppercase tracking-[0.12em] text-[#e3d4ff]">Level {level.level}</p>
+          <h1 className="rw-display mt-1.5 text-4xl sm:text-[2.75rem]">{level.title}</h1>
+        </div>
+      </div>
+      <div
+        className="rw-bar mt-5 h-4!"
+        data-tone="gold"
+        role="progressbar"
+        aria-label={`Level ${level.level + 1} progress`}
+        aria-valuemin={0}
+        aria-valuemax={LEVEL_STEP}
+        aria-valuenow={level.into}
+      >
+        <span style={{ width: `${(level.into / LEVEL_STEP) * 100}%` }} />
+      </div>
+      <p className="mt-2.5 text-sm text-[#efe6ff]">
+        <b className="text-white">{plural(toGo, 'more badge level')}</b> to reach Level {level.level + 1}
+        {level.nextTitle ? ` · ${level.nextTitle}` : ''}
+      </p>
+    </section>
   );
 }
 
 // ── Streak ────────────────────────────────────────────────────────────────────
 
-/** One of the streak badges under the calendar: its medal, next tier and where the run stands. */
-function StreakGoal({ s, detail, onOpen }: { s: BadgeStanding; detail: string; onOpen: (id: string) => void }) {
-  const next = s.nextTier ? tierName(s.def, s.nextTier) : '';
+/**
+ * Where the run sits on the milestone track, 0–1. Milestones are evenly
+ * spaced (stop `i` at `(i + 1) / n`) rather than to scale, so 4 weeks and 52
+ * both get room; the run fills each gap in proportion.
+ */
+function trackPosition(value: number, stops: readonly number[]): number {
+  let from = 0;
+  let fromPos = 0;
+  for (let i = 0; i < stops.length; i++) {
+    const pos = (i + 1) / stops.length;
+    if (value <= stops[i]) return fromPos + (Math.max(0, value - from) / (stops[i] - from)) * (pos - fromPos);
+    from = stops[i];
+    fromPos = pos;
+  }
+  return 1;
+}
+
+function StreakCard({
+  weekly, thisWeek, pick, tiers, onOpen,
+}: {
+  weekly: WeeklyStreak;
+  thisWeek: RewardsOverview['thisWeek'];
+  pick: PickStreak;
+  tiers: Map<string, number>;
+  onOpen: (id: string) => void;
+}) {
+  const roll = BADGE_BY_ID.get('on-a-roll');
+  const forever = BADGE_BY_ID.get('unbreakable');
+  // On a Roll's tiers, then Unbreakable's year, as one ladder
+  const stops = [
+    ...(roll ? roll.thresholds.map((n, i) => ({ n, def: roll, tier: i + 1, label: tierName(roll, i + 1) })) : []),
+    ...(forever ? [{ n: forever.thresholds[0], def: forever, tier: 1, label: forever.name }] : []),
+  ];
+  const position = trackPosition(weekly.current, stops.map((s) => s.n));
+
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(s.def.id)}
-      aria-haspopup="dialog"
-      className="medal-host flex items-center gap-3 rounded-xl border border-border bg-background/40 p-3 text-left transition-colors hover:border-orange-500/35 hover:bg-muted/40"
-    >
-      <BadgeMedal def={s.def} tier={s.tier} size={44} progress={s.nextTier ? s.progress : undefined} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-semibold text-foreground">
-          {s.def.name}
-          {next ? ` · ${next}` : ''}
+    <section aria-labelledby="rw-streak" className="rw-card p-5 sm:p-6 animate-rise-in">
+      <div className="flex items-center gap-3">
+        <Flame className="size-11 shrink-0 fill-(--rw-flame) text-(--rw-flame)" />
+        <div className="min-w-0">
+          <h2 id="rw-streak" className="rw-display text-[1.75rem]">
+            {weekly.current}-week streak
+          </h2>
+          <p className="mt-1 text-sm text-(--rw-go)">
+            This week is safe <span className="text-(--rw-ink-2)">· best {plural(weekly.longest, 'week')}</span>
+          </p>
+        </div>
+      </div>
+
+      <ol aria-label="This week" className="mt-4 grid grid-cols-7 gap-1.5 text-center">
+        {thisWeek.days.map((on, i) => (
+          <li key={i} className="flex flex-col items-center gap-1.5">
+            <span aria-hidden="true" className="text-[11px] font-extrabold text-(--rw-ink-2)">{DAY_LETTERS[i]}</span>
+            <span className="rw-day" data-on={on || undefined} data-today={i === thisWeek.today || undefined}>
+              {on && <Check className="size-4" strokeWidth={3.5} aria-hidden="true" />}
+              <span className="sr-only">
+                {DAY_NAMES[i]}{i === thisWeek.today ? ' (today)' : ''}: {on ? 'here' : 'not here'}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ol>
+
+      <p className="mt-4 rounded-2xl bg-white/6 px-3.5 py-3 text-[13px] leading-relaxed text-(--rw-ink-1)">
+        Open Pickbid on <b className="text-white">any one day</b> each week, Monday to Sunday, to keep your streak.
+        Come back next week to make it {weekly.current + 1}. Miss a whole week and it starts again from 1.
+      </p>
+
+      {stops.length > 0 && (
+        <div className="mt-5">
+          <p className="text-[11px] font-black uppercase tracking-[0.12em] text-(--rw-ink-2)">Streak badges</p>
+          {/* Inset by half a marker on the right, so the last one centres on the bar's end */}
+          <div className="relative mr-6 mt-2.5 h-16">
+            <div className="rw-bar absolute inset-x-0 top-4 h-2!" data-tone="flame">
+              <span style={{ width: `${position * 100}%` }} />
+            </div>
+            <ul>
+              {stops.map((s, i) => {
+                const earned = (tiers.get(s.def.id) ?? 0) >= s.tier;
+                return (
+                  <li
+                    key={`${s.def.id}:${s.tier}`}
+                    className="absolute top-0 w-14 -translate-x-1/2 text-center"
+                    style={{ left: `${((i + 1) / stops.length) * 100}%` }}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpen(s.def.id)}
+                      aria-haspopup="dialog"
+                      aria-label={`${s.def.name} ${s.label}: ${s.n} weeks${earned ? ', earned' : ''}`}
+                      className="medal-host mx-auto grid place-items-center rounded-full"
+                    >
+                      <BadgeMedal def={s.def} tier={earned ? s.tier : 0} ringTier={s.tier} size={40} />
+                    </button>
+                    <span className="mt-1 block text-[10.5px] font-extrabold text-(--rw-ink-2)">
+                      {s.n} wks
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      <button
+        type="button"
+        onClick={() => onOpen('hot-property')}
+        aria-haspopup="dialog"
+        className="mt-4 flex w-full items-center justify-between gap-3 rounded-2xl bg-white/6 px-3.5 py-3 text-left text-sm transition-colors hover:bg-white/10"
+      >
+        <span>
+          <span className="block text-[11px] font-black uppercase tracking-[0.12em] text-(--rw-ink-2)">Picked at auction</span>
+          <span className="mt-0.5 block">
+            {pick.auctions === 0
+              ? 'Get picked at your next auction'
+              : `${plural(pick.current, 'auction')} in a row · best ${pick.longest}`}
+          </span>
         </span>
-        <span className="block truncate text-xs text-muted-foreground tabular-nums">{detail}</span>
-      </span>
-    </button>
+        <ChevronRight className="size-4 shrink-0 text-(--rw-ink-2)" />
+      </button>
+    </section>
   );
 }
 
-function StreakPanel({
-  weekly, pick, roll, hot, onOpen,
+// ── Quests ────────────────────────────────────────────────────────────────────
+
+function Quests({
+  quests, standings, onOpen,
 }: {
-  weekly: WeeklyStreak;
-  pick: PickStreak;
-  roll: BadgeStanding;
-  hot: BadgeStanding;
+  quests: RewardGoal[];
+  standings: Map<string, BadgeStanding>;
   onOpen: (id: string) => void;
 }) {
-  const activeWeeks = weekly.weeks.filter(Boolean).length;
+  return (
+    <section aria-labelledby="rw-quests">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="rw-quests" className="rw-display text-[1.75rem] sm:text-[2rem]">Your quests</h2>
+        <span className="text-xs text-(--rw-ink-2)">Closest to unlocking first</span>
+      </div>
+      {quests.length === 0 ? (
+        <p className="rw-card mt-3.5 p-5 text-sm text-(--rw-ink-1)">Every badge earned. Nothing left to unlock.</p>
+      ) : (
+        <ul className="mt-3.5 space-y-3.5">
+          {quests.map((q, i) => {
+            const def = BADGE_BY_ID.get(q.badgeId);
+            const s = standings.get(q.badgeId);
+            if (!def || !s) return null;
+            const action = questAction(def);
+            return (
+              <li
+                key={q.badgeId}
+                className="rw-card flex flex-wrap items-center gap-x-4 gap-y-3 p-4 sm:flex-nowrap sm:px-5 animate-fade-in-up"
+                style={{ animationDelay: `${i * 60}ms` }}
+              >
+                <button
+                  type="button"
+                  onClick={() => onOpen(def.id)}
+                  aria-label={`${def.name} details`}
+                  aria-haspopup="dialog"
+                  className="medal-host shrink-0 rounded-full"
+                >
+                  <BadgeMedal def={def} tier={s.tier} size={56} progress={s.progress} />
+                </button>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="text-base font-black leading-snug">{def.goal(q.target)}</p>
+                  <p className="mt-0.5 text-xs text-(--rw-ink-2)">
+                    Unlocks <b className={TONE_TEXT[medalTone(def, q.tier)]}>{tierTitle(def.id, q.tier)}</b>
+                  </p>
+                  <div className="rw-bar mt-2.5" aria-hidden="true">
+                    <span style={{ width: `${Math.round(s.progress * 100)}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-xs tabular-nums text-(--rw-ink-1)">
+                    {progressLabel(def, q.value, q.target)} · {remainingLabel(def, q.value, q.target)}
+                  </p>
+                </div>
+                {action && (
+                  <Link href={action.href} className="rw-btn rw-btn-go w-full sm:w-auto">
+                    {action.label}
+                  </Link>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+// ── Recent unlocks ────────────────────────────────────────────────────────────
+
+function RecentUnlocks({
+  earned, isNew, onOpen, onShare,
+}: {
+  earned: EarnedBadge[];
+  isNew: (e: EarnedBadge) => boolean;
+  onOpen: (id: string) => void;
+  onShare: () => void;
+}) {
+  // The newest tier of each badge, newest first
+  const recent: EarnedBadge[] = [];
+  const seen = new Set<string>();
+  for (const e of [...earned].sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))) {
+    if (seen.has(e.badgeId) || !BADGE_BY_ID.has(e.badgeId)) continue;
+    seen.add(e.badgeId);
+    recent.push(e);
+    if (recent.length === 3) break;
+  }
+  if (recent.length === 0) return null;
 
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-3 animate-rise-in">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-28 size-72 rounded-full bg-orange-500/10 blur-3xl"
-      />
+    <section aria-labelledby="rw-recent">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 id="rw-recent" className="rw-display text-[1.75rem] sm:text-[2rem]">Latest unlocks</h2>
+        <button type="button" onClick={onShare} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-black text-(--rw-gold) hover:text-[#ffd672]">
+          <Share2 className="size-4" />
+          Share
+        </button>
+      </div>
+      <ul className="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3.5">
+        {recent.map((e) => {
+          const def = BADGE_BY_ID.get(e.badgeId)!;
+          return (
+            <li key={e.badgeId}>
+              <button
+                type="button"
+                onClick={() => onOpen(def.id)}
+                aria-haspopup="dialog"
+                className="rw-card medal-host relative flex h-full w-full flex-col items-center px-1.5 pb-3.5 pt-5 text-center"
+              >
+                {isNew(e) && <span className="rw-new absolute -top-2 right-2">NEW</span>}
+                <BadgeMedal def={def} tier={e.tier} size={64} />
+                <span className="mt-2.5 text-[13px] font-black leading-tight sm:text-sm">{def.name}</span>
+                <span className={`mt-1 text-[11px] font-extrabold ${TONE_TEXT[medalTone(def, e.tier)]}`}>
+                  {tierName(def, e.tier) || 'Earned'}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
-      <div className="relative flex items-center gap-4">
-        <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-linear-to-br from-amber-400 to-orange-600 text-white shadow-[0_10px_24px_-10px_oklch(0.66_0.21_38/0.8)]">
-          <Flame className="size-7" strokeWidth={2.2} />
+function CollectionLink({
+  badgesEarned, tiers, onOpen,
+}: {
+  badgesEarned: number;
+  tiers: Map<string, number>;
+  onOpen: () => void;
+}) {
+  return (
+    <button type="button" onClick={onOpen} className="rw-card flex w-full items-center gap-4 p-4 text-left sm:px-5">
+      <span className="min-w-0 flex-1">
+        <span className="rw-display block text-2xl">Badge collection</span>
+        <span className="mt-1 block text-sm text-(--rw-ink-2)">
+          {badgesEarned} of {BADGES.length} collected across {CATEGORIES.length} sets
         </span>
-        <div className="min-w-0">
-          <p className="flex items-baseline gap-2">
-            <span className="text-4xl font-black leading-none tracking-tight tabular-nums text-foreground">{weekly.current}</span>
-            <span className="text-sm font-bold text-muted-foreground">
-              {weekly.current === 1 ? 'week' : 'weeks'} in a row
-            </span>
-          </p>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1 font-semibold text-orange-600 dark:text-orange-400">
-              <Check className="size-3.5" />
-              This week counted
-            </span>
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums">Longest {plural(weekly.longest, 'week')}</span>
-          </p>
-        </div>
-      </div>
-
-      <div className="relative mt-6">
-        <div
-          role="img"
-          aria-label={`Active in ${activeWeeks} of the last ${weekly.weeks.length} weeks`}
-          className="grid gap-0.75 sm:gap-1"
-          style={{ gridTemplateColumns: `repeat(${weekly.weeks.length}, minmax(0, 1fr))` }}
-        >
-          {weekly.weeks.map((on, i) => (
-            <span
-              key={i}
-              className="streak-cell"
-              data-on={on || undefined}
-              data-now={i === weekly.weeks.length - 1 || undefined}
-            />
-          ))}
-        </div>
-        <div className="mt-2 flex justify-between text-[10.5px] text-muted-foreground">
-          <span>{weekly.weeks.length} weeks ago</span>
-          <span>This week</span>
-        </div>
-      </div>
-
-      <div className="relative mt-5 grid gap-2.5 sm:grid-cols-2">
-        <StreakGoal
-          s={roll}
-          detail={
-            roll.nextTier && roll.target !== null
-              ? `${remainingLabel(roll.def, roll.value, roll.target)} to go`
-              : 'Every tier earned'
-          }
-          onOpen={onOpen}
-        />
-        <StreakGoal
-          s={hot}
-          detail={
-            pick.auctions === 0
-              ? 'Get picked at your next auction'
-              : `${plural(pick.current, 'auction')} in a row · best ${pick.longest}`
-          }
-          onOpen={onOpen}
-        />
-      </div>
-
-      <p className="relative mt-4 text-xs text-muted-foreground">
-        Open Pickbid any day of the week to keep the streak alive.
-      </p>
-    </div>
+      </span>
+      <span className="hidden gap-1.5 sm:flex" aria-hidden="true">
+        {CATEGORIES.map((c) => (
+          <span
+            key={c}
+            className="grid size-10 place-items-center rounded-xl text-[13px] font-black text-[#140c33]"
+            style={{ background: SET_COLORS[c].bg, boxShadow: `0 3px 0 ${SET_COLORS[c].edge}` }}
+          >
+            {BADGES.filter((d) => d.category === c && (tiers.get(d.id) ?? 0) > 0).length}
+          </span>
+        ))}
+      </span>
+      <ChevronRight className="size-6 shrink-0" strokeWidth={3} />
+    </button>
   );
 }
 
 // ── Collection ────────────────────────────────────────────────────────────────
 
-function CollectionPanel({
-  overview, badgesEarned, onOpen,
+function CollectionView({
+  active, badgesEarned, standings, onSet, onBack, onOpen,
 }: {
-  overview: RewardsOverview;
+  active: BadgeCategory;
   badgesEarned: number;
+  standings: Map<string, BadgeStanding>;
+  onSet: (c: BadgeCategory) => void;
+  onBack: () => void;
   onOpen: (id: string) => void;
 }) {
-  const total = BADGES.length;
-  const share = total > 0 ? badgesEarned / total : 0;
-
-  const tally = new Map<MedalTone, number>();
-  for (const e of overview.earned) {
-    const def = BADGE_BY_ID.get(e.badgeId);
-    if (!def) continue;
-    const tone = medalTone(def, e.tier);
-    tally.set(tone, (tally.get(tone) ?? 0) + 1);
-  }
-
-  // The earned tier the fewest accounts hold — a brag line, so only counted tiers qualify
-  let rarest: { def: BadgeDefinition; tier: number; share: number } | null = null;
-  for (const e of overview.earned) {
-    const def = BADGE_BY_ID.get(e.badgeId);
-    const share = overview.rarity[badgeKey(e.badgeId, e.tier)];
-    if (!def || share === undefined) continue;
-    if (!rarest || share < rarest.share) rarest = { def, tier: e.tier, share };
-  }
-
-  const next = overview.next;
-  const nextDef = next ? BADGE_BY_ID.get(next.badgeId) : undefined;
+  const inSet = BADGES.filter((d) => d.category === active).map((d) => standings.get(d.id)!);
+  const collected = inSet.filter((s) => s.tier > 0);
+  const inProgress = inSet
+    .filter((s) => s.nextTier !== null && (s.tier > 0 || s.value > 0))
+    .sort((a, b) => b.progress - a.progress);
+  const locked = inSet.filter((s) => s.tier === 0 && s.value <= 0);
 
   return (
-    <div className="flex flex-col rounded-2xl border border-border bg-card p-5 sm:p-6 lg:col-span-2 animate-rise-in">
-      <div className="flex items-center gap-4">
-        <div className="relative size-20 shrink-0" role="img" aria-label={`${badgesEarned} of ${total} badges earned`}>
-          <svg viewBox="0 0 100 100" className="size-full -rotate-90">
-            <circle cx="50" cy="50" r="42" fill="none" strokeWidth="9" className="stroke-muted" />
-            {share > 0 && (
-              <circle
-                cx="50"
-                cy="50"
-                r="42"
-                fill="none"
-                strokeWidth="9"
-                strokeLinecap="round"
-                pathLength={100}
-                strokeDasharray={`${Math.round(share * 100)} 100`}
-                className="stroke-primary"
-              />
-            )}
-          </svg>
-          <span className="absolute inset-0 grid place-items-center">
-            <span className="text-lg font-black tabular-nums leading-none text-foreground">
-              {badgesEarned}
-              <span className="text-xs font-bold text-muted-foreground">/{total}</span>
-            </span>
-          </span>
-        </div>
+    <div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={onBack} aria-label="Back to rewards" className="rw-btn rw-btn-ghost size-11 px-0!">
+          <ArrowLeft className="size-5" strokeWidth={3} />
+        </button>
         <div className="min-w-0">
-          <p className="text-sm font-bold text-foreground">Badges earned</p>
-          <p className="text-xs text-muted-foreground">
-            {plural(overview.earned.filter((e) => BADGE_BY_ID.has(e.badgeId)).length, 'tier')} struck so far
-          </p>
-          <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1.5">
-            {TALLY.map(({ tone, label }) => (
-              <li key={tone} className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="tier-pip" data-medal={tone} />
-                <span className="font-semibold tabular-nums text-foreground">{tally.get(tone) ?? 0}</span>
-                {label.toLowerCase()}
-              </li>
-            ))}
-          </ul>
+          <h1 className="rw-display text-3xl sm:text-4xl">Badge collection</h1>
+          <p className="mt-1 text-sm text-(--rw-ink-2)">{badgesEarned} of {BADGES.length} collected</p>
         </div>
       </div>
 
-      {rarest && (
-        <button
-          type="button"
-          onClick={() => onOpen(rarest.def.id)}
-          aria-haspopup="dialog"
-          className="medal-host mt-5 flex w-full items-center gap-3 rounded-xl border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/30 hover:bg-muted/40"
-        >
-          <BadgeMedal def={rarest.def} tier={rarest.tier} size={40} />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10.5px] font-black uppercase tracking-[0.12em] text-muted-foreground">
-              Your rarest
-            </span>
-            <span className="block truncate text-sm font-semibold text-foreground">
-              {rarest.def.name}
-              {tierName(rarest.def, rarest.tier) ? ` · ${tierName(rarest.def, rarest.tier)}` : ''}
-            </span>
-          </span>
-          <span className="shrink-0 text-right leading-tight">
-            <span className="block text-sm font-black tabular-nums text-foreground">
-              {rarest.share < 0.01 ? '<1%' : `${Math.round(rarest.share * 100)}%`}
-            </span>
-            <span className="block text-[10.5px] text-muted-foreground">of players</span>
-          </span>
-        </button>
+      <div role="group" aria-label="Badge sets" className="mt-5 grid grid-cols-3 gap-2.5 sm:grid-cols-6 sm:gap-3">
+        {CATEGORIES.map((c) => {
+          const defs = BADGES.filter((d) => d.category === c);
+          const got = defs.filter((d) => (standings.get(d.id)?.tier ?? 0) > 0).length;
+          const on = c === active;
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onSet(c)}
+              className="flex h-20 flex-col items-center justify-center rounded-2xl text-[#140c33] transition-transform active:translate-y-0.5"
+              style={{
+                background: SET_COLORS[c].bg,
+                boxShadow: `0 4px 0 ${SET_COLORS[c].edge}`,
+                outline: on ? '3px solid #fff' : 'none',
+                outlineOffset: 3,
+              }}
+            >
+              <span className="rw-display text-2xl tabular-nums">{got}/{defs.length}</span>
+              <span className="mt-0.5 text-xs font-black">{CATEGORY_LABELS[c]}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="mt-8">
+        <h2 className="rw-display text-3xl" style={{ color: SET_COLORS[active].bg }}>{CATEGORY_LABELS[active]}</h2>
+        <p className="mt-1.5 text-sm text-(--rw-ink-2)">{CATEGORY_BLURBS[active]}</p>
+      </div>
+
+      {inProgress.length > 0 && (
+        <section className="mt-6" aria-labelledby="rw-progress">
+          <h3 id="rw-progress" className="text-xs font-black uppercase tracking-[0.12em] text-(--rw-go)">
+            In progress · {inProgress.length}
+          </h3>
+          <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+            {inProgress.map((s) => (
+              <li key={s.def.id}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(s.def.id)}
+                  aria-haspopup="dialog"
+                  className="rw-card medal-host flex w-full items-center gap-3.5 p-3.5 text-left"
+                >
+                  <BadgeMedal def={s.def} tier={s.tier} size={48} progress={s.progress} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-black">
+                      {s.def.name}{' '}
+                      <span className={`text-[11px] uppercase ${TONE_TEXT[medalTone(s.def, s.nextTier ?? 1)]}`}>
+                        {tierName(s.def, s.nextTier ?? 1)}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-(--rw-ink-1)">
+                      {s.def.goal(s.target ?? 0)}
+                    </span>
+                    <span className="rw-bar mt-2 block h-2!" aria-hidden="true">
+                      <span style={{ width: `${Math.round(s.progress * 100)}%` }} />
+                    </span>
+                    <span className="mt-1 block text-[11px] tabular-nums text-(--rw-ink-2)">
+                      {s.target !== null && progressLabel(s.def, s.value, s.target)}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      {next && nextDef && (
-        <button
-          type="button"
-          onClick={() => onOpen(nextDef.id)}
-          className="medal-host group mt-6 flex w-full items-center gap-3 rounded-xl border border-dashed border-primary/30 bg-primary/4 p-3 text-left transition-colors hover:border-primary/50 hover:bg-primary/8 lg:mt-auto"
-        >
-          <BadgeMedal def={nextDef} tier={next.tier - 1} size={48} progress={next.value / next.target} />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10.5px] font-black uppercase tracking-[0.12em] text-primary dark:text-green-400">
-              Next up
-            </span>
-            <span className="block truncate text-sm font-bold text-foreground">
-              {nextDef.name}
-              {tierName(nextDef, next.tier) ? ` · ${tierName(nextDef, next.tier)}` : ''}
-            </span>
-            <span className="progress-track mt-1.5 block">
-              <span
-                className="progress-fill block"
-                style={{ width: `${Math.round(Math.min(1, next.value / next.target) * 100)}%` }}
-              />
-            </span>
-            <span className="mt-1 block truncate text-xs text-muted-foreground">
-              {nextDef.goal(next.target)} · {remainingLabel(nextDef, next.value, next.target)}
-            </span>
-          </span>
-          <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-        </button>
-      )}
+      <MedalGrid title="Collected" tone="text-(--rw-gold)" items={collected} onOpen={onOpen} />
+      <MedalGrid title="Still locked" tone="text-(--rw-ink-2)" items={locked} onOpen={onOpen} />
+
+      <p className="mt-6 text-sm text-(--rw-ink-2)">Tap any badge to see every tier and how to earn it.</p>
     </div>
   );
 }
 
-// ── Badges ────────────────────────────────────────────────────────────────────
-
-function BadgeTile({
-  s, index, isNew, celebrate, rarity, onOpen,
+function MedalGrid({
+  title, tone, items, onOpen,
 }: {
-  s: BadgeStanding;
-  index: number;
-  isNew: boolean;
-  celebrate: boolean;
-  rarity: string | null;
+  title: string;
+  tone: string;
+  items: BadgeStanding[];
   onOpen: (id: string) => void;
 }) {
-  const def = s.def;
-  const tone = medalTone(def, s.tier);
-  const locked = s.tier === 0;
-
+  if (items.length === 0) return null;
   return (
-    <li className="animate-fade-in-up" style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}>
-      <button
-        type="button"
-        onClick={() => onOpen(def.id)}
-        aria-haspopup="dialog"
-        className="medal-host relative flex h-full w-full flex-col items-center rounded-xl border border-border bg-card px-3 pb-4 pt-5 text-center transition-[transform,border-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-[0_14px_34px_-18px_oklch(0_0_0/0.35)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-      >
-        {isNew && (
-          <span className="absolute right-2 top-2 rounded-full bg-primary/12 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-primary dark:text-green-400">
-            New
-          </span>
-        )}
-        <BadgeMedal
-          def={def}
-          tier={s.tier}
-          size={76}
-          progress={s.nextTier ? s.progress : undefined}
-          celebrate={celebrate}
-        />
-        <span className={`mt-3 text-sm font-bold leading-tight ${locked ? 'text-foreground/75' : 'text-foreground'}`}>
-          {def.name}
-        </span>
-        <span className={`mt-1 text-[10.5px] font-bold uppercase tracking-wider ${TONE_TEXT[tone]}`}>
-          {statusText(s)}
-        </span>
-        <span className="mt-1.5 empty:hidden">
-          <TierPips def={def} tier={s.tier} />
-        </span>
-        <span className="mt-2 text-xs leading-snug text-muted-foreground tabular-nums">{tileHint(s)}</span>
-        {rarity && <span className="mt-1 text-[10.5px] text-muted-foreground/80">{rarity}</span>}
-      </button>
-    </li>
+    <section className="mt-7">
+      <h3 className={`text-xs font-black uppercase tracking-[0.12em] ${tone}`}>{title} · {items.length}</h3>
+      <ul className="mt-3.5 grid grid-cols-4 gap-x-2 gap-y-5 sm:grid-cols-6 lg:grid-cols-8">
+        {items.map((s) => (
+          <li key={s.def.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(s.def.id)}
+              aria-haspopup="dialog"
+              className="medal-host flex w-full flex-col items-center rounded-2xl p-1 text-center focus-visible:outline-2 focus-visible:outline-white"
+            >
+              <BadgeMedal def={s.def} tier={s.tier} size={60} />
+              <span className={`mt-2 text-[11.5px] font-extrabold leading-tight ${s.tier ? 'text-white' : 'text-(--rw-ink-1)'}`}>
+                {s.def.name}
+              </span>
+              {s.tier > 0 && (
+                <span className={`mt-0.5 text-[10px] font-black uppercase ${TONE_TEXT[medalTone(s.def, s.tier)]}`}>
+                  {statusText(s)}
+                </span>
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
+
+// ── Unlock moment ─────────────────────────────────────────────────────────────
+
+function UnlockMoment({
+  open, onOpenChange, unlocked, index, onNext, level, rarity,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  unlocked: { badgeId: string; tier: number }[];
+  index: number;
+  onNext: () => void;
+  level: PlayerLevel;
+  rarity: Record<string, number>;
+}) {
+  const current = unlocked[Math.min(index, unlocked.length - 1)];
+  const def = BADGE_BY_ID.get(current.badgeId)!;
+  const tier = tierName(def, current.tier);
+  const held = rarityLabel(rarity[badgeKey(def.id, current.tier)]);
+  const more = index < unlocked.length - 1;
+  const title = tierTitle(def.id, current.tier);
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className={`rw-scope ${REWARDS_FONTS} overflow-hidden rounded-[1.75rem] border-0 bg-(--rw-bg) p-0 text-white ring-0 sm:max-w-md`}
+      >
+        <div className="relative flex min-h-136 flex-col items-center bg-[radial-gradient(70%_45%_at_50%_30%,#6c34e6,transparent)] px-6 pb-6 pt-5 text-center">
+          <div aria-hidden="true" className="rw-rays pointer-events-none absolute left-1/2 top-44 size-[40rem] -translate-x-1/2 -translate-y-1/2" />
+          <DialogClose className="rw-btn rw-btn-ghost relative size-11 self-end px-0!" aria-label="Close">
+            <X className="size-5" strokeWidth={3} />
+          </DialogClose>
+
+          <p className="relative mt-3 text-[13px] font-black uppercase tracking-[0.2em] text-[#e3d4ff]">
+            Badge unlocked{unlocked.length > 1 ? ` · ${index + 1} of ${unlocked.length}` : ''}
+          </p>
+          <span key={`${def.id}:${current.tier}`} className="relative mt-7">
+            <BadgeMedal def={def} tier={current.tier} size={152} celebrate />
+          </span>
+          <DialogTitle className="relative mt-7 text-[2.6rem] leading-none"><span className="rw-display">{def.name}</span></DialogTitle>
+          <span className={`relative mt-3 rounded-full bg-white/12 px-4 py-1.5 text-sm font-black uppercase tracking-[0.08em] ${TONE_TEXT[medalTone(def, current.tier)]}`}>
+            {tier || 'Earned'}
+          </span>
+          <DialogDescription className="relative mt-4 max-w-xs text-[15px] leading-relaxed text-(--rw-ink-1)">
+            {def.goal(def.thresholds[current.tier - 1])}.{held ? ` ${held}.` : ''}
+          </DialogDescription>
+
+          <div className="relative mt-5 flex w-full items-center gap-3 rounded-2xl bg-black/25 p-3 text-left">
+            <span className="rw-display grid size-11 shrink-0 place-items-center rounded-xl bg-(--rw-gold) text-xl text-(--rw-gold-ink) shadow-[0_3px_0_var(--rw-gold-edge)]">
+              {level.level}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[13px] font-black">Level {level.level} · {level.title}</span>
+              <span className="rw-bar mt-1.5 block h-2.5!" data-tone="gold" aria-hidden="true">
+                <span style={{ width: `${(level.into / LEVEL_STEP) * 100}%` }} />
+              </span>
+            </span>
+            <span className="shrink-0 text-xs text-[#e3d4ff]">{LEVEL_STEP - level.into} to Lv {level.level + 1}</span>
+          </div>
+
+          <div className="relative mt-6 grid w-full gap-3">
+            <button
+              type="button"
+              className="rw-btn rw-btn-gold min-h-13!"
+              onClick={() => shareText(`I just unlocked ${title} on Pickbid.`)}
+            >
+              <Share2 className="size-4.5" />
+              Share
+            </button>
+            {more ? (
+              <button type="button" className="rw-btn rw-btn-go min-h-13!" onClick={onNext}>
+                Next badge
+              </button>
+            ) : (
+              <DialogClose className="rw-btn rw-btn-go min-h-13!">See my quests</DialogClose>
+            )}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ── Badge detail ──────────────────────────────────────────────────────────────
 
 function BadgeDetail({
   s, earnedAt, rarity,
@@ -589,12 +815,13 @@ function BadgeDetail({
   rarity: Record<string, number>;
 }) {
   const def = s.def;
+  const action = s.nextTier !== null ? questAction(def) : null;
   return (
-    <DialogContent className="gap-0 overflow-hidden p-0 sm:max-w-md">
-      <div className="medal-host flex flex-col items-center bg-linear-to-b from-muted/70 to-transparent px-6 pb-5 pt-8 text-center">
+    <DialogContent className={`rw-scope ${REWARDS_FONTS} gap-0 overflow-hidden rounded-[1.75rem] bg-(--rw-card) p-0 text-white ring-0 sm:max-w-md`}>
+      <div className="medal-host flex flex-col items-center bg-[radial-gradient(80%_100%_at_50%_0,#4b23c8,transparent)] px-6 pb-5 pt-8 text-center">
         <BadgeMedal def={def} tier={s.tier} size={112} progress={s.nextTier ? s.progress : undefined} />
-        <DialogTitle className="mt-4 text-xl font-black tracking-tight">{def.name}</DialogTitle>
-        <DialogDescription className="mt-1.5">
+        <DialogTitle className="mt-4 text-3xl leading-none"><span className="rw-display">{def.name}</span></DialogTitle>
+        <DialogDescription className="mt-1.5 text-(--rw-ink-2)">
           {CATEGORY_LABELS[def.category]} badge · {statusText(s)}
         </DialogDescription>
       </div>
@@ -608,39 +835,33 @@ function BadgeDetail({
           return (
             <li
               key={tier}
-              className={`flex items-center gap-3 rounded-xl border p-3 ${
-                at ? 'border-border bg-muted/40' : isNext ? 'border-dashed border-primary/35' : 'border-border/60'
+              className={`flex items-center gap-3 rounded-2xl p-3 ${
+                at ? 'bg-white/8' : isNext ? 'border-2 border-dashed border-(--rw-go)/50' : 'bg-black/15'
               }`}
             >
-              <BadgeMedal
-                def={def}
-                tier={at ? tier : 0}
-                size={40}
-                progress={isNext ? s.progress : undefined}
-                ringTier={tier}
-              />
+              <BadgeMedal def={def} tier={at ? tier : 0} size={40} progress={isNext ? s.progress : undefined} ringTier={tier} />
               <div className="min-w-0 flex-1">
-                <p className={`text-sm font-semibold ${at ? TONE_TEXT[medalTone(def, tier)] : 'text-foreground'}`}>
+                <p className={`text-sm font-black ${at ? TONE_TEXT[medalTone(def, tier)] : 'text-white'}`}>
                   {tierName(def, tier) || def.name}
                 </p>
-                <p className="text-xs text-muted-foreground">{def.goal(threshold)}</p>
+                <p className="text-xs text-(--rw-ink-1)">{def.goal(threshold)}</p>
                 {isNext && (
                   <>
-                    <span className="progress-track mt-2 block">
-                      <span className="progress-fill block" style={{ width: `${Math.round(s.progress * 100)}%` }} />
+                    <span className="rw-bar mt-2 block h-2!">
+                      <span style={{ width: `${Math.round(s.progress * 100)}%` }} />
                     </span>
-                    <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+                    <p className="mt-1 text-[11px] tabular-nums text-(--rw-ink-2)">
                       {progressLabel(def, s.value, threshold)} · {remainingLabel(def, s.value, threshold)}
                     </p>
                   </>
                 )}
-                {held && <p className="mt-0.5 text-[10.5px] text-muted-foreground/80">{held}</p>}
+                {held && <p className="mt-0.5 text-[10.5px] text-(--rw-ink-2)">{held}</p>}
               </div>
-              <div className="shrink-0 text-right text-[11px] text-muted-foreground">
+              <div className="shrink-0 text-right text-[11px] text-(--rw-ink-2)">
                 {at ? (
                   <>
-                    <span className="inline-flex items-center gap-1 font-semibold text-primary dark:text-green-400">
-                      <Check className="size-3.5" />
+                    <span className="inline-flex items-center gap-1 font-black text-(--rw-go)">
+                      <Check className="size-3.5" strokeWidth={3} />
                       Earned
                     </span>
                     <span className="block tabular-nums">{formatDate(at)}</span>
@@ -653,6 +874,14 @@ function BadgeDetail({
           );
         })}
       </ol>
+
+      {action && (
+        <div className="px-5 pb-5">
+          <Link href={action.href} className="rw-btn rw-btn-go w-full">
+            {action.label}
+          </Link>
+        </div>
+      )}
     </DialogContent>
   );
 }

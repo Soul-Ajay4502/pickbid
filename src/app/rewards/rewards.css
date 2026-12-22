@@ -1,0 +1,133 @@
+/* ─── Rewards: the game screen ────────────────────────────────────────
+   Chunky cards and buttons on a deep violet night, in both themes — the
+   page is an arena of its own, like the broadcast posters. Wrap it (and
+   anything portalled out of it) in `.rw-scope` with the fonts from font.ts.
+   The theme tokens are overridden here so `BadgeMedal`'s locked blank and
+   ring track read on the violet instead of the app's card colours. */
+.rw-scope {
+  --rw-bg: #140c33;
+  --rw-card: #241a5c;
+  --rw-card-edge: #0c0726;
+  --rw-ink-1: #ddd3f5;
+  --rw-ink-2: #b9add9;
+  --rw-go: #3ddc84;
+  --rw-go-ink: #06301a;
+  --rw-go-edge: #1f9e55;
+  --rw-gold: #ffc94d;
+  --rw-gold-ink: #3a2700;
+  --rw-gold-edge: #c9921a;
+  --rw-flame: #ff8a1f;
+  --rw-flame-edge: #b85a07;
+  --rw-new: #ff4d8d;
+  --muted: #1a1245;
+  --muted-foreground: #8c80b8;
+  --border: #3a2f73;
+  color: #fff;
+  font-family: var(--font-rw-body), ui-sans-serif, system-ui, sans-serif;
+  font-weight: 700;
+}
+
+.rw-page {
+  background:
+    radial-gradient(90% 420px at 30% 0, #3b1f8f, transparent),
+    var(--rw-bg);
+}
+
+@layer components {
+  .rw-display {
+    font-family: var(--font-rw-display), ui-sans-serif, system-ui, sans-serif;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: 0.01em;
+  }
+
+  .rw-card {
+    background: var(--rw-card);
+    border-radius: 1.375rem;
+    box-shadow: 0 5px 0 var(--rw-card-edge);
+  }
+  button.rw-card, a.rw-card { transition: transform 0.12s ease, background-color 0.15s ease; }
+  button.rw-card:hover, a.rw-card:hover { background: #2b2069; }
+
+  .rw-level {
+    background: linear-gradient(150deg, #7b3df0, #4b23c8);
+    box-shadow: 0 6px 0 #2a1373;
+  }
+
+  /* A pressable game button: a coloured edge underneath that it sinks into */
+  .rw-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-height: 2.75rem;
+    padding: 0 1.1rem;
+    border-radius: 0.9rem;
+    font-weight: 900;
+    font-size: 0.875rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.15s ease;
+  }
+  .rw-btn:hover { filter: brightness(1.06); }
+  .rw-btn:active { transform: translateY(3px); }
+  .rw-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .rw-btn-go { background: var(--rw-go); color: var(--rw-go-ink); box-shadow: 0 4px 0 var(--rw-go-edge); }
+  .rw-btn-go:active { box-shadow: 0 1px 0 var(--rw-go-edge); }
+  .rw-btn-gold { background: var(--rw-gold); color: var(--rw-gold-ink); box-shadow: 0 4px 0 var(--rw-gold-edge); }
+  .rw-btn-gold:active { box-shadow: 0 1px 0 var(--rw-gold-edge); }
+  .rw-btn-ghost { background: rgb(255 255 255 / 0.1); color: #fff; box-shadow: 0 4px 0 rgb(0 0 0 / 0.3); }
+  .rw-btn-ghost:active { box-shadow: 0 1px 0 rgb(0 0 0 / 0.3); }
+
+  .rw-bar { height: 0.75rem; border-radius: 9999px; background: rgb(0 0 0 / 0.3); overflow: hidden; }
+  .rw-bar > span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--rw-go);
+    box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.12);
+    transition: width 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .rw-bar[data-tone='gold'] > span { background: linear-gradient(#ffe27a, var(--rw-gold)); }
+  .rw-bar[data-tone='flame'] > span { background: var(--rw-flame); }
+
+  /* One day of this week's streak row */
+  .rw-day {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 0.08);
+  }
+  .rw-day[data-on] { background: var(--rw-flame); box-shadow: 0 3px 0 var(--rw-flame-edge); }
+  .rw-day[data-today] { outline: 2px solid #fff; outline-offset: 2px; }
+
+  .rw-new {
+    background: var(--rw-new);
+    color: #fff;
+    font-size: 0.625rem;
+    font-weight: 900;
+    letter-spacing: 0.06em;
+    border-radius: 9999px;
+    padding: 0.125rem 0.5rem;
+  }
+
+  /* The unlock moment's sunburst */
+  .rw-rays {
+    background: repeating-conic-gradient(rgb(255 255 255 / 0.09) 0 10deg, transparent 10deg 24deg);
+    border-radius: 9999px;
+    mask-image: radial-gradient(circle, #000 20%, transparent 65%);
+    animation: rw-spin 40s linear infinite;
+  }
+}
+
+@keyframes rw-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rw-rays { animation: none; }
+  .rw-btn:active { transform: none; }
+}

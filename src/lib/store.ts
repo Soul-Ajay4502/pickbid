@@ -2590,6 +2590,27 @@ export async function recordWeeklyActivity(userId: string): Promise<StreakState>
 }
 
 /**
+ * This week's days, Monday first (India time, like the streak): which ones the
+ * account was active on, and which one is today. Today is always counted —
+ * this runs on the account's own request, whose `user_active_days` row is
+ * written after the response and may not be there yet.
+ */
+export async function getActiveWeekdays(userId: string): Promise<{ days: boolean[]; today: number }> {
+  const rows = await sequelize.query<{ dow: number; today: number }>(
+    `WITH now_ist AS (SELECT (now() AT TIME ZONE :tz)::date AS d)
+     SELECT EXTRACT(ISODOW FROM a.day)::int AS dow, EXTRACT(ISODOW FROM n.d)::int AS today
+       FROM now_ist n
+       LEFT JOIN user_active_days a
+         ON a.user_id = :userId AND a.day >= date_trunc('week', n.d)::date AND a.day <= n.d`,
+    { replacements: { userId, tz: STREAK_TIME_ZONE }, type: QueryTypes.SELECT }
+  );
+  const today = Number(rows[0]?.today ?? 1) - 1;
+  const days = Array.from({ length: 7 }, (_, i) => i === today);
+  for (const r of rows) if (r.dow != null) days[Number(r.dow) - 1] = true;
+  return { days, today };
+}
+
+/**
  * Every metric `getRewardMetrics` reads. A `Record` rather than a list so the
  * compiler rejects a `StoredRewardMetrics` key that the query forgot — each one
  * must also be a column alias in the SELECT below, spelled the same.
