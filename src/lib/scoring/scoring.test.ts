@@ -4,6 +4,7 @@ import {
   DEFAULT_RULES,
   ScoringError,
   aggregateLeagueStats,
+  autoPlayerOfMatch,
   ballChip,
   bowlerOptions,
   commentary,
@@ -611,6 +612,19 @@ describe('summaries and stats', () => {
     assert.deepEqual([awards.playerOfMatch?.id, awards.playerOfMatch?.picked], ['b1', true]);
     assert.equal(awards.fighter?.id, 'b2');
     assert.equal(awards.bestBatter?.id, 'a1');
+  });
+
+  test('a winning-side player in the top three takes player of the match', () => {
+    const summary = summarizeMatch(replay(setup(), awardsMatch())); // Aces (A) won
+    const p = (id: string, teamId: string, total: number) =>
+      ({ id, name: id, teamId, batting: total, bowling: 0, fielding: 0, total });
+    // b1 and b2 outscore everyone, but a1 is third: the winning side gets it
+    assert.equal(autoPlayerOfMatch([p('b1', 'B', 40), p('b2', 'B', 30), p('a1', 'A', 20), p('a2', 'A', 10)], summary)?.id, 'a1');
+    // Nobody from the winning side in the top three: the top total, from either side
+    assert.equal(autoPlayerOfMatch([p('b1', 'B', 40), p('b2', 'B', 30), p('b3', 'B', 25), p('a1', 'A', 20)], summary)?.id, 'b1');
+    // An exact tie for third goes to the winning side
+    assert.equal(autoPlayerOfMatch([p('b1', 'B', 40), p('b2', 'B', 30), p('b3', 'B', 20), p('a1', 'A', 20)], summary)?.id, 'a1');
+    assert.equal(autoPlayerOfMatch([p('a1', 'A', 0), p('b1', 'B', 0)], summary), null);
   });
 
   test('no awards until the match is over', () => {

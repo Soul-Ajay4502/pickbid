@@ -166,9 +166,10 @@ export default function LeagueStatsPage() {
                   <li><strong className="text-foreground">Fielding</strong> — a catch earns 40% of a wicket, a stumping 50%, a run out 60%.</li>
                 </ul>
                 <p>
-                  A bad day in one discipline scores zero there — it never takes away from the others. Winning adds nothing:
-                  in each match the top total is the Player of the Match, and the top total from the side that didn&apos;t win
-                  is the Fighter of the Match.
+                  A bad day in one discipline scores zero there — it never takes away from the others. Winning adds no
+                  points, but it gets first call on the Player of the Match: the best-placed player from the winning side
+                  takes it if they are in the match&apos;s top three, otherwise the top total does, whichever side they
+                  played for. The top total from the side that didn&apos;t win is the Fighter of the Match.
                 </p>
               </div>
             </details>

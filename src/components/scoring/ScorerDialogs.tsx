@@ -5,7 +5,7 @@ import { ArrowLeftRight, Check, Plus, UserMinus, UserPlus } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   DISMISSAL_LABELS, LIMITS, SUB_FIELDER, allowedDismissals, bowlerOptions, creditsBowler, currentInnings, dismissalText, economy,
-  nameLookup, nextBatterOptions, matchImpact, oversText, playerMatchLines, strikeRate, strikerOnly, summarizeMatch, upcomingInnings,
+  autoPlayerOfMatch, nameLookup, nextBatterOptions, matchImpact, oversText, playerMatchLines, strikeRate, strikerOnly, summarizeMatch, upcomingInnings,
   type CreaseDismissal, type DeliveryDismissal, type DismissalKind, type Extra, type LineupPlayer, type MatchState, type ScoringEvent,
 } from '@/lib/scoring';
 import type { Player } from '@/lib/types';
@@ -1077,31 +1077,35 @@ export function AddPlayerSheet({ state, players, send, onClose }: {
 }
 
 /**
- * Player of the match by hand. The awards name the top of this list on their
- * own; picking here overrides that, and picking the same player again is how a
- * scorer confirms it.
+ * Player of the match by hand. The awards name the *suggested* row on their
+ * own (`autoPlayerOfMatch`); picking here overrides that, and picking the same
+ * player again is how a scorer confirms it.
  */
 export function PotmSheet({ state, send, onClose }: { state: MatchState; send: Send; onClose: () => void }) {
   const bpo = state.setup.rules.ballsPerOver;
   const lines = playerMatchLines(state);
-  const points = new Map(matchImpact(lines, summarizeMatch(state)).map((p) => [p.id, p.total]));
+  const summary = summarizeMatch(state);
+  const impacts = matchImpact(lines, summary);
+  const points = new Map(impacts.map((p) => [p.id, p.total]));
+  const suggestedId = autoPlayerOfMatch(impacts, summary)?.id;
   const impact = (l: (typeof lines)[number]) => points.get(l.id) ?? 0;
   const ranked = [...lines].sort((a, b) => impact(b) - impact(a));
   const team = (id: string) => state.setup.sides.find((s) => s.teamId === id);
   return (
     <Sheet open onClose={onClose} title="Player of the match" wide>
       <p className="mb-2 text-xs text-muted-foreground">
-        Ranked by impact points. The top name is awarded automatically — pick someone else to override it.
+        Ranked by impact points. The suggested player is awarded automatically — the best-placed player from the
+        winning side if they are in the top three, otherwise the top total. Pick someone else to override it.
       </p>
       <ul className="grid gap-1.5 max-h-[60dvh] overflow-y-auto">
-        {ranked.map((l, i) => (
+        {ranked.map((l) => (
           <li key={l.id}>
             <button type="button" onClick={() => { if (!send({ type: 'potm', playerId: l.id })) onClose(); }}
               className={cn('w-full flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left hover:bg-muted',
                 state.playerOfMatchId === l.id ? 'border-amber-500 bg-amber-500/10' : 'border-border bg-card')}>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: team(l.teamId)?.color }} />
               <span className="flex-1 min-w-0">
-                <span className="block font-semibold truncate">{l.name}{i === 0 && impact(l) > 0 ? ' · suggested' : ''}</span>
+                <span className="block font-semibold truncate">{l.name}{l.id === suggestedId ? ' · suggested' : ''}</span>
                 <span className="block text-xs text-muted-foreground">
                   {l.batted ? `${l.runs}${l.out ? '' : '*'} (${l.balls}) SR ${strikeRate(l.runs, l.balls)}` : 'DNB'}
                   {l.bowled ? ` · ${l.wickets}/${l.runsConceded} (${oversText(l.ballsBowled, bpo)})` : ''}

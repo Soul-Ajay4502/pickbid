@@ -19,8 +19,10 @@ import type { MatchScoreSummary, PlayerMatchLine, ScoredMatchLines } from './sta
 //              + 0.6 × run outs) × wicket value      a share of the wicket
 //
 // Each discipline floors at zero: a bad day earns nothing, it doesn't take
-// away what the same player did elsewhere. Nothing here depends on which side
-// won — the result only breaks exact ties and decides who the Fighter is.
+// away what the same player did elsewhere. The points never depend on which
+// side won. The result only chooses among them: the winning side gets first
+// call on Player of the Match (`autoPlayerOfMatch`), it breaks exact ties, and
+// it decides who the Fighter is.
 //
 // It is all a pure function of a match's cached player lines and summary, so
 // the league table needs no replay, and matches scored before this existed are
@@ -34,6 +36,8 @@ export const TEMPO_WEIGHT = 0.5;
 const WICKETS_PER_INNINGS = 6;
 /** A wicket is never worth less than this, however low the scoring. */
 const MIN_WICKET_VALUE = 5;
+/** A winning-side player this high on the points takes Player of the Match ahead of anyone above them. */
+export const POTM_WINNER_RANKS = 3;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -86,6 +90,29 @@ export function matchImpact(lines: readonly PlayerMatchLine[], summary: MatchSco
   return lines.map((l) => impactOf(l, ctx));
 }
 
+function winnerOf(summary: MatchScoreSummary): string | null {
+  const r = summary.result;
+  return r && (r.kind === 'won' || r.kind === 'awarded') ? r.winnerTeamId : null;
+}
+
+/**
+ * Player of the match on points alone: the best-placed player from the
+ * winning side if one is in the top `POTM_WINNER_RANKS`, otherwise the top
+ * total from either side — so a standout from the beaten side still takes it
+ * when nobody on the winning side came close. Exact ties rank the winning side
+ * first, then squad order. Null when nobody scored a point.
+ */
+export function autoPlayerOfMatch(impact: readonly PlayerImpact[], summary: MatchScoreSummary): PlayerImpact | null {
+  const winnerTeamId = winnerOf(summary);
+  const won = (p: PlayerImpact) => (p.teamId === winnerTeamId ? 1 : 0);
+  const ranked = impact
+    .map((p, order) => ({ p, order }))
+    .filter(({ p }) => p.total > 0)
+    .sort((a, b) => b.p.total - a.p.total || won(b.p) - won(a.p) || a.order - b.order)
+    .map(({ p }) => p);
+  return ranked.slice(0, POTM_WINNER_RANKS).find((p) => won(p)) ?? ranked[0] ?? null;
+}
+
 export interface MatchAward {
   id: string;
   name: string;
@@ -122,8 +149,8 @@ function allRoundText(l: PlayerMatchLine, bpo: number): string {
  * The five awards of a finished match, or null while it is unfinished or was
  * over before a ball was bowled.
  *
- * Player of the match is the highest total — from either side — unless the
- * scorer picked someone by hand. The Fighter is the highest total on the side
+ * Player of the match is `autoPlayerOfMatch` unless the scorer picked someone
+ * by hand. The Fighter is the highest total on the side
  * that didn't win (with no loser — a tie, a no-result — the side the player of
  * the match isn't on), so the award always goes to someone else.
  */
@@ -134,8 +161,7 @@ export function matchAwards(lines: readonly PlayerMatchLine[], summary: MatchSco
 
   const bpo = summary.ballsPerOver;
   const lineOf = new Map(lines.map((l) => [l.id, l]));
-  const r = summary.result;
-  const winnerTeamId = r && (r.kind === 'won' || r.kind === 'awarded') ? r.winnerTeamId : null;
+  const winnerTeamId = winnerOf(summary);
 
   // Highest points; an exact tie goes to the winning side, then squad order
   const best = (
@@ -155,10 +181,10 @@ export function matchAwards(lines: readonly PlayerMatchLine[], summary: MatchSco
 
   const pickedId = summary.playerOfMatch?.id ?? null;
   const picked = pickedId ? impact.find((p) => p.id === pickedId) : undefined;
-  const auto = best(impact, (p) => p.total, allRound);
-  const playerOfMatch = picked
-    ? { id: picked.id, name: picked.name, teamId: picked.teamId, points: picked.total, detail: allRound(lineOf.get(picked.id)!), picked: true }
-    : auto ? { ...auto, picked: false } : null;
+  const chosen = picked ?? autoPlayerOfMatch(impact, summary);
+  const playerOfMatch = chosen
+    ? { id: chosen.id, name: chosen.name, teamId: chosen.teamId, points: chosen.total, detail: allRound(lineOf.get(chosen.id)!), picked: !!picked }
+    : null;
 
   const fighterPool = impact.filter((p) =>
     p.id !== playerOfMatch?.id && (winnerTeamId ? p.teamId !== winnerTeamId : p.teamId !== playerOfMatch?.teamId));

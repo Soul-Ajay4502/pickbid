@@ -547,8 +547,11 @@ best batter, bowler and fielder, and the *fighter* — the top total from the
 side that didn't win — and `aggregateMvp` adds the same points up for
 `/stats`. Both are pure functions of the cached `player_lines` and `summary`,
 which is why there is no awards column and no backfill: don't add one, and
-don't let the result weight the points — the winner only breaks exact ties and
-decides which side the fighter comes from. The scorer's `potm` event still
+don't let the result weight the points. The winner only chooses among them:
+`autoPlayerOfMatch` gives the award to the best-placed winning-side player in
+the top `POTM_WINNER_RANKS` (else the top total from either side), exact ties
+go to the winning side, and it decides which side the fighter comes from. The
+scorer's `potm` event still
 overrides the player of the match by hand. Change a weight in `awards.ts` and
 the explainer on the stats page together.
 
