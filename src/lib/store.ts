@@ -1025,7 +1025,7 @@ async function toAwards(leagueId: string, rows: LeagueAwardModel[]): Promise<Lea
   // award needs its winner's team as well as the team awards' own — so both
   // lookups run in parallel rather than players-then-teams.
   const [teams, players] = await Promise.all([
-    TeamModel.findAll({ where: { leagueId }, attributes: ['id', 'name', 'colorHex'] }),
+    TeamModel.findAll({ where: { leagueId }, attributes: ['id', 'name', 'colorHex', 'logoUrl'] }),
     playerIds.length
       ? PlayerModel.findAll({ where: { id: playerIds, leagueId }, attributes: ['id', 'name', 'photo', 'teamId'] })
       : [],
@@ -1043,7 +1043,7 @@ async function toAwards(leagueId: string, rows: LeagueAwardModel[]): Promise<Lea
       recipientName: row.recipientName ?? '',
       teamId:        row.teamId ?? null,
       playerId:      row.playerId ?? null,
-      team:          team ? { name: team.name, colorHex: team.colorHex } : null,
+      team:          team ? { name: team.name, colorHex: team.colorHex, logoUrl: team.logoUrl ?? '' } : null,
       player:        player
         ? {
           name: player.name, photo: player.photo ?? '',

@@ -92,7 +92,7 @@ export default function AwardEditorDialog({
       recipientName: kind === 'name' ? recipientName.trim() : '',
       teamId: team?.id ?? null,
       playerId: player?.id ?? null,
-      team: team ? { name: team.name, colorHex: team.colorHex } : null,
+      team: team ? { name: team.name, colorHex: team.colorHex, logoUrl: team.logoUrl } : null,
       player: player
         ? { name: player.name, photo: player.photo, teamName: playerTeam?.name ?? null, teamColor: playerTeam?.colorHex ?? null }
         : null,

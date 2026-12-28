@@ -278,8 +278,11 @@ export interface LeagueAward {
   recipientName: string;
   teamId: string | null;
   playerId: string | null;
-  /** The linked team as it is now, or null when unlinked or since deleted. */
-  team: { name: string; colorHex: string } | null;
+  /**
+   * The linked team as it is now, or null when unlinked or since deleted.
+   * `logoUrl` is '' for a team without one.
+   */
+  team: { name: string; colorHex: string; logoUrl: string } | null;
   /**
    * The linked card as it is now, or null when unlinked or since deleted —
    * with the team it plays for, when it has one.

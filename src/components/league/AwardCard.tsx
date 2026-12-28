@@ -185,6 +185,22 @@ function SparkBurst({ tone, size }: { tone: ToneStyle; size: number }) {
   );
 }
 
+/**
+ * A team's logo as a crest: the logo fills a glossy face inside a rim, the
+ * way a photo fills a player's portrait. The rim and outer shadow come from
+ * the caller.
+ */
+function CrestFace({ logoUrl, px, className }: { logoUrl: string; px: number; className?: string }) {
+  return (
+    <span className={cn('absolute rounded-full bg-white overflow-hidden', className)}>
+      <span className="absolute inset-0 bg-center bg-no-repeat bg-cover"
+        style={{ backgroundImage: `url("${cloudinaryImage(logoUrl, { w: px, h: px })}")` }} />
+      <span aria-hidden className="absolute inset-x-[10%] top-0 h-[38%] rounded-b-full bg-linear-to-b from-white/35 to-transparent" />
+      <span aria-hidden className="absolute inset-0 rounded-full" style={{ boxShadow: 'inset 0 -4px 10px rgb(0 0 0 / 0.18), inset 0 0 0 1px rgb(0 0 0 / 0.08)' }} />
+    </span>
+  );
+}
+
 /** The recipient's round portrait inside a turning metallic halo, with the award's medallion pinned to it. */
 export function AwardPortrait({ award, tone, size, celebrate = CELEBRATED.has(awardTone(award.title)) }: {
   award: LeagueAward; tone: ToneStyle; size: number; celebrate?: boolean;
@@ -192,6 +208,8 @@ export function AwardPortrait({ award, tone, size, celebrate = CELEBRATED.has(aw
   const reduceMotion = useReducedMotion();
   const name = awardRecipient(award);
   const photo = award.player?.photo;
+  // A team award shows its crest; a player award keeps the player's face
+  const logo = !award.player ? award.team?.logoUrl : undefined;
   const badge = Math.round(size * 0.36);
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
@@ -214,9 +232,17 @@ export function AwardPortrait({ award, tone, size, celebrate = CELEBRATED.has(aw
             !award.team && 'bg-linear-to-br',
             !award.team && tone.metal,
           )}
-          style={{ fontSize: size * 0.32, ...(award.team ? { background: award.team.colorHex } : {}) }}
+          style={{
+            fontSize: size * 0.32,
+            ...(award.team ? { background: `linear-gradient(145deg, ${award.team.colorHex}, color-mix(in oklch, ${award.team.colorHex} 55%, black))` } : {}),
+          }}
         >
-          <span className="drop-shadow-sm">{initials(name)}</span>
+          {logo ? (
+            // The team's colour stays on as the crest's rim
+            <CrestFace logoUrl={logo} px={size * 2} className="inset-[8%]" />
+          ) : (
+            <span className="drop-shadow-sm">{initials(name)}</span>
+          )}
           {photo && (
             <span className="absolute inset-0 bg-cover bg-top"
               style={{ backgroundImage: `url("${cloudinaryImage(photo, { w: size * 2, h: size * 2 })}")` }} />
@@ -375,6 +401,22 @@ export default function AwardCard({
               className="absolute inset-x-0 top-0 bottom-0 bg-cover bg-[center_15%] origin-bottom transition-transform duration-700 ease-out group-hover:scale-[1.06]"
               style={{ backgroundImage: `url("${cloudinaryImage(photo, { w: 720, h: 666 })}")` }}
             />
+          ) : !award.player && award.team?.logoUrl ? (
+            <>
+              {/* The logo again, oversized and multiplied into the team colour: its white ground vanishes, the mark stays as a tint */}
+              <span aria-hidden className="absolute -left-[14%] -bottom-[18%] w-[72%] aspect-square -rotate-12 bg-center bg-no-repeat bg-contain opacity-20 mix-blend-multiply"
+                style={{ backgroundImage: `url("${cloudinaryImage(award.team.logoUrl, { w: 480, h: 480, mode: 'fit' })}")` }} />
+              {/* Raised clear of the award tag along the poster's foot */}
+              <div className="absolute inset-x-0 top-0 bottom-[28%] flex items-center justify-center">
+                <span className="relative h-[86%] aspect-square transition-transform duration-700 ease-out group-hover:scale-105">
+                  <span aria-hidden className="absolute -inset-[22%] rounded-full bg-white/30 blur-2xl" />
+                  <span aria-hidden className="absolute -inset-[9%] rounded-full border border-white/35" />
+                  <span className={cn('absolute inset-0 rounded-full bg-linear-to-br shadow-[0_22px_44px_-14px_rgb(0_0_0/0.6)]', tone.metal)}>
+                    <CrestFace logoUrl={award.team.logoUrl} px={400} className="inset-[6%]" />
+                  </span>
+                </span>
+              </div>
+            </>
           ) : (
             <div className="absolute inset-0 flex items-center justify-center pb-8">
               <span className="font-black italic text-white text-7xl sm:text-8xl tracking-tighter drop-shadow-[0_6px_0_rgb(0_0_0/0.2)] transition-transform duration-700 group-hover:scale-110">
