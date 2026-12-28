@@ -55,9 +55,19 @@ export function matchKicker(m: Match, number: number | undefined): string {
   return [number ? matchNumberLabel(number) : null, m.stage ? MATCH_STAGE_LABEL[m.stage] : null].filter(Boolean).join(' · ') || 'Match';
 }
 
-/** The two team colours a face-off is lit in, left and right. */
+/** The two team colours of a face-off, left and right, read by `TeamEdge`. */
 export function faceOffVars(sides: readonly [MatchSide, MatchSide]): CSSProperties {
   return { '--a': sides[0].color, '--b': sides[1].color } as CSSProperties;
+}
+
+/** The card's top edge, half in each side's colour — the only place a face-off is tinted. */
+export function TeamEdge() {
+  return (
+    <div aria-hidden="true" className="flex h-[3px]">
+      <span className="flex-1 bg-(--a)" />
+      <span className="flex-1 bg-(--b)" />
+    </div>
+  );
 }
 
 export function SideCrest({ side, size }: { side: MatchSide; size: number }) {
@@ -67,7 +77,7 @@ export function SideCrest({ side, size }: { side: MatchSide; size: number }) {
         className="tm-display inline-flex shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-white/30 text-white/50">?</span>
     );
   }
-  return <TeamCrest name={side.name} color={side.color} logoUrl={side.logoUrl} size={size} className="rounded-2xl ring-1 ring-white/20" />;
+  return <TeamCrest name={side.name} color={side.color} logoUrl={side.logoUrl} size={size} className="rounded-2xl ring-1 ring-white/15" />;
 }
 
 /** The organizer's actions for one match. */
@@ -78,9 +88,9 @@ export interface MatchManage {
 }
 
 /**
- * One match as a broadcast face-off: each side lit in its colour from its own
- * edge, crests facing each other across a VS. Always on the night stage, in
- * either theme, like the hub's posters. The match centre link is stretched
+ * One match as a face-off on a solid obsidian card: the sides' colours only on
+ * the top edge, crests facing each other across a quiet VS, the beaten side
+ * dimmed. Always dark, in either theme, like the hub's posters. The match centre link is stretched
  * over the card; the menu and scoring button sit above it on `z-10`.
  */
 export default function MatchCard({ leagueId, match, number, sides, manage, onShare }: {
@@ -96,7 +106,6 @@ export default function MatchCard({ leagueId, match, number, sides, manage, onSh
   const live = isLive(match);
   const played = !live && isPlayed(match);
   const undecided = hasOpenSlot(match);
-  const isFinal = match.stage === 'final';
   const scoring = match.scoring;
   const batting = live ? scoring?.live?.battingTeamId : undefined;
   const title = `${sides[0].name} vs ${sides[1].name}`;
@@ -120,36 +129,25 @@ export default function MatchCard({ leagueId, match, number, sides, manage, onSh
     <article
       style={faceOffVars(sides)}
       className={cn(
-        'group relative isolate flex flex-col overflow-hidden rounded-2xl bg-(--tm-night) text-white ring-1 ring-white/10',
-        'transition-[transform,box-shadow] duration-300 hover:-translate-y-0.5',
-        'hover:shadow-[-18px_22px_50px_-30px_var(--a),18px_22px_50px_-30px_var(--b)]',
+        'group relative flex flex-col overflow-hidden rounded-2xl bg-(--tm-obsidian) text-white ring-1 ring-white/10',
+        'shadow-[0_20px_40px_-28px_rgb(10_12_20/0.6)] transition-[transform,box-shadow] duration-300',
+        'hover:-translate-y-0.5 hover:shadow-[0_28px_48px_-26px_rgb(10_12_20/0.75)]',
         live && 'ring-2 ring-[#d81e3c]/70',
-        isFinal && !live && 'ring-2 ring-(--tm-gold)/70',
       )}
     >
-      {/* Each side's colour thrown in from its own edge, a slash of light between */}
-      <div aria-hidden="true" className="absolute inset-0 -z-10"
-        style={{
-          background: `
-            radial-gradient(70% 120% at 0% 50%, color-mix(in srgb, var(--a) 55%, transparent), transparent 70%),
-            radial-gradient(70% 120% at 100% 50%, color-mix(in srgb, var(--b) 55%, transparent), transparent 70%)`,
-        }} />
-      <div aria-hidden="true" className="absolute inset-y-0 left-1/2 -z-10 w-px -skew-x-12 bg-linear-to-b from-transparent via-white/25 to-transparent" />
+      <TeamEdge />
 
-      <div className="flex items-stretch justify-between gap-2">
-        <span className={cn(
-          'tm-strap-tag tm-display flex items-center py-1.5 pl-3.5 pr-7 text-sm uppercase',
-          isFinal ? 'bg-(--tm-gold) text-(--tm-gold-ink)' : live ? 'bg-[#d81e3c] text-white' : 'bg-white text-(--tm-night)',
-        )}>
+      <div className="flex items-center justify-between gap-2 pl-4 pr-1.5 pt-2">
+        <span className={cn('tm-display min-w-0 truncate text-sm uppercase', match.stage ? 'text-(--tm-gold)' : 'text-white/85')}>
           {matchKicker(match, number)}
         </span>
-        <span className="flex items-center gap-1 pr-1.5">
+        <span className="flex shrink-0 items-center gap-1">
           {live ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-[#d81e3c] px-2 py-0.5 text-[10px] font-black uppercase tracking-wider">
               <span className="size-1.5 rounded-full bg-white animate-pulse" />Live
             </span>
           ) : (
-            <span className="pr-2 text-[10px] font-bold uppercase tracking-wider text-white/60">{played ? 'Result' : 'Upcoming'}</span>
+            <span className="pr-2 text-[10px] font-bold uppercase tracking-wider text-white/55">{played ? 'Result' : 'Upcoming'}</span>
           )}
           {actions.length > 0 && (
             <ActionMenu label={`Actions for ${title}`} groups={actions}
@@ -160,21 +158,21 @@ export default function MatchCard({ leagueId, match, number, sides, manage, onSh
       </div>
 
       <Link href={`/leagues/${leagueId}/matches/${match.id}`} aria-label={`Open the match centre: ${title}`}
-        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 px-3 pb-4 pt-3 after:absolute after:inset-0 after:content-[''] sm:px-4">
+        className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 px-3 pb-4 pt-2 after:absolute after:inset-0 after:content-[''] sm:px-4">
         {renderSide(sides[0])}
-        <span className="self-center pt-1">
-          <span className={cn('tm-display block -skew-x-12 rounded-md px-2 py-0.5 text-lg italic',
-            played ? 'text-white/40' : 'bg-white/10 text-(--tm-gold) ring-1 ring-white/15')}>VS</span>
-        </span>
+        <span aria-hidden="true" className={cn('tm-display self-center pb-6 pl-[0.24em] text-[13px] tracking-[0.24em]',
+          played ? 'text-white/35' : 'text-(--tm-gold)/80')}>VS</span>
         {renderSide(sides[1])}
       </Link>
 
-      <div className="mt-auto flex min-h-12 items-center gap-3 border-t border-white/10 bg-black/35 px-4 py-2 text-xs backdrop-blur-sm">
+      <div className="mt-auto flex min-h-12 items-center gap-3 border-t border-white/10 px-4 py-2.5 text-[13px]">
         <div className="min-w-0 flex-1">
           {live ? (
             <p className="font-semibold text-red-300">{scoring?.statusText || 'In progress'}</p>
           ) : played ? (
-            <p className="font-semibold">{resultText(match, sides)}</p>
+            <p className="flex items-center gap-2 font-semibold">
+              <Trophy className="size-3.5 shrink-0 text-(--tm-gold)" />{resultText(match, sides)}
+            </p>
           ) : (
             <p className="text-white/70">
               {match.matchDate ? formatFixtureDay(match.matchDate) : 'Date to be announced'}
@@ -205,15 +203,8 @@ export default function MatchCard({ leagueId, match, number, sides, manage, onSh
     const score = sideScore(match, side.id);
     return (
       <div className={cn('flex min-w-0 flex-col items-center text-center', lost && 'opacity-55')}>
-        <div className="relative">
-          <SideCrest side={side} size={52} />
-          {won && (
-            <span className="absolute -right-2 -top-2 flex size-6 items-center justify-center rounded-full bg-(--tm-gold) text-(--tm-gold-ink) shadow-lg" aria-label="Winner">
-              <Trophy className="size-3.5" />
-            </span>
-          )}
-        </div>
-        <span className={cn('mt-2 line-clamp-2 wrap-anywhere text-sm leading-tight', side.open ? 'italic text-white/60' : 'font-bold')}>
+        <SideCrest side={side} size={52} />
+        <span className={cn('mt-2 line-clamp-2 wrap-anywhere text-sm leading-tight', side.open ? 'italic text-white/60' : 'font-extrabold')}>
           {side.name}
         </span>
         {score && (

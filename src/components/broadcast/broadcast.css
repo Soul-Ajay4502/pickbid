@@ -6,6 +6,9 @@
   --tm-gold: #ffc94d;
   --tm-gold-ink: #221703;
   --tm-night: #05091c;
+  /* The match cards' solid board: near-black without the night's blue, so a
+     team's colour reads only where it is drawn (the top edge, the crest). */
+  --tm-obsidian: #0b0d13;
 }
 
 @layer components {

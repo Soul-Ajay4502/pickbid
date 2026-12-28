@@ -219,7 +219,10 @@ export function visibleRoster<T extends { isIcon?: boolean; userId?: string | nu
  * CSS size multiplied by the pixel density you need to survive. `mode` mirrors
  * Cloudinary's crop: `fill` crops to the exact box (with `g_auto`, so the crop
  * lands on the subject rather than the centre of the frame), `fit` shrinks the
- * whole image inside it, `limit` is `fit` that never upscales.
+ * whole image inside it, `limit` is `fit` that never upscales. `pad` (for
+ * logos, needs `h`) fits the image a little inside the box and fills the rest
+ * with its own edge colour, so a logo drawn on its own background fills a tile
+ * with no frame of another colour, and a transparent one keeps a margin.
  *
  * URLs that already carry a transformation are returned untouched, so this is
  * safe to call on a URL some other caller already sized, and a non-Cloudinary
@@ -227,11 +230,17 @@ export function visibleRoster<T extends { isIcon?: boolean; userId?: string | nu
  */
 export function cloudinaryImage(
   url: string,
-  { w, h, mode = 'fill' }: { w: number; h?: number; mode?: 'fill' | 'fit' | 'limit' }
+  { w, h, mode = 'fill' }: { w: number; h?: number; mode?: 'fill' | 'fit' | 'limit' | 'pad' }
 ): string {
   if (!url || !url.includes('/upload/')) return url;
   // Matches every transformation this codebase produces, old and new.
   if (/\/upload\/(f_|q_|w_|h_|c_)/.test(url)) return url;
+  if (mode === 'pad' && h) {
+    // Two steps: fit inside a box 6% in from each edge, then pad out to the full
+    // box with b_auto — the image's own border colour, or transparent.
+    const inset = (n: number) => Math.round(n * 0.88);
+    return url.replace('/upload/', `/upload/f_auto,q_auto,w_${inset(w)},h_${inset(h)},c_fit/w_${w},h_${h},c_pad,b_auto/`);
+  }
   const size = h ? `w_${w},h_${h}` : `w_${w}`;
   // Subject-aware cropping only means anything when pixels are being discarded.
   const gravity = mode === 'fill' ? ',g_auto' : '';

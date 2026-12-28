@@ -53,7 +53,12 @@ export function teamInitials(name: string): string {
   return words.slice(0, 3).map((w) => w[0]).join('').toUpperCase();
 }
 
-/** A team's badge: its uploaded logo on a light tile, else its initials in its colour. */
+/**
+ * A team's badge: its uploaded logo filling the tile, else its initials in its
+ * colour. The logo is padded square in its own edge colour (`pad`), so one on a
+ * dark background isn't framed in white; only a transparent logo shows the
+ * light tile behind it.
+ */
 export function TeamCrest({ name, color, logoUrl, size = 40, className }: {
   name: string; color: string; logoUrl?: string; size?: number; className?: string;
 }) {
@@ -62,8 +67,8 @@ export function TeamCrest({ name, color, logoUrl, size = 40, className }: {
       <span aria-hidden="true" className={cn('inline-flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-white', className)}
         style={{ width: size, height: size, boxShadow: `0 6px 18px -6px ${color}99, inset 0 0 0 1px rgb(0 0 0 / 0.06)` }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- sized by Cloudinary, like every other upload */}
-        <img src={cloudinaryImage(logoUrl, { w: size * 2, h: size * 2, mode: 'fit' })} alt=""
-          className="h-full w-full object-contain" style={{ padding: Math.max(2, Math.round(size * 0.08)) }} />
+        <img src={cloudinaryImage(logoUrl, { w: size * 2, h: size * 2, mode: 'pad' })} alt=""
+          className="h-full w-full object-contain" />
       </span>
     );
   }
