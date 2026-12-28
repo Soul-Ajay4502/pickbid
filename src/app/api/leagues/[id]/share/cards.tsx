@@ -304,44 +304,137 @@ function TrophyIcon({ size }: { size: number }) {
   );
 }
 
+/** An award title as one or two lines for the stacked headline, broken where the longer line is shortest. */
+function stackTitle(title: string): string[] {
+  const words = title.trim().split(/\s+/);
+  if (words.length < 2) return words;
+  let split = 1;
+  let longest = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const len = Math.max(words.slice(0, i).join(' ').length, words.slice(i).join(' ').length);
+    if (len < longest) { split = i; longest = len; }
+  }
+  return [words.slice(0, split).join(' '), words.slice(split).join(' ')];
+}
+
+/** An award with no team is set on a neutral indigo rather than gold, which would swallow the gold headline. */
+const AWARD_NEUTRAL = '#3a3cb0';
+const AWARD_INK = '#10123d';
+
 export async function renderAward(a: AwardShare, format: ShareFormat, cacheControl: string) {
   const story = format === 'story';
-  const portrait = story ? 640 : 460;
+  const { height } = SHARE_FORMATS[format];
+  const side = story ? 84 : 64;
+  const bottom = story ? 170 : 136;
+
+  const lines = stackTitle(a.title);
+  const titleSize = fit(lines.reduce((x, y) => (y.length > x.length ? y : x)), story ? 230 : 170, story ? 8 : 10);
+  const nameSize = fit(a.recipient, story ? 104 : 84, story ? 17 : 20);
+  // A team award names the team in the bar already; a player's shows the team beneath
+  const showTeam = a.team !== null && a.team.name !== a.recipient;
+  const bar = { minHeight: story ? 150 : 120, pad: story ? 22 : 16, gap: story ? 40 : 28 };
+  const teamRow = { size: story ? 66 : 56, gap: story ? 36 : 24 };
+  const detailsRow = { size: story ? 34 : 30, gap: story ? 20 : 14 };
+
+  // The panel runs down into the headline's first line however tall the text below it is,
+  // so a one-line title or a team award with no team row doesn't leave a gap between them
+  const lineHeight = titleSize * 0.82;
+  const textBlock = lines.length * lineHeight
+    + bar.gap + Math.max(bar.minHeight, nameSize + bar.pad * 2)
+    + (showTeam ? teamRow.gap + teamRow.size : 0)
+    + (a.details ? detailsRow.gap + detailsRow.size * 1.25 : 0);
+  const panelTop = story ? 200 : 136;
+  const panel = {
+    top: panelTop, left: story ? 240 : 300, w: story ? 724 : 680, offset: story ? 32 : 26,
+    h: Math.round(Math.max(story ? 720 : 480, height - bottom - textBlock + lineHeight * 0.75 - panelTop)),
+  };
+
   const [photo, logo] = await Promise.all([
-    loadImage(a.photo, portrait, portrait),
-    a.photo ? Promise.resolve(null) : loadImage(a.team?.logoUrl || null, 400, 400, 'fit'),
+    loadImage(a.photo, panel.w, panel.h),
+    loadImage(a.team?.logoUrl || null, 400, 400, 'fit'),
   ]);
-  const accent = a.team?.colorHex ?? GOLD;
+
+  const accent = a.team?.colorHex ?? AWARD_NEUTRAL;
+  // A pale team colour (yellow, white) under white type turns muddy when dimmed, so it
+  // becomes a glow on the night ground instead of the ground itself
+  const pale = inkOn(accent) !== '#ffffff';
+  const ghost = (a.team?.name ?? a.leagueName).toUpperCase();
+  // The faint vertical name stays beside the panel, above the headline that crosses its foot
+  const ghostRoom = panel.h - lineHeight;
+  const ghostSize = Math.min(fit(ghost, story ? 300 : 240, 8), Math.round(ghostRoom / (ghost.length * 0.5)));
+  const ghostCentreY = panel.top + ghostRoom / 2;
+
   return respond(
-    <Frame leagueName={a.leagueName} tag="AWARD" tagColor="#b8860b" footer="Honours board" glow={accent}>
-      <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundImage: `radial-gradient(ellipse at 50% 30%, rgba(255,201,77,0.28), transparent 60%)` }} />
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', position: 'absolute', left: 64, right: 64, top: 150, bottom: 160 }}>
-        <TrophyIcon size={story ? 120 : 84} />
-        <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: fit(a.title, story ? 120 : 96, 14), lineHeight: 0.95, color: GOLD, textAlign: 'center', justifyContent: 'center', marginTop: 24, textTransform: 'uppercase' }}>
-          {a.title}
+    <div style={{ display: 'flex', width: '100%', height: '100%', position: 'relative', overflow: 'hidden', background: pale ? AWARD_INK : accent, color: '#ffffff', fontFamily: BODY }}>
+      {pale ? (
+        <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundImage: `radial-gradient(ellipse at 20% 10%, ${accent}66, transparent 65%)` }} />
+      ) : (
+        <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundImage: `linear-gradient(160deg, rgba(5,9,28,0) 0%, rgba(5,9,28,0.45) 45%, ${NIGHT} 100%)` }} />
+      )}
+      <div style={{ display: 'flex', position: 'absolute', top: -300, left: 520, width: 260, height: height + 800, background: 'rgba(255,255,255,0.07)', transform: 'rotate(24deg)' }} />
+      <div style={{ display: 'flex', position: 'absolute', top: -300, left: 840, width: 90, height: height + 800, background: 'rgba(255,201,77,0.18)', transform: 'rotate(24deg)' }} />
+      <div style={{
+        display: 'flex', position: 'absolute', left: 140 - height / 2, top: ghostCentreY - ghostSize / 2, width: height, height: ghostSize,
+        justifyContent: 'center', fontFamily: DISPLAY, fontSize: ghostSize, lineHeight: 1, whiteSpace: 'nowrap', color: 'rgba(255,255,255,0.07)', transform: 'rotate(-90deg)',
+      }}>
+        {ghost}
+      </div>
+
+      {/* Offset up and right, never down: the headline crosses the panel's foot and would vanish on gold */}
+      <div style={{ display: 'flex', position: 'absolute', top: panel.top - panel.offset, left: panel.left + panel.offset, width: panel.w, height: panel.h, borderRadius: 26, background: GOLD }} />
+      <div style={{ display: 'flex', position: 'absolute', top: panel.top, left: panel.left, width: panel.w, height: panel.h, borderRadius: 26, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', background: `linear-gradient(160deg, ${accent} 0%, ${accent} 55%, ${AWARD_INK} 100%)`, boxShadow: '0 40px 90px -30px rgba(0,0,0,0.7)' }}>
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={photo} width={panel.w} height={panel.h} style={{ objectFit: 'cover' }} alt="" />
+        ) : logo ? (
+          <div style={{ display: 'flex', width: panel.w * 0.6, height: panel.w * 0.6, borderRadius: 36, background: '#ffffff', alignItems: 'center', justifyContent: 'center' }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={logo} width={panel.w * 0.5} height={panel.w * 0.5} style={{ objectFit: 'contain' }} alt="" />
+          </div>
+        ) : a.team ? (
+          <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: panel.w * 0.42, color: inkOn(accent) }}>{teamInitials(a.team.name)}</div>
+        ) : (
+          <TrophyIcon size={panel.w * 0.5} />
+        )}
+        <div style={{ display: 'flex', position: 'absolute', left: 0, right: 0, bottom: 0, height: panel.h * 0.4, backgroundImage: 'linear-gradient(to bottom, rgba(16,18,61,0), rgba(16,18,61,0.8))' }} />
+      </div>
+
+      <div style={{ display: 'flex', position: 'absolute', top: story ? 76 : 56, left: side, right: side, justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', maxWidth: 720, fontSize: 28, fontWeight: 700, letterSpacing: 5, textTransform: 'uppercase' }}>{a.leagueName}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 22, fontWeight: 700, letterSpacing: 5, color: GOLD }}>
+          <TrophyIcon size={30} />
+          HONOURS
         </div>
-        <div style={{ display: 'flex', marginTop: story ? 56 : 36 }}>
-          {photo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={photo} width={portrait} height={portrait} alt=""
-              style={{ borderRadius: portrait / 2, objectFit: 'cover', border: `10px solid ${GOLD}`, boxShadow: `0 30px 80px -20px ${accent}` }} />
-          ) : a.team ? (
-            <Crest team={a.team} logo={logo} size={story ? 360 : 260} />
-          ) : null}
+      </div>
+
+      {/* Anchored at the foot, so however many lines the headline and name take, it grows up over the panel and never into the footer */}
+      <div style={{ display: 'flex', flexDirection: 'column', position: 'absolute', left: 0, right: 0, bottom }}>
+        <div style={{ display: 'flex', flexDirection: 'column', paddingLeft: side, paddingRight: side }}>
+          {lines.map((line, i) => (
+            <div key={i} style={{ display: 'flex', fontFamily: DISPLAY, fontSize: titleSize, lineHeight: 0.82, color: i === 0 ? GOLD : '#ffffff', textTransform: 'uppercase', textShadow: '0 12px 40px rgba(0,0,0,0.45)' }}>
+              {line}
+            </div>
+          ))}
         </div>
-        <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: fit(a.recipient, story ? 112 : 92, 15), lineHeight: 0.95, textAlign: 'center', justifyContent: 'center', marginTop: story ? 48 : 32, textTransform: 'uppercase' }}>
-          {a.recipient}
+        <div style={{ display: 'flex', alignItems: 'center', width: story ? 940 : 900, minHeight: bar.minHeight, marginTop: bar.gap, padding: `${bar.pad}px 48px ${bar.pad}px ${side}px`, background: '#ffffff', color: AWARD_INK, borderRadius: '0 20px 20px 0' }}>
+          <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: nameSize, lineHeight: 1, textTransform: 'uppercase' }}>{a.recipient}</div>
         </div>
-        {a.photo && a.team && (
-          <div style={{ display: 'flex', marginTop: 20, padding: '10px 20px', borderRadius: 10, background: a.team.colorHex, color: inkOn(a.team.colorHex), fontSize: 26, fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase' }}>
-            {a.team.name}
+        {showTeam && a.team && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 18, marginTop: teamRow.gap, paddingLeft: side, paddingRight: side }}>
+            <Crest team={a.team} logo={logo} size={teamRow.size} />
+            <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: fit(a.team.name, story ? 52 : 44, 22), letterSpacing: 2, textTransform: 'uppercase' }}>{a.team.name}</div>
           </div>
         )}
         {a.details && (
-          <div style={{ display: 'flex', fontSize: 34, fontWeight: 500, color: MUTED, marginTop: 24, textAlign: 'center', justifyContent: 'center' }}>{a.details}</div>
+          <div style={{ display: 'flex', fontSize: detailsRow.size, fontWeight: 500, color: 'rgba(255,255,255,0.82)', marginTop: detailsRow.gap, paddingLeft: side, paddingRight: side }}>{a.details}</div>
         )}
       </div>
-    </Frame>,
+
+      <div style={{ display: 'flex', position: 'absolute', left: side, right: side, bottom: story ? 76 : 52, justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', fontSize: 26, color: 'rgba(255,255,255,0.75)' }}>{SITE_HOST}</div>
+        <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: 42, letterSpacing: 4 }}>PICKBID</div>
+      </div>
+    </div>,
     format,
     cacheControl,
   );
