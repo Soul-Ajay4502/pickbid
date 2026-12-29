@@ -138,9 +138,16 @@ card is not held to it either.
 
 **A card's auction result is the organizers' to write, even though the card is
 not.** The player PUT answers to the anonymous `creatorToken` for a card's own
-details, but `teamId`, `soldPrice`, `isUnsold` and `isIcon` are dropped unless
-the caller can manage the league — add any new auction field to
-`AUCTION_FIELDS` in that handler. The same PUT serves the live sale and the
+details, but `teamId`, `soldPrice`, `isUnsold`, `isIcon` and `preAssignedRole` are
+dropped unless the caller can manage the league — add any new auction field to
+`AUCTION_FIELDS` in that handler. `isIcon` marks every *pre-assigned* player
+(on a team before the auction), and `preAssignedRole` only labels one: null for
+an icon, `OWNER_ROLE` for an owner who also plays, or a custom role the
+organizer typed (24 characters at most). The PUT normalizes it with
+`normalizePreAssignedRole`, refuses it on a player who isn't pre-assigned and
+clears it with `isIcon`; every pool and reset rule reads `isIcon` alone, so
+never test the role in one — show it through `preAssignedLabel` (utils.ts).
+The same PUT serves the live sale and the
 post-auction corrections on the team page, so both go through
 `assignPlayerToTeam`'s squad-size and purse checks; it WhatsApps the player only
 when their team actually changes, so a price correction never re-announces a sale.

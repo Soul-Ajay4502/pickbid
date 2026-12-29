@@ -43,8 +43,9 @@ shared with a single link. It runs in any modern browser with no app install.
   whole list in one go. Photos follow in bulk: drop a folder of images and each
   is matched to its player by file name. A card that looks like someone already
   in the league (same phone or name) is flagged before it is added.
-- **Live auctions** — run a real-time auction with team budgets, icon players
-  and bidding, mirrored to a public spectator screen as it happens. Organizers
+- **Live auctions** — run a real-time auction with team budgets, players
+  pre-assigned to their teams before it (icons, owners who also play, or a role
+  the organizer names), and bidding, mirrored to a public spectator screen as it happens. Organizers
   can set league-wide minimum and maximum squad sizes: purse reserves cover only
   the minimum, and spare purse can buy extra players up to the maximum. These
   leagues select match players from their own extended team squads, not outsiders.

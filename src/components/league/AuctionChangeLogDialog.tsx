@@ -13,7 +13,8 @@ function describe(c: AuctionChange): string {
   switch (c.action) {
     case 'sold': return `sold to ${c.toTeamName} for ${price(c.toPrice)}`;
     case 'added': return `added to ${c.toTeamName} at ${price(c.toPrice)}`;
-    case 'icon': return `made an icon player of ${c.toTeamName}`;
+    case 'icon': return `pre-assigned to ${c.toTeamName}`;
+    case 'owner': return `made an owner-player of ${c.toTeamName}`;
     case 'moved': return `moved from ${c.fromTeamName} to ${c.toTeamName} (${price(c.fromPrice)} → ${price(c.toPrice)})`;
     case 'removed': return `removed from ${c.fromTeamName} (was ${price(c.fromPrice)})`;
     case 'price': return `price changed from ${price(c.fromPrice)} to ${price(c.toPrice)} · ${c.toTeamName}`;

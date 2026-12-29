@@ -17,7 +17,7 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ArrowRight, Gavel, Users, Trophy, CalendarDays, Handshake, ShieldCheck } from 'lucide-react';
 import LiveAuctionBanner from '@/components/league/LiveAuctionBanner';
-import { formatINR } from '@/lib/utils';
+import { formatINR, preAssignedLabel } from '@/lib/utils';
 import { tournamentPath } from '@/lib/tournament';
 import { formatNrr } from '@/lib/standings';
 import { SITE_NAME } from '@/lib/seo';
@@ -452,7 +452,7 @@ export default function PublicLeagueView({ league }: { league: PublicLeagueView 
                             {player.name}
                             {player.isIcon ? (
                               <span className="ml-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-500">
-                                Icon
+                                {preAssignedLabel(player)}
                               </span>
                             ) : null}
                           </p>

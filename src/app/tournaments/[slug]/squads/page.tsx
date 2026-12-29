@@ -82,7 +82,7 @@ export default async function SquadsPage({ params }: Params) {
               {team.players.length > 0 ? (
                 <ul className="divide-y divide-border/60 px-4">
                   {team.players.map((p) => (
-                    <SquadRow key={p.id} name={p.name} photo={p.photo} role={p.role} price={p.soldPrice} isIcon={p.isIcon} extra={statLine(p.id)} />
+                    <SquadRow key={p.id} name={p.name} photo={p.photo} role={p.role} price={p.soldPrice} isIcon={p.isIcon} preAssignedRole={p.preAssignedRole} extra={statLine(p.id)} />
                   ))}
                 </ul>
               ) : (

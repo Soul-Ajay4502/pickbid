@@ -774,7 +774,8 @@ function describe(c: AdminActivityRow): ReactNode {
     case 'added': return <>added to <b className="font-semibold">{c.toTeamName}</b>{c.toPrice ? ` for ${price(c.toPrice)}` : ''}</>;
     case 'removed': return <>removed from {c.fromTeamName}</>;
     case 'cleared': return <>unsold flag cleared</>;
-    case 'icon': return <>made icon player of <b className="font-semibold">{c.toTeamName}</b></>;
+    case 'icon': return <>pre-assigned to <b className="font-semibold">{c.toTeamName}</b></>;
+    case 'owner': return <>made owner-player of <b className="font-semibold">{c.toTeamName}</b></>;
     case 'reset': return <>whole auction reset</>;
     default: return c.action;
   }

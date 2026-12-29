@@ -10,7 +10,7 @@ import { loadFont } from '@/lib/googleFonts';
 import { fetchImageDataUri } from '@/lib/remoteImage';
 import { SITE_HOST } from '@/lib/seo';
 import { SHARE_FORMATS, type ShareFormat } from '@/lib/shareImage';
-import { cloudinaryImage } from '@/lib/utils';
+import { OWNER_ROLE, cloudinaryImage } from '@/lib/utils';
 import { inkOn } from '@/components/broadcast/inkOn';
 import { teamInitials } from '@/components/tournament/HubUi';
 
@@ -115,8 +115,15 @@ export interface SoldShare {
   role: string;
   photo: string;
   team: ShareTeam;
-  /** Null for an icon pick, who joins without a bid. */
+  /** Null for a pre-assigned pick, who joins without a bid. */
   price: number | null;
+  /** The pick's role when there is no price: null for an icon. */
+  preAssignedRole: string | null;
+}
+
+/** The stamp across a pick without a bid: ICON PLAYER, OWNER PLAYER, or the custom role. */
+function pickStamp(role: string | null): string {
+  return (role === null ? 'Icon player' : role === OWNER_ROLE ? 'Owner player' : role).toUpperCase();
 }
 
 export async function renderSold(s: SoldShare, format: ShareFormat, cacheControl: string) {
@@ -137,8 +144,8 @@ export async function renderSold(s: SoldShare, format: ShareFormat, cacheControl
       <div style={{ display: 'flex', position: 'absolute', top: 0, left: 0, width: 1080, height: photoH + 2, backgroundImage: `linear-gradient(to bottom, rgba(5,9,28,0.6) 0%, rgba(5,9,28,0) 18%, rgba(5,9,28,0) 52%, ${NIGHT} 100%)` }} />
 
       <div style={{ display: 'flex', flexDirection: 'column', position: 'absolute', left: 64, right: 64, bottom: 170 }}>
-        <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: s.price === null ? 150 : 250, lineHeight: 0.9, color: GOLD, transform: 'rotate(-4deg)', marginBottom: 24 }}>
-          {s.price === null ? 'ICON PLAYER' : 'SOLD'}
+        <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: s.price === null ? fit(pickStamp(s.preAssignedRole), 150, 12) : 250, lineHeight: 0.9, color: GOLD, transform: 'rotate(-4deg)', marginBottom: 24 }}>
+          {s.price === null ? pickStamp(s.preAssignedRole) : 'SOLD'}
         </div>
         <div style={{ display: 'flex', fontFamily: DISPLAY, fontSize: fit(s.name, 116, 16), lineHeight: 0.95, textTransform: 'uppercase' }}>{s.name}</div>
         <div style={{ display: 'flex', fontSize: 32, fontWeight: 500, color: MUTED, marginTop: 14 }}>{s.role}</div>
@@ -223,7 +230,8 @@ export interface TeamShare {
   leagueName: string;
   team: ShareTeam;
   /** Icons first, then by price. */
-  squad: { name: string; price: number | null; isIcon: boolean }[];
+  /** `tag` marks a pre-assigned player: ICON, OWNER or their custom role. */
+  squad: { name: string; price: number | null; tag: string | null }[];
   leadPhoto: string | null;
   /** "2nd in the table · 4 played", or null before the team has a result. */
   standing: string | null;
@@ -266,8 +274,8 @@ export async function renderTeam(t: TeamShare, format: ShareFormat, cacheControl
         <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: 40, rowGap: 16 }}>
           {shown.map((p, i) => (
             <div key={i} style={{ display: 'flex', width: 456, justifyContent: 'space-between', gap: 16, fontSize: 32 }}>
-              <div style={{ display: 'flex', fontWeight: 700, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: p.isIcon || p.price ? 300 : 456 }}>{p.name}</div>
-              {p.isIcon ? <div style={{ display: 'flex', color: GOLD, fontWeight: 700 }}>ICON</div>
+              <div style={{ display: 'flex', fontWeight: 700, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', maxWidth: p.tag || p.price ? 300 : 456 }}>{p.name}</div>
+              {p.tag ? <div style={{ display: 'flex', color: GOLD, fontWeight: 700, fontSize: 24, maxWidth: 140, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>{p.tag}</div>
                 : p.price ? <div style={{ display: 'flex', color: MUTED }}>{rupees(p.price)}</div> : null}
             </div>
           ))}

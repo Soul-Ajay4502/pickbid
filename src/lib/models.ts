@@ -191,6 +191,8 @@ export class PlayerModel extends Model<
   declare soldPrice: CreationOptional<number | null>;
   declare isUnsold: CreationOptional<boolean>;
   declare isIcon: CreationOptional<boolean>;
+  /** What a pre-assigned (`isIcon`) player is: null for an icon, 'Owner', or a custom role. */
+  declare preAssignedRole: CreationOptional<string | null>;
   // Stats
   declare statsMatches: CreationOptional<number | null>;
   declare statsRuns: CreationOptional<number | null>;
@@ -220,6 +222,7 @@ PlayerModel.init(
     soldPrice:      { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     isUnsold:       { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     isIcon:         { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    preAssignedRole:{ type: DataTypes.STRING(24), allowNull: true, defaultValue: null },
     statsMatches:   { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     statsRuns:      { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },
     statsWickets:   { type: DataTypes.INTEGER, allowNull: true,  defaultValue: null },

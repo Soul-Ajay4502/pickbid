@@ -12,7 +12,7 @@ import { isAdmin } from '@/lib/adminAuth';
 import { auth } from '@/auth';
 import { logActivity } from '@/lib/activityLog';
 import { AUCTION_CHANGE_SOURCES, type AuctionChangeAction, type AuctionChangeSource, type League, type Player } from '@/lib/types';
-import { formatINR, stripOrganizerFields } from '@/lib/utils';
+import { PRE_ASSIGNED_ROLE_MAX, formatINR, normalizePreAssignedRole, stripOrganizerFields } from '@/lib/utils';
 
 /**
  * Who the caller is, relative to one player card. Resolved once per request
@@ -69,12 +69,12 @@ const canEditCard = (a: CardAccess) => a.isCardOwner || a.isOrganizer;
 
 const UPDATABLE_FIELDS = [
   'name', 'photo', 'battingType', 'bowlingType', 'role', 'isWicketKeeper', 'contactNumber', 'paymentProofUrl',
-  'teamId', 'soldPrice', 'isUnsold', 'isIcon',
+  'teamId', 'soldPrice', 'isUnsold', 'isIcon', 'preAssignedRole',
   'statsMatches', 'statsRuns', 'statsWickets', 'statsAverage', 'statsSR',
 ] as const;
 
 /** The subset of the above that records an auction result — organizers only. */
-const AUCTION_FIELDS = ['teamId', 'soldPrice', 'isUnsold', 'isIcon'] as const;
+const AUCTION_FIELDS = ['teamId', 'soldPrice', 'isUnsold', 'isIcon', 'preAssignedRole'] as const;
 
 export async function GET(
   request: NextRequest,
@@ -143,6 +143,22 @@ export async function PUT(
     if (fieldsError) {
       return NextResponse.json({ error: fieldsError }, { status: 400 });
     }
+    if ('isIcon' in patch && typeof patch.isIcon !== 'boolean') {
+      return NextResponse.json({ error: 'Invalid player details' }, { status: 400 });
+    }
+    // A role labels a pre-assigned player; `isIcon` is what keeps them out of
+    // the pool and on their team through a reset, so a role never stands alone
+    if ('preAssignedRole' in patch) {
+      const raw = patch.preAssignedRole;
+      if (raw != null && (typeof raw !== 'string' || raw.trim().length > PRE_ASSIGNED_ROLE_MAX)) {
+        return NextResponse.json({ error: `A role can be at most ${PRE_ASSIGNED_ROLE_MAX} characters` }, { status: 400 });
+      }
+      patch.preAssignedRole = normalizePreAssignedRole(raw);
+      if (patch.preAssignedRole !== null && !(patch.isIcon ?? player.isIcon)) {
+        return NextResponse.json({ error: 'Only a pre-assigned player can have a role' }, { status: 400 });
+      }
+    }
+    if (patch.isIcon === false) patch.preAssignedRole = null;
 
     let updated: Player | null;
     let isSale = false;

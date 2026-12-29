@@ -6,7 +6,7 @@ import { inkOn } from '@/components/broadcast/inkOn';
 import { initials } from '@/components/chat/format';
 import { auctionLimits } from '@/lib/auctionRules';
 import type { Player, Team } from '@/lib/types';
-import { cloudinaryImage, cn, formatINR } from '@/lib/utils';
+import { cloudinaryImage, cn, formatINR, sharedPreAssignedKind } from '@/lib/utils';
 
 /** One team's header, washed in its colour: who they are, and their purse and squad in numbers. */
 export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, showTotals, leagueName, conductedBy, backHref, actions, onEditBadge }: {
@@ -30,6 +30,8 @@ export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, s
     minPlayers: team.minPlayers, maxPlayers: team.maxPlayers, basePrice,
   });
   const icons = squad.filter(p => p.isIcon).length;
+  const shared = sharedPreAssignedKind(squad.filter(p => p.isIcon));
+  const iconsLabel = shared === 'owner' ? 'Owner players' : shared === 'icon' || icons === 0 ? 'Icon players' : 'Pre-assigned';
   const squadPct = team.maxPlayers > 0 ? Math.min(100, (squad.length / team.maxPlayers) * 100) : 0;
   const spentPct = team.budget > 0 ? Math.min(100, (spent / team.budget) * 100) : 0;
 
@@ -87,7 +89,7 @@ export default function TeamHero({ team, squad, spent, basePrice, auctionOpen, s
             <Stat label="Purse left"
               value={<span className={cn(limits.balance < 0 && 'text-destructive')}>{formatINR(limits.balance)}</span>}
               of={auctionOpen && limits.slotsLeft > 0 ? `highest bid ${formatINR(limits.maxBid)}` : undefined} />
-            <Stat label="Icon players" value={icons} />
+            <Stat label={iconsLabel} value={icons} />
           </section>
         )}
       </div>

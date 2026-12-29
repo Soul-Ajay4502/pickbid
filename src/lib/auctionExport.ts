@@ -10,6 +10,7 @@
 
 import { buildWorkbook, type SheetCell, type SheetSpec } from './sheetWriter';
 import type { Player, Team } from './types';
+import { preAssignedLabel } from './utils';
 
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
@@ -35,7 +36,7 @@ export function auctionResultSheets(teams: Team[], players: Player[]): SheetSpec
         p.role + (p.isWicketKeeper && p.role !== 'Wicket-Keeper Batter' ? ' (WK)' : ''),
         p.battingType,
         p.bowlingType,
-        p.isIcon ? 'Icon' : 'Auction',
+        preAssignedLabel(p) ?? 'Auction',
         p.soldPrice ?? 0,
       ]);
     }

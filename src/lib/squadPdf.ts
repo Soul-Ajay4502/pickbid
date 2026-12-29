@@ -1,7 +1,7 @@
 'use client';
 
 import type { Player, Team, TeamOfficial } from '@/lib/types';
-import { cloudinaryImage } from '@/lib/utils';
+import { cloudinaryImage, preAssignedLabel, sharedPreAssignedKind } from '@/lib/utils';
 import { fitPdfText } from '@/lib/pdfText';
 
 interface LeagueInfo {
@@ -26,6 +26,18 @@ function safeFileName(name: string): string {
 
 function batShort(t: Player['battingType']): string {
   return t === 'Right-Hand Bat' ? 'RHB' : 'LHB';
+}
+
+/** A pre-assigned player's role, upper-cased and cut to fit a tile chip or the roster's price column. */
+function preAssignedTag(p: Player): string {
+  const tag = (preAssignedLabel(p) ?? 'Icon').toUpperCase();
+  return tag.length > 14 ? `${tag.slice(0, 13)}…` : tag;
+}
+
+/** What a squad's pre-assigned players are called together. */
+function preAssignedGroup(players: Player[]): 'ICON' | 'OWNER' | 'PRE-ASSIGNED' {
+  const shared = sharedPreAssignedKind(players);
+  return shared === 'icon' ? 'ICON' : shared === 'owner' ? 'OWNER' : 'PRE-ASSIGNED';
 }
 
 function loadImage(url: string, signal?: AbortSignal): Promise<HTMLImageElement> {
@@ -124,7 +136,7 @@ export async function downloadTeamwiseRoster(league: LeagueInfo, teams: Team[], 
     if (p.isIcon) {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(217, 119, 6);
-      doc.text('ICON', pageW - margin - 2, y, { align: 'right' });
+      doc.text(preAssignedTag(p), pageW - margin - 2, y, { align: 'right' });
     } else if (p.soldPrice) {
       doc.setFont('helvetica', 'bold');
       doc.setTextColor(...rgb);
@@ -380,6 +392,8 @@ interface Tile {
   skill?: string;
   accent: RGB;
   kind: 'official' | 'icon' | 'player';
+  /** A pre-assigned player's chip: ICON, OWNER or their custom role. */
+  tag?: string;
   wk?: boolean;
   portrait: Portrait;
 }
@@ -474,10 +488,14 @@ export async function renderSquadPosters(
     posterText(fitText(team.name.toUpperCase(), GRID_W, 30, 16), GRID_X, 30);
 
     // Squad meta — same order as the sections below
-    const iconCount = squad.filter((p) => p.isIcon).length;
+    const preAssigned = squad.filter((p) => p.isIcon);
+    const iconCount = preAssigned.length;
     const metaParts: string[] = [];
     if (officialCount > 0) metaParts.push(`${officialCount} OFFICIAL${officialCount !== 1 ? 'S' : ''}`);
-    if (iconCount > 0) metaParts.push(`${iconCount} ICON${iconCount !== 1 ? 'S' : ''}`);
+    if (iconCount > 0) {
+      const group = preAssignedGroup(preAssigned);
+      metaParts.push(group === 'PRE-ASSIGNED' ? `${iconCount} PRE-ASSIGNED` : `${iconCount} ${group}${iconCount !== 1 ? 'S' : ''}`);
+    }
     metaParts.push(`${squad.length} PLAYER${squad.length !== 1 ? 'S' : ''}`);
     ctx.fillStyle = css(TEXT_GRAY);
     setFont(8.5, 'normal');
@@ -593,7 +611,7 @@ export async function renderSquadPosters(
     posterText(fitText(t.name, maxW, 10.5 * k, 5.5), cx, baseY, { align: 'center' });
 
     const inset = 2 * k;
-    if (icon) drawChip('ICON', x + inset, y + inset, k, GOLD, false, true);
+    if (icon) drawChip(t.tag ?? 'ICON', x + inset, y + inset, k, GOLD, false, t.tag === 'ICON');
     if (t.wk) drawChip('WK', x + w - inset, y + inset, k, t.accent, true);
   }
 
@@ -664,7 +682,9 @@ export async function renderSquadPosters(
         continue;
       }
 
+      // Every pre-assigned player shares the gold section; each tile's chip names its role
       const icons = squad.filter((p) => p.isIcon);
+      const iconLabel = `${preAssignedGroup(icons)} PLAYERS`;
       const others = squad.filter((p) => !p.isIcon);
 
       // Pre-render portraits in parallel — photo fetch is the slow part
@@ -680,6 +700,7 @@ export async function renderSquadPosters(
         skill: p.bowlingType === 'N/A' ? batShort(p.battingType) : `${batShort(p.battingType)} · ${p.bowlingType}`,
         accent,
         kind,
+        tag: p.isIcon ? preAssignedTag(p) : undefined,
         wk: p.isWicketKeeper,
         portrait,
       });
@@ -692,7 +713,7 @@ export async function renderSquadPosters(
             name: o.name, role: o.role || 'Official', accent: SILVER, kind: 'official', portrait: officialPortraits[i],
           })),
         },
-        { label: 'ICON PLAYERS', color: GOLD, tiles: icons.map((p, i) => playerTile(p, 'icon', GOLD, iconPortraits[i])) },
+        { label: iconLabel, color: GOLD, tiles: icons.map((p, i) => playerTile(p, 'icon', GOLD, iconPortraits[i])) },
         { label: 'PLAYERS', color: rgb, tiles: others.map((p, i) => playerTile(p, 'player', rgb, otherPortraits[i])) },
       ].filter((sec) => sec.tiles.length > 0);
 

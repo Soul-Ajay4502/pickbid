@@ -63,6 +63,7 @@ function toCard(p: PublicPlayer, team: HubTeam, leagueId: string): Player {
     teamId: team.id,
     soldPrice: p.soldPrice,
     isIcon: p.isIcon,
+    preAssignedRole: p.preAssignedRole,
     iconOfTeam: p.isIcon ? { id: team.id, name: team.name, colorHex: team.colorHex } : null,
     statsMatches: p.statsMatches,
     statsRuns: p.statsRuns,
@@ -159,7 +160,7 @@ export default async function TeamPage({ params }: Params) {
                   </div>
                   <p className="mt-2.5 text-center text-xs">
                     {p.soldPrice ? <span className="tm-display inline-block -skew-x-6 rounded-sm bg-(--tm-gold) px-2.5 py-1 text-base tabular-nums text-(--tm-gold-ink)">{formatINR(p.soldPrice)}</span>
-                      : p.isIcon ? <span className="inline-block rounded-sm bg-(--tm-gold) px-2 py-1 text-[10px] font-black uppercase tracking-wider text-(--tm-gold-ink)">Icon player</span> : null}
+                      : p.isIcon ? <span className="inline-block rounded-sm bg-(--tm-gold) px-2 py-1 text-[10px] font-black uppercase tracking-wider text-(--tm-gold-ink)">{p.preAssignedRole ?? 'Icon player'}</span> : null}
                     {line ? <span className="block text-muted-foreground">{line}</span> : null}
                   </p>
                 </li>

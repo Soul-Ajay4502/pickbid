@@ -205,6 +205,13 @@ export interface Player {
   isUnsold?: boolean;
   /** Star player pre-assigned to a team before the auction */
   isIcon?: boolean;
+  /**
+   * What a pre-assigned player is: null for a plain icon, `OWNER_ROLE` for an
+   * owner who also plays, or a role the organizer typed ("Captain"). Only ever
+   * set while `isIcon` is, which stays the one flag every pool and reset rule
+   * reads; this changes the label alone (`preAssignedLabel`).
+   */
+  preAssignedRole?: string | null;
   /** When this player is an icon, the team they're pre-assigned to (derived on the API). Null otherwise. */
   iconOfTeam?: { id: string; name: string; colorHex: string } | null;
   // Stats
@@ -384,7 +391,8 @@ export type AuctionChangeAction =
   | 'added'     // put in a team outside the auction
   | 'removed'   // taken out of a team
   | 'cleared'   // an unsold flag taken off again
-  | 'icon'      // pre-assigned as an icon player
+  | 'icon'      // pre-assigned before the auction, in any role
+  | 'owner'     // pre-assigned as an owner — no longer written; kept so early rows still read
   | 'reset';    // the whole auction reset
 
 /** Which screen a change was made from. */
@@ -538,6 +546,7 @@ export interface ProfileSeason {
   teamColorHex: string | null;
   soldPrice: number | null;
   isIcon: boolean;
+  preAssignedRole: string | null;
   isUnsold: boolean;
 }
 
@@ -732,7 +741,8 @@ export interface PublicPlayer {
   bowlingType: Player['bowlingType'];
   isWicketKeeper: boolean;
   isIcon: boolean;
-  /** The team the player is in — bought or pre-assigned as an icon. */
+  preAssignedRole: string | null;
+  /** The team the player is in — bought or pre-assigned before the auction. */
   teamId: string | null;
   /** Winning bid, when this player was sold. */
   soldPrice: number | null;

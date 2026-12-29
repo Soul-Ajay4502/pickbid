@@ -1,9 +1,10 @@
 'use client';
 
-import { Copy, Pencil, Star } from 'lucide-react';
+import { Copy, Pencil } from 'lucide-react';
+import PreAssignedIcon from '@/components/teams/PreAssignedIcon';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import type { Player } from '@/lib/types';
-import { cn, formatINR } from '@/lib/utils';
+import { cn, formatINR, preAssignedLabel } from '@/lib/utils';
 
 /** One squad member. Needs `--team` set by an ancestor. */
 export default function SquadPlayerCard({ player, phone, onOpen, onEditPrice, onCopyPhone }: {
@@ -15,7 +16,7 @@ export default function SquadPlayerCard({ player, phone, onOpen, onEditPrice, on
   onEditPrice?: () => void;
   onCopyPhone: () => void;
 }) {
-  // A pre-assigned icon has no price, which is not the same as costing ₹0
+  // A pre-assigned player has no price, which is not the same as costing ₹0
   const unpriced = player.isIcon && !player.soldPrice;
   const price = unpriced ? 'Set price' : formatINR(player.soldPrice ?? 0);
   const chip = cn('tm-display inline-flex h-8 items-center gap-1.5 rounded-md px-2 text-lg tabular-nums',
@@ -34,7 +35,7 @@ export default function SquadPlayerCard({ player, phone, onOpen, onEditPrice, on
           <div className="flex flex-wrap items-start justify-between gap-1.5">
             {player.isIcon ? (
               <span className="tm-display inline-flex h-8 items-center gap-1 rounded-md bg-white px-2 text-sm text-black">
-                <Star className="size-3.5 fill-current" />Icon
+                <PreAssignedIcon role={player.preAssignedRole} className="size-3.5 shrink-0" /><span className="truncate">{preAssignedLabel(player)}</span>
               </span>
             ) : <span />}
             {onEditPrice ? (

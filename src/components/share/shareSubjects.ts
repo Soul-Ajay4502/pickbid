@@ -4,7 +4,7 @@
 import { SITE_URL } from '@/lib/seo';
 import type { ShareSubject } from '@/lib/shareImage';
 import type { LeagueAward, Player, Team } from '@/lib/types';
-import { formatINR } from '@/lib/utils';
+import { formatINR, preAssignedLabel } from '@/lib/utils';
 
 export interface ShareProps {
   leagueId: string;
@@ -25,9 +25,11 @@ export function saleShare(leagueId: string, leagueName: string, player: Player, 
     leagueId,
     subject: { kind: 'sold', playerId: player.id },
     version: [player.teamId, player.soldPrice ?? 0, player.name, player.photo.length].join('.'),
-    title: icon ? 'Share this icon pick' : 'Share this sale',
+    title: icon ? `Share this ${preAssignedLabel(player)?.toLowerCase()} pick` : 'Share this sale',
     text: icon
-      ? `${player.name} is ${teamName}’s icon pick at ${leagueName} 🏏`
+      ? player.preAssignedRole
+        ? `${player.name} joins ${teamName} as ${player.preAssignedRole} at ${leagueName} 🏏`
+        : `${player.name} is ${teamName}’s icon pick at ${leagueName} 🏏`
       : `${player.name} goes to ${teamName} for ${formatINR(player.soldPrice ?? 0)} at ${leagueName} 🏏`,
     pageUrl: leagueUrl(leagueId),
     fileName: slug(player.name),

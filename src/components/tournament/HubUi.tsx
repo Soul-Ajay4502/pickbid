@@ -16,7 +16,7 @@ import { ArrowRight, CalendarDays, MapPin, Trophy } from 'lucide-react';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import Stat from '@/components/broadcast/Stat';
 import { inkOn } from '@/components/broadcast/inkOn';
-import { cloudinaryImage, cn, formatINR } from '@/lib/utils';
+import { cloudinaryImage, cn, formatINR, preAssignedLabel } from '@/lib/utils';
 import { formatNrr } from '@/lib/standings';
 import {
   MATCH_STAGE_LABEL,
@@ -611,6 +611,7 @@ export function SquadRow({
   role,
   price,
   isIcon,
+  preAssignedRole = null,
   extra,
 }: {
   name: string;
@@ -618,6 +619,7 @@ export function SquadRow({
   role: string;
   price: number | null;
   isIcon: boolean;
+  preAssignedRole?: string | null;
   extra?: string | null;
 }) {
   return (
@@ -626,7 +628,7 @@ export function SquadRow({
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-sm font-semibold text-foreground">{name}</span>
-          {isIcon ? <span className="shrink-0 rounded bg-(--tm-gold) px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-(--tm-gold-ink)">Icon</span> : null}
+          {isIcon ? <span className="max-w-[45%] shrink-0 truncate rounded bg-(--tm-gold) px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wider text-(--tm-gold-ink)">{preAssignedLabel({ isIcon, preAssignedRole })}</span> : null}
         </span>
         <span className="block truncate text-xs text-muted-foreground">{[role, extra].filter(Boolean).join(' · ')}</span>
       </span>

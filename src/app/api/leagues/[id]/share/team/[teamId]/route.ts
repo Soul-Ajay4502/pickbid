@@ -8,6 +8,7 @@ import { getLeague, getMatches, getPlayers, getTeams } from '@/lib/store';
 import { requireLeagueManager } from '@/lib/leagueAuth';
 import { calcStandings } from '@/lib/standings';
 import { parseShareFormat } from '@/lib/shareImage';
+import { preAssignedLabel } from '@/lib/utils';
 import { renderTeam } from '../../cards';
 
 export const runtime = 'nodejs';
@@ -53,7 +54,7 @@ export async function GET(
       {
         leagueName: league.name,
         team: { name: team.name, colorHex: team.colorHex, logoUrl: team.logoUrl },
-        squad: squad.map((p) => ({ name: p.name, price: p.soldPrice && p.soldPrice > 0 ? p.soldPrice : null, isIcon: !!p.isIcon })),
+        squad: squad.map((p) => ({ name: p.name, price: p.soldPrice && p.soldPrice > 0 ? p.soldPrice : null, tag: preAssignedLabel(p)?.toUpperCase() ?? null })),
         leadPhoto: lead?.photo ?? null,
         standing,
       },

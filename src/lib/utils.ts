@@ -205,6 +205,51 @@ export function visibleRoster<T extends { isIcon?: boolean; userId?: string | nu
   return players.filter((p) => p.isIcon || (!!viewerUserId && p.userId === viewerUserId));
 }
 
+/** The longest role an organizer can type for a pre-assigned player (the column's width). */
+export const PRE_ASSIGNED_ROLE_MAX = 24;
+/** The stored role of an owner who also plays. Any other text is a custom role. */
+export const OWNER_ROLE = 'Owner';
+
+export type PreAssignedKind = 'icon' | 'owner' | 'custom';
+
+/**
+ * A typed role as it is stored: null for a plain icon, `OWNER_ROLE` however
+ * "owner" was typed, otherwise the text with its spacing tidied. The modal and
+ * the player PUT both run it, so they agree on what a custom role becomes.
+ */
+export function normalizePreAssignedRole(role: string | null | undefined): string | null {
+  const text = (role ?? '').trim().replace(/\s+/g, ' ');
+  if (!text || /^icon$/i.test(text)) return null;
+  if (/^owner$/i.test(text)) return OWNER_ROLE;
+  return text;
+}
+
+/** Which of the modal's three choices a stored role is. */
+export function preAssignedKind(role: string | null | undefined): PreAssignedKind {
+  return role == null ? 'icon' : role === OWNER_ROLE ? 'owner' : 'custom';
+}
+
+/**
+ * 'icon' or 'owner' when every one of these pre-assigned players is that,
+ * else null — custom roles can each say something different, so they never
+ * share a group name.
+ */
+export function sharedPreAssignedKind(players: { preAssignedRole?: string | null }[]): 'icon' | 'owner' | null {
+  const kinds = new Set(players.map((p) => preAssignedKind(p.preAssignedRole)));
+  if (kinds.size !== 1 || kinds.has('custom')) return null;
+  return kinds.has('owner') ? 'owner' : 'icon';
+}
+
+/**
+ * What to call a player who joined their team before the auction instead of
+ * through it — "Icon", "Owner" or their custom role — or null for anyone who
+ * didn't. `isIcon` is what marks them all, so the label never decides a rule.
+ */
+export function preAssignedLabel(p: { isIcon?: boolean; preAssignedRole?: string | null }): string | null {
+  if (!p.isIcon) return null;
+  return p.preAssignedRole ?? 'Icon';
+}
+
 /**
  * A Cloudinary delivery URL sized for where the image is actually rendered.
  *

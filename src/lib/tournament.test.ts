@@ -22,7 +22,7 @@ function team(id: string, name: string, players: PublicPlayer[] = []): PublicTea
 function player(id: string, extra: Partial<PublicPlayer> = {}): PublicPlayer {
   return {
     id, name: `Player ${id}`, photo: '', role: 'Batter', battingType: 'Right-Hand Bat', bowlingType: 'N/A',
-    isWicketKeeper: false, isIcon: false, teamId: null, soldPrice: null, statsMatches: null, statsRuns: null,
+    isWicketKeeper: false, isIcon: false, preAssignedRole: null, teamId: null, soldPrice: null, statsMatches: null, statsRuns: null,
     statsWickets: null, statsAverage: null, statsSR: null, createdAt: '2026-01-01T00:00:00.000Z', ...extra,
   };
 }

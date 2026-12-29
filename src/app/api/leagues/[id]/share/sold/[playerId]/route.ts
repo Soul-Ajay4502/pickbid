@@ -34,6 +34,7 @@ export async function GET(
         photo: player.photo,
         team: { name: team.name, colorHex: team.colorHex, logoUrl: team.logoUrl },
         price,
+        preAssignedRole: player.preAssignedRole ?? null,
       },
       parseShareFormat(request.nextUrl.searchParams.get('format')),
       'public, max-age=60, s-maxage=300',

@@ -3,7 +3,7 @@
 import { useMemo, useState, type CSSProperties } from 'react';
 import Link from 'next/link';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
-import { formatINR } from '@/lib/utils';
+import { formatINR, preAssignedLabel } from '@/lib/utils';
 import type { ProfileSeason } from '@/lib/types';
 
 /** A card the auction hasn't placed: slate, so it reads as "no team yet". */
@@ -21,9 +21,9 @@ function teamKey(season: ProfileSeason): string {
 function describe(season: ProfileSeason) {
   if (season.teamName) {
     return {
-      stamp: season.isIcon ? 'Icon' : 'Sold',
+      stamp: preAssignedLabel(season) ?? 'Sold',
       team: season.teamName,
-      price: season.soldPrice != null ? formatINR(season.soldPrice) : season.isIcon ? 'Icon' : 'Signed',
+      price: season.soldPrice != null ? formatINR(season.soldPrice) : preAssignedLabel(season) ?? 'Signed',
     };
   }
   return season.isUnsold

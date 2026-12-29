@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from 'react';
 import { Anton, Barlow_Condensed, Instrument_Serif, Saira_Condensed } from 'next/font/google';
 import type { Player, PlayerRole } from '@/lib/types';
 import type { CardTemplate } from '@/lib/templates';
-import { cloudinaryImage } from '@/lib/utils';
+import { cloudinaryImage, preAssignedKind } from '@/lib/utils';
 
 /*
  * Building blocks for the card faces. Everything is inline-styled, with
@@ -212,18 +212,20 @@ export function CardStats({ player, valueSize = 25, labelColor = 'rgba(255,255,2
 
 export const isIconCard = (p: Player) => !!(p.isIcon && p.iconOfTeam);
 
-/** Star for an icon player; click to reveal the team. Draws nothing for anyone else. */
+/** Star for an icon, crown for an owner, medal for a custom role; click to reveal the team. Draws nothing for anyone else. */
 export function IconBadge({ player, top = 18, right = 14 }: { player: Player; top?: number; right?: number }) {
   const [open, setOpen] = useState(false);
   if (!player.isIcon || !player.iconOfTeam) return null;
   const { name, colorHex } = player.iconOfTeam;
+  const kind = player.preAssignedRole ?? 'Icon player';
+  const glyph = { icon: '⭐', owner: '👑', custom: '🎖️' }[preAssignedKind(player.preAssignedRole)];
   return (
     <div style={{ position: 'absolute', top, right, zIndex: 5, fontFamily: FONT.barlow, textAlign: 'left' }}>
       <button
         type="button"
         onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}
-        title="Icon player"
-        aria-label={`Icon player of ${name}`}
+        title={kind}
+        aria-label={`${kind} of ${name}`}
         aria-expanded={open}
         style={{
           boxSizing: 'border-box',
@@ -234,7 +236,7 @@ export function IconBadge({ player, top = 18, right = 14 }: { player: Player; to
           padding: 0, lineHeight: 1, fontSize: 15,
         }}
       >
-        ⭐
+        {glyph}
       </button>
       {open && (
         <div style={{
@@ -243,7 +245,7 @@ export function IconBadge({ player, top = 18, right = 14 }: { player: Player; to
           background: 'rgba(0,0,0,0.88)',
           border: `2px solid ${colorHex}`,
         }}>
-          <div style={{ color: 'rgba(255,255,255,0.66)', fontSize: 12, fontWeight: 600, lineHeight: '14px' }}>Icon player of</div>
+          <div style={{ color: 'rgba(255,255,255,0.66)', fontSize: 12, fontWeight: 600, lineHeight: '14px' }}>{kind} of</div>
           <div style={{ color: '#ffffff', fontSize: 17, fontWeight: 700, lineHeight: '20px' }}>{name}</div>
         </div>
       )}

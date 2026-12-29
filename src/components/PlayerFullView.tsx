@@ -1,7 +1,8 @@
 'use client';
 
-import { Star, Phone, Gavel, Ban, Clock, Shield, Share2 } from 'lucide-react';
-import { cloudinaryImage, formatIndianPhone, localPhoneDigits } from '@/lib/utils';
+import { Phone, Gavel, Ban, Clock, Shield, Share2 } from 'lucide-react';
+import PreAssignedIcon from '@/components/teams/PreAssignedIcon';
+import { cloudinaryImage, formatIndianPhone, localPhoneDigits, preAssignedLabel } from '@/lib/utils';
 import type { Player } from '@/lib/types';
 
 function fmtPrice(n: number) {
@@ -67,7 +68,7 @@ export default function PlayerFullView({ player, team, leagueName, conductedBy, 
         {/* Icon badge (kept left so it never clashes with the dialog close button) */}
         {player.isIcon && (
           <div className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-amber-300 backdrop-blur-sm">
-            <Star className="h-3 w-3 fill-current" />Icon{team ? ` · ${team.name}` : ''}
+            <PreAssignedIcon role={player.preAssignedRole} className="h-3 w-3" />{preAssignedLabel(player)}{team ? ` · ${team.name}` : ''}
           </div>
         )}
       </div>
@@ -120,7 +121,7 @@ export default function PlayerFullView({ player, team, leagueName, conductedBy, 
                   {team?.name ?? 'Team'}
                 </span>
                 {player.isIcon && !player.soldPrice ? (
-                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><Star className="h-3.5 w-3.5 fill-current" />Icon Pick</span>
+                  <span className="inline-flex items-center gap-1 text-sm font-semibold text-amber-500"><PreAssignedIcon role={player.preAssignedRole} className="h-3.5 w-3.5" />{preAssignedLabel(player)} Pick</span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-sm font-bold text-green-600 dark:text-green-400"><Gavel className="h-3.5 w-3.5" />{fmtPrice(player.soldPrice ?? 0)}</span>
                 )}
@@ -128,7 +129,7 @@ export default function PlayerFullView({ player, team, leagueName, conductedBy, 
               {onShareSale && (
                 <button type="button" onClick={onShareSale}
                   className="flex h-10 w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#ffc94d] text-sm font-bold text-[#221703] transition-colors hover:bg-[#ffd672]">
-                  <Share2 className="h-4 w-4" />{player.isIcon && !player.soldPrice ? 'Share icon pick' : 'Share sale'}
+                  <Share2 className="h-4 w-4" />{player.isIcon && !player.soldPrice ? `Share ${preAssignedLabel(player)?.toLowerCase()} pick` : 'Share sale'}
                 </button>
               )}
             </div>

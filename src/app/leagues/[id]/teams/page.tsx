@@ -10,7 +10,7 @@ import ShareImageDialog from '@/components/share/ShareImageDialog';
 import { teamShare, type ShareProps } from '@/components/share/shareSubjects';
 import SquadPosterDialog from '@/components/league/SquadPosterDialog';
 import ActionMenu from '@/components/teams/ActionMenu';
-import IconPlayerDialog from '@/components/teams/IconPlayerDialog';
+import PreAssignDialog, { type PreAssignChange } from '@/components/teams/PreAssignDialog';
 import OfficialDialog from '@/components/teams/OfficialDialog';
 import TeamCard from '@/components/teams/TeamCard';
 import TeamFormDialog from '@/components/teams/TeamFormDialog';
@@ -26,7 +26,7 @@ type SortKey = 'added' | 'name' | 'purse' | 'squad';
 
 type OpenDialog =
   | { kind: 'team'; team?: Team }
-  | { kind: 'icon'; team: Team }
+  | { kind: 'preassign'; team: Team }
   | { kind: 'official'; team: Team }
   | { kind: 'poster'; teamId?: string };
 
@@ -82,7 +82,7 @@ export default function TeamsPage() {
     return { playersByTeam, spentByTeam, officialsByTeam };
   }, [data]);
 
-  /** Writes an icon assignment; throws with a message fit to show. */
+  /** Writes a pre-assignment; throws with a message fit to show. */
   async function savePlayer(player: Player, body: Record<string, unknown>) {
     const res = await fetch(`/api/leagues/${id}/players/${player.id}`, {
       method: 'PUT',
@@ -95,13 +95,28 @@ export default function TeamsPage() {
     setData(prev => prev && { ...prev, players: prev.players.map(p => p.id === updated.id ? updated : p) });
   }
 
-  async function assignIcon(team: Team, player: Player) {
+  /**
+   * Applies the pre-assign dialog's changes to `team`, in its order (removals
+   * first, so they free places). One at a time, because each signing passes the
+   * server's squad and purse checks on its own; if one fails, those before it
+   * stay saved and the dialog stays open on the rest.
+   */
+  async function savePreAssigned(team: Team, changes: PreAssignChange[]) {
+    let saved = 0;
     try {
-      await savePlayer(player, { teamId: team.id, isIcon: true, soldPrice: null, isUnsold: false });
+      for (const change of changes) {
+        await savePlayer(change.player,
+          // Clearing `isIcon` clears the role with it on the server
+          change.type === 'remove' ? { teamId: null, isIcon: false }
+            : change.type === 'role' ? { preAssignedRole: change.role }
+              : { teamId: team.id, isIcon: true, preAssignedRole: change.role, soldPrice: null, isUnsold: false });
+        saved++;
+      }
       setDialog(null);
-      toast.success(`${player.name} set as icon player for ${team.name}`);
+      toast.success(`${team.name}’s pre-assigned players saved`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : 'Could not set the icon player');
+      const reason = err instanceof Error ? err.message : 'Could not save the pre-assigned players';
+      toast.error(saved > 0 ? `${saved} of ${changes.length} changes saved. ${changes[saved].player.name}: ${reason}` : reason);
     }
   }
 
@@ -123,18 +138,6 @@ export default function TeamsPage() {
       body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(failure);
-  }
-
-  function confirmRemoveIcon(player: Player) {
-    setConfirming({
-      title: `Remove ${player.name} from their team?`,
-      description: 'They will lose icon status and return to the auction pool.',
-      confirmLabel: 'Remove',
-      pendingLabel: 'Removing…',
-      run: () => runConfirmed(
-        () => savePlayer(player, { teamId: null, isIcon: false }),
-        `${player.name} is no longer an icon player`),
-    });
   }
 
   function confirmRemoveOfficial(official: TeamOfficial) {
@@ -292,7 +295,7 @@ export default function TeamsPage() {
           <h2 className="text-lg font-bold">No teams yet</h2>
           <p className="mt-1 max-w-sm text-sm text-muted-foreground">
             {canAddTeam
-              ? 'Add each team with its budget. Then you can set icon players and start the auction.'
+              ? 'Add each team with its budget. Then you can pre-assign icon and owner players and start the auction.'
               : 'Teams will show here once the organizer adds them.'}
           </p>
           {canAddTeam && (
@@ -361,8 +364,7 @@ export default function TeamsPage() {
                   manage={canEdit ? {
                     onEdit: () => setDialog({ kind: 'team', team }),
                     onDelete: () => confirmDeleteTeam(team),
-                    onPickIcon: () => setDialog({ kind: 'icon', team }),
-                    onRemoveIcon: confirmRemoveIcon,
+                    onPreAssign: () => setDialog({ kind: 'preassign', team }),
                     onAddOfficial: () => setDialog({ kind: 'official', team }),
                     onRemoveOfficial: confirmRemoveOfficial,
                   } : undefined}
@@ -388,14 +390,19 @@ export default function TeamsPage() {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.kind === 'icon' && (
-        <IconPlayerDialog
-          team={dialog.team}
-          available={teamless}
-          onPick={player => assignIcon(dialog.team, player)}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      {dialog?.kind === 'preassign' && (() => {
+        const current = (playersByTeam[dialog.team.id] ?? []).filter(p => p.isIcon);
+        return (
+          <PreAssignDialog
+            team={dialog.team}
+            current={current}
+            available={teamless}
+            capacity={Math.max(0, dialog.team.maxPlayers - squadSize(dialog.team) + current.length)}
+            onSave={changes => savePreAssigned(dialog.team, changes)}
+            onClose={() => setDialog(null)}
+          />
+        );
+      })()}
       {dialog?.kind === 'official' && (
         <OfficialDialog
           leagueId={id}

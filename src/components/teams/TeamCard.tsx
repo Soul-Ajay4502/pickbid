@@ -2,15 +2,16 @@
 
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
-import { Briefcase, Download, Eye, Loader2, MoreHorizontal, Pencil, Share2, Star, StarOff, Trash2, X } from 'lucide-react';
+import { Briefcase, Download, Eye, Loader2, MoreHorizontal, Pencil, Share2, Trash2, UserPlus, X } from 'lucide-react';
 import { TeamCrest } from '@/components/tournament/HubUi';
 import PosterPhoto from '@/components/broadcast/PosterPhoto';
 import { inkOn } from '@/components/broadcast/inkOn';
 import ActionMenu from '@/components/teams/ActionMenu';
 import Avatar from '@/components/teams/Avatar';
+import PreAssignedIcon from '@/components/teams/PreAssignedIcon';
 import { auctionLimits } from '@/lib/auctionRules';
 import { PLAYER_ROLES, type Player, type PlayerRole, type Team, type TeamOfficial } from '@/lib/types';
-import { cn, formatINR } from '@/lib/utils';
+import { cn, formatINR, preAssignedLabel } from '@/lib/utils';
 
 const ROLE_SHORT: Record<PlayerRole, string> = {
   'Batter': 'Bat', 'Bowler': 'Bowl', 'All-Rounder': 'AR', 'Wicket-Keeper Batter': 'WK',
@@ -32,8 +33,8 @@ function squadStatus(team: Team, size: number) {
 export interface TeamCardActions {
   onEdit: () => void;
   onDelete: () => void;
-  onPickIcon: () => void;
-  onRemoveIcon: (player: Player) => void;
+  /** Opens the team's pre-assigned players, to add, re-role or remove them. */
+  onPreAssign: () => void;
   onAddOfficial: () => void;
   onRemoveOfficial: (official: TeamOfficial) => void;
 }
@@ -70,8 +71,8 @@ export default function TeamCard({
   const full = limits.slotsLeft === 0;
   const spentPct = team.budget > 0 ? Math.min(100, (spent / team.budget) * 100) : 0;
 
-  // The full squad lives on the team's own page; the poster carries its icon
-  // players, or whoever the search is looking for
+  // The full squad lives on the team's own page; the poster carries its
+  // pre-assigned players, or whoever the search is looking for
   const found = query === '' ? [] : squad.filter(p => p.name.toLowerCase().includes(query)).sort(byPrice);
   const shown = found.length > 0 ? found : icons;
   const lead = shown.at(0);
@@ -92,9 +93,11 @@ export default function TeamCard({
         <div className="flex min-w-0 flex-col justify-between p-4">
           <div className="flex items-start justify-between gap-2">
             {lead ? (
-              <span className={cn('tm-display rounded-md px-2 py-1.5 text-sm leading-none',
+              <span className={cn('tm-display min-w-0 rounded-md px-2 py-1.5 text-sm leading-none',
                 lead.isIcon ? 'inline-flex items-center gap-1 bg-(--tm-gold) text-(--tm-gold-ink)' : 'bg-white text-black')}>
-                {lead.isIcon ? <><Star className="size-3.5 fill-current" />Icon</> : formatINR(lead.soldPrice ?? 0)}
+                {lead.isIcon
+                  ? <><PreAssignedIcon role={lead.preAssignedRole} className="size-3.5 shrink-0" /><span className="truncate">{preAssignedLabel(lead)}</span></>
+                  : formatINR(lead.soldPrice ?? 0)}
               </span>
             ) : <span />}
             <ActionMenu
@@ -105,10 +108,12 @@ export default function TeamCard({
                 manage ? [
                   { label: 'Edit team', Icon: Pencil, onSelect: manage.onEdit },
                   {
-                    label: 'Set icon player', Icon: Star, onSelect: manage.onPickIcon, disabled: full,
-                    hint: full ? 'This squad is full' : undefined,
+                    // A full squad can still re-role or remove the ones it has
+                    label: 'Pre-assigned players', Icon: UserPlus, onSelect: manage.onPreAssign,
+                    disabled: full && icons.length === 0,
+                    hint: icons.length > 0 ? `${icons.length} now · add, change roles or remove`
+                      : full ? 'This squad is full' : 'Icon, owner or a role you name',
                   },
-                  ...icons.map(p => ({ label: `Remove icon ${p.name}`, Icon: StarOff, onSelect: () => manage.onRemoveIcon(p) })),
                   { label: 'Add official', Icon: Briefcase, onSelect: manage.onAddOfficial },
                 ] : [],
                 [

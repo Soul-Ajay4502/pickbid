@@ -87,6 +87,7 @@ function toPlayer(row: PlayerModel): Player {
     soldPrice:      row.soldPrice ?? null,
     isUnsold:       row.isUnsold ?? false,
     isIcon:         row.isIcon ?? false,
+    preAssignedRole: row.preAssignedRole ?? null,
     statsMatches:   row.statsMatches ?? null,
     statsRuns:      row.statsRuns ?? null,
     statsWickets:   row.statsWickets ?? null,
@@ -282,6 +283,7 @@ async function buildPublicLeagueView(league: League): Promise<PublicLeagueView> 
     bowlingType:    p.bowlingType,
     isWicketKeeper: p.isWicketKeeper,
     isIcon:         p.isIcon ?? false,
+    preAssignedRole: p.preAssignedRole ?? null,
     teamId:         p.teamId ?? null,
     soldPrice:      p.soldPrice ?? null,
     statsMatches:   p.statsMatches ?? null,
@@ -645,6 +647,7 @@ export async function cloneLeague(
             // these players' ID proofs there
             idProofShared:  p.idProofShared,
             isIcon:         p.isIcon,
+            preAssignedRole: p.preAssignedRole,
             teamId:         keepTeam,
             soldPrice:      preserveAuctionResults ? p.soldPrice : null,
             isUnsold:       preserveAuctionResults ? p.isUnsold : false,
@@ -1311,7 +1314,7 @@ export async function getCertificatesForUser(userId: string): Promise<LeagueCert
 export async function getSeasonsForUser(userId: string): Promise<ProfileSeason[]> {
   const players = await PlayerModel.findAll({
     where: { userId },
-    attributes: ['id', 'leagueId', 'teamId', 'soldPrice', 'isIcon', 'isUnsold', 'createdAt'],
+    attributes: ['id', 'leagueId', 'teamId', 'soldPrice', 'isIcon', 'preAssignedRole', 'isUnsold', 'createdAt'],
     order: [['createdAt', 'DESC']],
   });
   if (players.length === 0) return [];
@@ -1341,6 +1344,7 @@ export async function getSeasonsForUser(userId: string): Promise<ProfileSeason[]
       teamColorHex: team?.colorHex ?? null,
       soldPrice: p.soldPrice ?? null,
       isIcon: p.isIcon ?? false,
+      preAssignedRole: p.preAssignedRole ?? null,
       isUnsold: p.isUnsold ?? false,
     }];
   });
@@ -1532,6 +1536,7 @@ export async function createPlayer(
     soldPrice:      data.soldPrice ?? null,
     isUnsold:       data.isUnsold ?? false,
     isIcon:         data.isIcon ?? false,
+    preAssignedRole: data.preAssignedRole ?? null,
     statsMatches:   data.statsMatches ?? null,
     statsRuns:      data.statsRuns ?? null,
     statsWickets:   data.statsWickets ?? null,
