@@ -49,7 +49,10 @@ export async function generateMetadata({ params }: Params) {
   return tournamentPageMetadata(slug, null, (hub) => {
     const name = tournamentTitle(hub.league);
     const title = name.toLowerCase().includes(hub.league.name.toLowerCase()) ? name : `${name} — ${hub.league.name}`;
-    return hubMetadata(hub, { title, description: overviewDescription(hub) });
+    // Before teams or fixtures exist the overview is template text around a
+    // registration count, which is thin content. Keep it out of the index until it fills.
+    const empty = hub.teams.length === 0 && hub.matches.length === 0;
+    return hubMetadata(hub, { title, description: overviewDescription(hub), empty });
   });
 }
 

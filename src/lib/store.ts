@@ -237,6 +237,27 @@ export async function getPublicLeagues(limit = 50): Promise<League[]> {
 }
 
 /**
+ * Public leagues whose hub has something on it: a team or a fixture. Only
+ * these go in the sitemap. A hub that is still taking registrations is the
+ * overview template and little else, and its overview stays noindexed until
+ * it fills (see the hub page's metadata), so listing it would contradict that.
+ */
+export async function getIndexablePublicLeagues(limit = 50): Promise<League[]> {
+  const rows = await LeagueModel.findAll({
+    where: {
+      isPublic: true,
+      [Op.and]: sequelize.literal(
+        `(EXISTS (SELECT 1 FROM teams t WHERE t.league_id = "LeagueModel"."id")
+          OR EXISTS (SELECT 1 FROM matches m WHERE m.league_id = "LeagueModel"."id"))`,
+      ),
+    },
+    order: [['createdAt', 'DESC']],
+    limit,
+  });
+  return rows.map(toLeague);
+}
+
+/**
  * Assembles the server-rendered public view of a league, or null when the
  * league doesn't exist or its organizer has not marked it public.
  *

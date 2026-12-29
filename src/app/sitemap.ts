@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { SITE_URL } from '@/lib/seo';
-import { getPublicLeagues } from '@/lib/store';
+import { getIndexablePublicLeagues } from '@/lib/store';
 import { tournamentPath } from '@/lib/tournament';
 import type { League } from '@/lib/types';
 
@@ -63,11 +63,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // twice. Only the hub's overview is listed: its section pages are linked
   // from every hub page, and one with nothing in it yet (no fixtures, no
   // results) is noindexed until it fills — a sitemap listing it would
-  // contradict that. Private and management pages stay out of the sitemap and
+  // contradict that. The same goes for the overview itself before the league
+  // has a team or a fixture. Private and management pages stay out of the sitemap and
   // are noindexed or disallowed.
   let publicLeagues: League[] = [];
   try {
-    publicLeagues = await getPublicLeagues(200);
+    publicLeagues = await getIndexablePublicLeagues(200);
   } catch {
     // Database hiccup — serve the static entries rather than a 500.
   }
