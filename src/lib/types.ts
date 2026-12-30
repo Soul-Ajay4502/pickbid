@@ -579,6 +579,16 @@ export interface UserProfile {
 }
 
 /**
+ * What deleting an account takes with it, shown before the user confirms.
+ * The leagues are deleted outright; the cards in other people's leagues stay
+ * there, unlinked from the account, because they are those leagues' records.
+ */
+export interface AccountDeletionPreview {
+  leagues: { id: string; name: string; playerCount: number }[];
+  otherLeagueCards: number;
+}
+
+/**
  * A PickBid account that could be added to a league as a player — one hit from
  * GET /api/leagues/[id]/players/candidates.
  *

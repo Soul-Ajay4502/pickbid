@@ -239,6 +239,16 @@ search for players must read it too. It hides the account from *search* only:
 joining a league yourself, and an organizer typing the email into the Add
 Player form, still work.
 
+**Deleting an account deletes the leagues it created, but not its cards in
+other leagues.** `deleteAccount` (store.ts) leans on the `users` foreign keys:
+leagues, co-organizer seats, badges and activity cascade; cards and ledger edits
+elsewhere fall back to `SET NULL`, because they are those leagues' records. Its
+support and updates conversations are deleted explicitly, or the platform's
+membership would keep them in the owner's inbox. A new table pointing at
+`users` must choose between those on purpose, and any image it holds goes into
+`deleteAccount`'s cleanup list. Sessions are JWTs, so a device that is still
+signed in keeps a deleted id until it signs out.
+
 **An account's ID proof reaches a league only through a card its owner
 registered.** Organizers can link a card to any account (by email, the sheet
 import, *Add from Accounts*), so linking alone must not show them that

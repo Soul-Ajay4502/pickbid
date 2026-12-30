@@ -104,8 +104,11 @@ export default function PrivacyPage() {
           <li>You can switch a league between public and private in its settings at any time.</li>
           <li>Signing out removes the session from your browser.</li>
           <li>
-            To request deletion of your account and associated data, contact us at
-            the address below.
+            You can delete your account from your profile page at any time. This removes
+            your profile, identity proof, badges, messages and the leagues you created;
+            cards you hold in other organizers&apos; leagues stay with those leagues, no
+            longer linked to you. For any other data request, contact us at the address
+            below.
           </li>
         </ul>
 

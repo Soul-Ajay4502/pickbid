@@ -41,3 +41,29 @@ export function addResendContact(email: string, name: string): void {
     }
   });
 }
+
+/**
+ * Removes a deleted account's email from Resend's contacts, so the dashboard's
+ * broadcasts stop reaching someone who left. Same contract as
+ * `addResendContact`: after the response, failures logged and swallowed.
+ */
+export function removeResendContact(email: string): void {
+  const apiKey = process.env.RESEND_API_KEY;
+  if (!apiKey || !email) return;
+
+  after(async () => {
+    try {
+      const res = await fetch(`https://api.resend.com/contacts/${encodeURIComponent(email.trim().toLowerCase())}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${apiKey}`, 'User-Agent': 'pickbid' },
+        signal: AbortSignal.timeout(5000),
+      });
+      // 404: never added (a placeholder account) or already gone
+      if (!res.ok && res.status !== 404) {
+        console.error('[resend] could not remove contact:', res.status, await res.text().catch(() => ''));
+      }
+    } catch (err) {
+      console.error('[resend] could not remove contact:', err);
+    }
+  });
+}

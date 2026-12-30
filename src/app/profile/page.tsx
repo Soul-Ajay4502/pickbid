@@ -5,6 +5,7 @@ import { useSession, signIn } from 'next-auth/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import PlayerForm, { type PlayerFormData } from '@/components/PlayerForm';
 import MyCertificates from '@/components/MyCertificates';
+import DeleteAccount from '@/components/profile/DeleteAccount';
 import { PlayerPoster, SeasonSheet, SeasonStrap } from '@/components/profile/SoldSheet';
 import { displayBroadcast } from '@/components/broadcast/font';
 import '@/components/broadcast/broadcast.css';
@@ -377,6 +378,7 @@ function ProfileSheet({ profile, seasons, onEdit, onProfileChange }: {
                   {profile.idProofUrl ? 'Replace' : 'Add'}
                 </button>
               </div>
+              <DeleteAccount />
             </div>
           </aside>
 

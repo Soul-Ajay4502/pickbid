@@ -17,7 +17,7 @@ import { deriveTournamentStatus, tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
 import type { ActivityAction } from './activity';
-import type { Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, ProfileSeason, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
+import type { AccountDeletionPreview, Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, ProfileSeason, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -2420,6 +2420,92 @@ export async function updateProfile(
 export async function setProfilePublic(userId: string, profilePublic: boolean): Promise<boolean> {
   const [updated] = await UserModel.update({ profilePublic }, { where: { id: userId } });
   return updated > 0;
+}
+
+// ── Account deletion ──────────────────────────────────────────────────────────
+
+export async function getAccountDeletionPreview(userId: string): Promise<AccountDeletionPreview> {
+  const [leagues, [{ count }]] = await Promise.all([
+    sequelize.query<{ id: string; name: string; playerCount: number }>(
+      `SELECT l.id, l.name, (SELECT COUNT(*)::int FROM players p WHERE p.league_id = l.id) AS "playerCount"
+         FROM leagues l WHERE l.creator_id = :userId ORDER BY l.created_at DESC`,
+      { replacements: { userId }, type: QueryTypes.SELECT },
+    ),
+    sequelize.query<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM players p JOIN leagues l ON l.id = p.league_id
+        WHERE p.user_id = :userId AND l.creator_id <> :userId`,
+      { replacements: { userId }, type: QueryTypes.SELECT },
+    ),
+  ]);
+  return { leagues, otherLeagueCards: count };
+}
+
+/**
+ * Delete an account and everything that is only its own. The foreign keys do
+ * most of it: the leagues it created cascade (with their teams, cards,
+ * matches and ledgers), as do its co-organizer seats, badges, streaks and
+ * activity log, while its cards in other people's leagues and its ledger edits
+ * fall back to SET NULL, so those leagues keep their records. Its support and
+ * updates conversations are removed here, since the platform's membership
+ * would otherwise keep them alive in the owner's inbox.
+ *
+ * Returns what the caller tidies up once the rows are gone (the email for
+ * outside lists, hub slugs to revalidate, image URLs for `cleanupImages`), or
+ * null when the account doesn't exist.
+ */
+export async function deleteAccount(userId: string): Promise<{
+  email: string;
+  leagueSlugs: string[];
+  imageUrls: string[];
+} | null> {
+  return sequelize.transaction(async (transaction) => {
+    const user = await UserModel.findByPk(userId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!user) return null;
+
+    const opts = { replacements: { userId }, type: QueryTypes.SELECT, transaction } as const;
+    const leagues = await sequelize.query<{ id: string; slug: string | null; logo_url: string | null }>(
+      `SELECT id, slug, logo_url FROM leagues WHERE creator_id = :userId`, opts,
+    );
+    // The same images the league DELETE collects, gathered before the cascade
+    const leagueImages = await sequelize.query<{ url: string }>(
+      `SELECT p.photo AS url FROM players p JOIN leagues l ON l.id = p.league_id WHERE l.creator_id = :userId
+       UNION SELECT p.payment_proof_url FROM players p JOIN leagues l ON l.id = p.league_id WHERE l.creator_id = :userId`,
+      opts,
+    );
+    const conversations = await sequelize.query<{ id: string; photo: string | null }>(
+      `SELECT c.id, c.photo FROM conversations c
+         JOIN conversation_members cm ON cm.conversation_id = c.id AND cm.user_id = :userId
+        WHERE ${PLATFORM_KINDS_SQL}`,
+      opts,
+    );
+    const conversationIds = conversations.map((c) => c.id);
+    const chatImages = conversationIds.length
+      ? await sequelize.query<{ url: string }>(
+          `SELECT attachment_url AS url FROM messages WHERE conversation_id IN (:conversationIds)
+           UNION SELECT card->>'photo' FROM messages WHERE conversation_id IN (:conversationIds)`,
+          { replacements: { conversationIds }, type: QueryTypes.SELECT, transaction },
+        )
+      : [];
+
+    if (conversationIds.length) {
+      await sequelize.query(`DELETE FROM conversations WHERE id IN (:conversationIds)`, {
+        replacements: { conversationIds }, transaction,
+      });
+    }
+    await user.destroy({ transaction });
+
+    return {
+      email: user.email,
+      leagueSlugs: leagues.map((l) => l.slug).filter((s): s is string => !!s),
+      imageUrls: [
+        user.photo, user.idProofUrl,
+        ...leagues.map((l) => l.logo_url),
+        ...leagueImages.map((r) => r.url),
+        ...conversations.map((c) => c.photo),
+        ...chatImages.map((r) => r.url),
+      ].filter((u): u is string => !!u),
+    };
+  });
 }
 
 // ── Image cleanup ─────────────────────────────────────────────────────────────
