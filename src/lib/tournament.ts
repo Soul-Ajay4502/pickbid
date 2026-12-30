@@ -229,6 +229,13 @@ export function resultLine(m: PublicMatch): string {
 
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 
+/** Whether the league is still taking cards: not closed, and with slots left. */
+export function isRegistrationOpen(
+  view: Pick<PublicLeagueView, 'registrationClosed' | 'totalPlayers' | 'registeredPlayers'>,
+): boolean {
+  return !view.registrationClosed && view.registeredPlayers < view.totalPlayers;
+}
+
 /**
  * The tournament's status, most decisive fact first: a decided final ends it;
  * an auction on air right now outranks everything before that; a started match
@@ -246,8 +253,7 @@ export function deriveTournamentStatus(
 ): TournamentStatus {
   if (finalPlayed) return 'completed';
   if (view.liveAuction) return 'auction-live';
-  const registrationOpen = !view.registrationClosed && view.registeredPlayers < view.totalPlayers;
-  if (registrationOpen && matches.some((m) => m.status !== 'upcoming')) return 'live';
+  if (isRegistrationOpen(view) && matches.some((m) => m.status !== 'upcoming')) return 'live';
   if (view.soldPlayers.length > 0) {
     return view.auctionStatus === 'complete' ? 'auction-completed' : 'auction-in-progress';
   }

@@ -677,6 +677,14 @@ export interface LeagueOverview {
   liveAuction: LiveAuctionSummary | null;
 }
 
+/** A league's highest buy, from `getLeagueTopBuys`. */
+export interface LeagueTopBuy {
+  name: string;
+  /** Null only if the team row has gone. */
+  teamName: string | null;
+  price: number;
+}
+
 /** Shape returned by GET /api/leagues */
 export interface MyLeagues {
   created: League[];

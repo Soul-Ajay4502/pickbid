@@ -1,8 +1,10 @@
-import { getPublicLeagues } from '@/lib/store';
+import { getLeagueOverviews, getLeagueTopBuys, getPublicLeagues } from '@/lib/store';
 import { SITE_NAME, buildPageMetadata } from '@/lib/seo';
 import { JsonLd, webPageSchema, breadcrumbSchema, itemListSchema } from '@/lib/jsonLd';
-import type { League } from '@/lib/types';
-import DiscoverClient from './DiscoverClient';
+import { getTemplate } from '@/lib/templates';
+import { isRegistrationOpen } from '@/lib/tournament';
+import type { League, LeagueOverview, LeagueTopBuy } from '@/lib/types';
+import DiscoverClient, { type DiscoverLeague } from './DiscoverClient';
 
 // Prerendered and regenerated every 5 minutes rather than rendered per-request.
 // The list is identical for every visitor, and rendering it on demand meant each
@@ -23,12 +25,39 @@ export const metadata = buildPageMetadata({
   path: PAGE_PATH,
 });
 
+/**
+ * Only what a card draws, so the creator id and join code never reach the
+ * page's payload. The stage is the Tournament Hub's, from the same overview
+ * query as the My Leagues dashboard.
+ */
+function toDiscoverLeague(league: League, overview: LeagueOverview | undefined, topBuy: LeagueTopBuy | undefined): DiscoverLeague {
+  const registered = overview?.registered ?? 0;
+  return {
+    id: league.id,
+    name: league.name,
+    conductedBy: league.conductedBy,
+    logoUrl: league.logoUrl,
+    accentRgb: getTemplate(league.templateId).accentRgb,
+    status: overview?.status ?? 'upcoming',
+    canJoin: isRegistrationOpen({ registrationClosed: league.registrationClosed, totalPlayers: league.totalPlayers, registeredPlayers: registered }),
+    registered,
+    teams: overview?.teams ?? 0,
+    matches: overview?.matches ?? 0,
+    champion: overview?.champion?.name ?? null,
+    topBuy: topBuy ?? null,
+  };
+}
+
 export default async function DiscoverPage() {
-  let leagues: League[] = [];
+  let leagues: DiscoverLeague[] = [];
   try {
-    leagues = await getPublicLeagues(50);
-  } catch {
+    const publicLeagues = await getPublicLeagues(50);
+    const ids = publicLeagues.map((l) => l.id);
+    const [overviews, topBuys] = await Promise.all([getLeagueOverviews(ids), getLeagueTopBuys(ids)]);
+    leagues = publicLeagues.map((l) => toDiscoverLeague(l, overviews[l.id], topBuys[l.id]));
+  } catch (err) {
     // Database hiccup — render the page shell; join-by-code still works.
+    console.error('Discover: loading public leagues failed', err);
   }
 
   // Tell search engines this page is a list of the public leagues on the site.

@@ -17,7 +17,7 @@ import { deriveTournamentStatus, tournamentSlugBase } from './tournament';
 import type { MatchScoreSummary, MatchSetup, PlayerMatchLine, ScoredMatchLines, ScoringEvent } from './scoring';
 import type { AwardInput } from './awardInput';
 import type { ActivityAction } from './activity';
-import type { AccountDeletionPreview, Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, ProfileSeason, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
+import type { AccountDeletionPreview, Broadcast, SoldMessageCard, ChatMessage, ChatThreadPage, ConversationKind, ConversationStatus, ConversationSummary, HubSection, MatchStage, AuctionChange, MatchScorecard, MatchCentre, BadgeTier, EarnedBadge, StoredRewardMetrics, IdProofType, PlayerDocuments, LeagueUserCandidate, League, LeagueOverview, LeagueTopBuy, Player, Team, Match, UserProfile, TeamOfficial, LiveAuctionState, LiveAuctionSummary, TopBid, PlatformStats, Sponsor, LeagueAward, CoOrganizer, LeagueLedger, LeagueCertificate, ProfileSeason, PublicLeagueView, PublicPlayer, PublicTeam, PublicMatch, PublicStanding, AdminOverview, AdminLeagueRow, AdminUserRow, AdminTrendPoint, AdminTotals, AdminSplitKey, AdminActivityRow, AdminListQuery, AdminPage, AdminLeagueFilter, AdminLeagueSort, AdminUserFilter, AdminUserSort, AdminActivityFilter, AdminActivitySort, AdminUserActivityRow, AdminUserActivityFilter, AdminUserActivitySort, AdminEngagement, AdminEngagementPoint } from './types';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -2051,6 +2051,29 @@ export async function getLeagueOverviews(leagueIds: string[]): Promise<Record<st
     const champion = championName ? { name: championName, colorHex: championColor ?? '#64748b' } : null;
     return [leagueId, { ...counts, status, champion, liveAuction }];
   }));
+}
+
+/**
+ * Each league's highest buy, keyed by league id, picked the way the Tournament
+ * Hub picks it from `soldPlayers`: a card on a team for a price, dearest first.
+ * Leagues with no sale are absent. Only names and the price, which a public
+ * league already shows on its hub, so callers must pass public leagues alone.
+ */
+export async function getLeagueTopBuys(leagueIds: string[]): Promise<Record<string, LeagueTopBuy>> {
+  if (leagueIds.length === 0) return {};
+  const rows = await sequelize.query<LeagueTopBuy & { leagueId: string }>(
+    `SELECT DISTINCT ON (p.league_id)
+            p.league_id   AS "leagueId",
+            p.name        AS name,
+            t.name        AS "teamName",
+            p.sold_price  AS price
+       FROM players p
+       LEFT JOIN teams t ON t.id = p.team_id
+      WHERE p.league_id IN (:leagueIds) AND p.team_id IS NOT NULL AND p.sold_price > 0
+      ORDER BY p.league_id, p.sold_price DESC, p.created_at, p.id`,
+    { replacements: { leagueIds }, type: QueryTypes.SELECT }
+  );
+  return Object.fromEntries(rows.map(({ leagueId, ...buy }) => [leagueId, buy]));
 }
 
 // ── Matches ───────────────────────────────────────────────────────────────────
