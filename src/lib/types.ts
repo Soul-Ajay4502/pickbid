@@ -487,6 +487,11 @@ export interface MatchCentre {
   };
   /** Null until an organizer starts scoring it. */
   scorecard: MatchScorecard | null;
+  /**
+   * Card photos of the scorecard's players by card id, since the log itself
+   * carries names and ids only. Cards without a photo, and guests, are absent.
+   */
+  photos: Record<string, string>;
 }
 
 /**

@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import MatchSetupForm from '@/components/scoring/MatchSetupForm';
 import ScorerConsole from '@/components/scoring/ScorerConsole';
+import { PlayerPhotosProvider } from '@/components/scoring/PlayerPhotos';
 import { isSlot } from '@/lib/fixtures';
 import type { LeagueWithPlayers, MatchCentre, MatchScorecard } from '@/lib/types';
 
@@ -22,6 +23,11 @@ export default function ScoreMatchPage() {
   const [centre, setCentre] = useState<MatchCentre | null>(null);
   const [editing, setEditing] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // Card photos for the pickers and scorecard, from the roster already loaded
+  const photos = useMemo(
+    () => Object.fromEntries((league?.players ?? []).filter((p) => p.photo).map((p) => [p.id, p.photo])),
+    [league],
+  );
 
   useEffect(() => {
     let active = true;
@@ -75,6 +81,7 @@ export default function ScoreMatchPage() {
 
   if (!card || editing) {
     return (
+      <PlayerPhotosProvider photos={photos}>
       <MatchSetupForm
         leagueId={id}
         match={{ id: matchId, team1Id: team1.id, team2Id: team2.id }}
@@ -85,10 +92,12 @@ export default function ScoreMatchPage() {
         onSaved={(saved: MatchScorecard) => { setCentre({ ...centre, scorecard: saved }); setEditing(false); }}
         onExit={() => (editing ? setEditing(false) : router.push(`/leagues/${id}/matches/${matchId}`))}
       />
+      </PlayerPhotosProvider>
     );
   }
 
   return (
+    <PlayerPhotosProvider photos={photos}>
     <ScorerConsole
       // A new setup is a new log: remount rather than carry the old one's sync state
       key={`${card.version}-${card.updatedAt}`}
@@ -97,5 +106,6 @@ export default function ScoreMatchPage() {
       players={league.players}
       onEditSetup={(version) => { setCentre({ ...centre, scorecard: { ...card, version, events: [] } }); setEditing(true); }}
     />
+    </PlayerPhotosProvider>
   );
 }

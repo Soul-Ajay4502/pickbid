@@ -185,7 +185,7 @@ function SquadPicker({
             <li key={p.id}>
               <button type="button" onClick={() => toggle(p.id)} aria-pressed={on}
                 className={cn(tile(on), 'w-full h-full min-h-24 px-2 py-3 flex flex-col items-center justify-center gap-1 text-center')}>
-                <Initials name={p.name} color={on ? team.colorHex : undefined} />
+                <Initials id={p.id} name={p.name} color={on ? team.colorHex : undefined} />
                 <span className="max-w-full truncate text-[13px] font-bold">{p.name}</span>
                 <span className="text-[11px] text-muted-foreground">{p.teamId === team.id ? p.role : 'Borrowed'}</span>
                 {on && tick}

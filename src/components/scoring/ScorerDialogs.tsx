@@ -12,6 +12,7 @@ import type { Player } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { eventId } from './useScorecardSync';
 import { BallChip, TeamDot } from './ScorecardParts';
+import { PlayerAvatar } from './PlayerPhotos';
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 /** An event before it gets its id and timestamp. */
@@ -142,9 +143,13 @@ function initialsOf(name: string): string {
   return name.split(/\s+/).filter((w) => /\p{L}/u.test(w[0] ?? '')).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 }
 
-/** A player's avatar: initials on their team colour when chosen, neutral otherwise. */
-export function Initials({ name, color, size = 'md' }: { name: string; color?: string; size?: 'md' | 'lg' }) {
-  return (
+/**
+ * A player's avatar: their card photo when `id` names a card that has one,
+ * otherwise initials — on their team colour when chosen, neutral otherwise.
+ * A photo marks "chosen" with a ring in that colour instead.
+ */
+export function Initials({ id, name, color, size = 'md' }: { id?: string; name: string; color?: string; size?: 'md' | 'lg' }) {
+  const initials = (
     <span aria-hidden
       className={cn('shrink-0 rounded-full inline-flex items-center justify-center font-black',
         size === 'lg' ? 'w-11 h-11 text-sm' : 'w-10 h-10 text-[13px]',
@@ -153,10 +158,17 @@ export function Initials({ name, color, size = 'md' }: { name: string; color?: s
       {initialsOf(name)}
     </span>
   );
+  if (!id) return initials;
+  return (
+    <PlayerAvatar id={id} name={name} size={size === 'lg' ? 44 : 40} fallback={initials}
+      style={color ? { boxShadow: `0 0 0 2.5px ${color}` } : undefined} />
+  );
 }
 
 /** One player in a picker list: avatar, name, a line under it, figures on the right. */
-function PlayerRow({ name, suffix = '', sub, right, active, disabled, onClick, color, tone = 'primary' }: {
+function PlayerRow({ id, name, suffix = '', sub, right, active, disabled, onClick, color, tone = 'primary' }: {
+  /** The player's id, for their card photo. */
+  id: string;
   name: string; suffix?: string; sub?: ReactNode; right?: ReactNode; active?: boolean; disabled?: boolean;
   onClick: () => void; color?: string; tone?: 'primary' | 'danger';
 }) {
@@ -169,7 +181,7 @@ function PlayerRow({ name, suffix = '', sub, right, active, disabled, onClick, c
           ? tone === 'danger' ? 'border-red-500 bg-red-500/8' : 'border-primary bg-primary/8'
           : 'border-transparent bg-muted/60 hover:bg-muted disabled:hover:bg-muted/60',
       )}>
-      <Initials name={name} color={active ? color ?? 'var(--primary)' : undefined} />
+      <Initials id={id} name={name} color={active ? color ?? 'var(--primary)' : undefined} />
       <span className="flex-1 min-w-0">
         <span className="block text-[15px] font-bold truncate">{name}{suffix}</span>
         {sub && <span className="block text-xs text-muted-foreground truncate tabular-nums">{sub}</span>}
@@ -296,13 +308,13 @@ const SLOT_ORDER: OpenerSlot[] = ['striker', 'nonStriker', 'bowler'];
 const SLOT_LABEL: Record<OpenerSlot, string> = { striker: 'Striker', nonStriker: 'Non-striker', bowler: 'Opening bowler' };
 
 /** A filled or empty opener slot; tapping it opens that slot's picker. */
-function OpenerSlotButton({ label, name, color, onClick }: { label: string; name: string | null; color?: string; onClick: () => void }) {
+function OpenerSlotButton({ label, id, name, color, onClick }: { label: string; id: string | null; name: string | null; color?: string; onClick: () => void }) {
   return (
     <button type="button" onClick={onClick}
       className={cn('w-full flex items-center gap-3 rounded-2xl border-2 bg-card px-3.5 py-3 text-left transition-colors hover:bg-muted/50 touch-manipulation',
         name ? 'border-primary' : 'border-dashed border-primary/50')}>
       {name
-        ? <Initials name={name} color={color} size="lg" />
+        ? <Initials id={id ?? undefined} name={name} color={color} size="lg" />
         : <span aria-hidden className="w-11 h-11 shrink-0 rounded-full bg-primary/10 text-primary inline-flex items-center justify-center"><Plus className="w-5 h-5" /></span>}
       <span className="flex-1 min-w-0">
         <span className="block text-[11px] font-bold uppercase tracking-wider text-primary">{label}</span>
@@ -364,7 +376,7 @@ export function StartInningsPanel({ state, players, send }: { state: MatchState;
         <p className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           <TeamDot color={bat?.color ?? '#64748b'} />{bat?.name} · batting
         </p>
-        <OpenerSlotButton label={SLOT_LABEL.striker} name={picks.striker ? nameOf(picks.striker) : null} color={bat?.color} onClick={() => setPicking('striker')} />
+        <OpenerSlotButton label={SLOT_LABEL.striker} id={picks.striker} name={picks.striker ? nameOf(picks.striker) : null} color={bat?.color} onClick={() => setPicking('striker')} />
         {picks.striker && picks.nonStriker && (
           <div className="flex justify-center -my-1">
             <button type="button" onClick={() => setPicks({ ...picks, striker: picks.nonStriker, nonStriker: picks.striker })}
@@ -373,14 +385,14 @@ export function StartInningsPanel({ state, players, send }: { state: MatchState;
             </button>
           </div>
         )}
-        <OpenerSlotButton label={SLOT_LABEL.nonStriker} name={picks.nonStriker ? nameOf(picks.nonStriker) : null} color={bat?.color} onClick={() => setPicking('nonStriker')} />
+        <OpenerSlotButton label={SLOT_LABEL.nonStriker} id={picks.nonStriker} name={picks.nonStriker ? nameOf(picks.nonStriker) : null} color={bat?.color} onClick={() => setPicking('nonStriker')} />
       </div>
 
       <div className="space-y-2">
         <p className="flex items-center gap-2 px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
           <TeamDot color={bowl?.color ?? '#64748b'} />{bowl?.name} · bowling
         </p>
-        <OpenerSlotButton label={SLOT_LABEL.bowler} name={picks.bowler ? nameOf(picks.bowler) : null} color={bowl?.color} onClick={() => setPicking('bowler')} />
+        <OpenerSlotButton label={SLOT_LABEL.bowler} id={picks.bowler} name={picks.bowler ? nameOf(picks.bowler) : null} color={bowl?.color} onClick={() => setPicking('bowler')} />
       </div>
 
       <div className="sticky bottom-0 z-10 -mx-3 sm:-mx-4 px-3 sm:px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-background/95 backdrop-blur-xl border-t border-border/60 space-y-2">
@@ -399,7 +411,7 @@ export function StartInningsPanel({ state, players, send }: { state: MatchState;
           <ul className="grid gap-2">
             {list.map((p) => (
               <li key={p.id}>
-                <PlayerRow name={p.name} suffix={marks(state, teamId, p.id)} active={picks[picking] === p.id}
+                <PlayerRow id={p.id} name={p.name} suffix={marks(state, teamId, p.id)} active={picks[picking] === p.id}
                   color={side(teamId)?.color}
                   sub={p.id === other ? 'Picked for the other end' : undefined}
                   onClick={() => choose(picking, p.id)} />
@@ -431,6 +443,7 @@ export function BowlerPicker({ state, players, send, onDone }: { state: MatchSta
         {sorted.map(({ player, blocked, figures }) => (
           <li key={player.id}>
             <PlayerRow
+              id={player.id}
               name={player.name}
               suffix={fieldingTeamId ? marks(state, fieldingTeamId, player.id) : ''}
               color={color}
@@ -801,7 +814,7 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
                 <Label>Who is out</Label>
                 <div className="grid gap-2">
                   {atCrease.map((b) => (
-                    <PlayerRow key={b.id} name={b.name} suffix={inn.strikerId === b.id ? ' *' : ''} tone="danger" color={battingColor}
+                    <PlayerRow key={b.id} id={b.id} name={b.name} suffix={inn.strikerId === b.id ? ' *' : ''} tone="danger" color={battingColor}
                       sub={`${b.runs} (${b.balls})${inn.strikerId === b.id ? ' · on strike' : ''}`}
                       active={outId === b.id} disabled={kind === 'timed_out' && b.balls > 0}
                       onClick={() => setOutId(b.id)} />
@@ -858,7 +871,7 @@ export function WicketSheet({ state, players, mode, presetExtra, send, preview, 
                   const back = !freshCandidates.some((c) => c.id === p.id);
                   return (
                     <li key={p.id}>
-                      <PlayerRow name={p.name} suffix={marks(state, inn.battingTeamId, p.id)} color={battingColor}
+                      <PlayerRow id={p.id} name={p.name} suffix={marks(state, inn.battingTeamId, p.id)} color={battingColor}
                         sub={back ? 'Returning' : undefined}
                         active={nextBatterId === p.id} onClick={() => setNextBatterId(nextBatterId === p.id ? null : p.id)} />
                     </li>

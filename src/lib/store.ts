@@ -2206,9 +2206,11 @@ export async function getMatchCentre(leagueId: string, matchId: string): Promise
     MatchScorecardModel.findOne({ where: { matchId, leagueId } }),
   ]);
   if (!league || !match) return null;
-  const [teams, numbers] = await Promise.all([
+  const scorecard = card ? toScorecard(card) : null;
+  const [teams, numbers, photos] = await Promise.all([
     TeamModel.findAll({ where: { id: [match.team1Id, match.team2Id] } }),
     hasOpenSlot(match) ? getMatches(leagueId).then(matchNumbers) : new Map<string, number>(),
+    scorecardPhotos(leagueId, scorecard),
   ]);
   const team = (id: string) => {
     const t = teams.find((x) => x.id === id);
@@ -2226,8 +2228,25 @@ export async function getMatchCentre(leagueId: string, matchId: string): Promise
       team2Score: match.team2Score,
       winnerTeamId: match.winnerTeamId,
     },
-    scorecard: card ? toScorecard(card) : null,
+    scorecard,
+    photos,
   };
+}
+
+/**
+ * The card photos of everyone in a scorecard — the playing squads plus anyone
+ * added mid-match. Scoped to the league, so a legacy borrowed card never draws
+ * another league's photo onto this one's public page.
+ */
+async function scorecardPhotos(leagueId: string, scorecard: MatchScorecard | null): Promise<Record<string, string>> {
+  if (!scorecard) return {};
+  const ids = new Set<string>();
+  for (const side of scorecard.setup.sides) for (const p of side.players) ids.add(p.id);
+  for (const e of scorecard.events) if (e.type === 'add_player') ids.add(e.player.id);
+  const cardIds = [...ids].filter((id) => !id.startsWith('guest:'));
+  if (cardIds.length === 0) return {};
+  const rows = await PlayerModel.findAll({ where: { id: cardIds, leagueId }, attributes: ['id', 'photo'] });
+  return Object.fromEntries(rows.filter((r) => r.photo).map((r) => [r.id, r.photo]));
 }
 
 /** What a write derived from the log it is about to store. */

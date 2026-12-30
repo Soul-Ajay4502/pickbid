@@ -16,6 +16,7 @@ import MatchAwards from './MatchAwards';
 import StreamOverlayDialog from './StreamOverlayDialog';
 import ShareImageDialog from '@/components/share/ShareImageDialog';
 import { matchShare } from '@/components/share/shareSubjects';
+import { PlayerAvatar, PlayerPhotosProvider } from './PlayerPhotos';
 import { BallChip, Commentary, CreasePanel, InningsCard, OverStrip, OversList, TeamDot, inningsTitle } from './ScorecardParts';
 
 type Tab = 'live' | 'scorecard' | 'commentary' | 'overs' | 'squads';
@@ -65,6 +66,7 @@ function TopPerformers({ state }: { state: MatchState }) {
           {bat.map((l) => (
             <li key={l.id} className="flex items-center gap-2 text-sm">
               <TeamDot color={color(l.teamId)} />
+              <PlayerAvatar id={l.id} name={l.name} size={32} />
               <span className="flex-1 min-w-0 truncate font-semibold">{l.name}</span>
               <span className="tabular-nums font-black">{l.runs}{l.out ? '' : '*'}</span>
               <span className="tabular-nums text-xs text-muted-foreground w-24 text-right">({l.balls}) SR {strikeRate(l.runs, l.balls)}</span>
@@ -78,6 +80,7 @@ function TopPerformers({ state }: { state: MatchState }) {
           {bowl.map((l) => (
             <li key={l.id} className="flex items-center gap-2 text-sm">
               <TeamDot color={color(l.teamId)} />
+              <PlayerAvatar id={l.id} name={l.name} size={32} />
               <span className="flex-1 min-w-0 truncate font-semibold">{l.name}</span>
               <span className="tabular-nums font-black">{l.wickets}/{l.runsConceded}</span>
               <span className="tabular-nums text-xs text-muted-foreground w-16 text-right">({oversText(l.ballsBowled, bpo)})</span>
@@ -102,6 +105,7 @@ function Squads({ state }: { state: MatchState }) {
           <ul className="divide-y divide-border/50">
             {(state.squads[side.teamId] ?? []).map((p) => (
               <li key={p.id} className="px-4 py-2 text-sm flex items-center gap-2">
+                <PlayerAvatar id={p.id} name={p.name} size={32} className="mr-0.5" />
                 <span className="flex-1 min-w-0 truncate">{p.name}</span>
                 {side.captainId === p.id && <span className="text-[10px] font-bold rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 px-1.5 py-0.5">C</span>}
                 {side.keeperId === p.id && <span className="text-[10px] font-bold rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 px-1.5 py-0.5">WK</span>}
@@ -266,6 +270,7 @@ export default function MatchCentreView({
   const phoneActions = actions(canManage);
 
   return (
+    <PlayerPhotosProvider photos={centre.photos}>
     <div className={cn('max-w-3xl mx-auto py-6 space-y-4', displayBroadcast.variable, !embedded && 'px-4 sm:px-6')}>
       <div className="flex items-center justify-between gap-3">
         <Link href={back?.href ?? `/leagues/${leagueId}`}
@@ -421,5 +426,6 @@ export default function MatchCentreView({
         <p className="rounded-2xl border border-border bg-card p-6 text-center text-sm text-muted-foreground">This scorecard couldn&apos;t be read.</p>
       )}
     </div>
+    </PlayerPhotosProvider>
   );
 }

@@ -4,6 +4,7 @@ import {
 } from '@/lib/scoring';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/utils';
+import { PlayerAvatar } from './PlayerPhotos';
 
 // Presentational pieces shared by the scorer's console and the public match
 // centre, so the two always draw a scorecard the same way. No state, no
@@ -94,12 +95,17 @@ export function BattingTable({ state, inn }: { state: MatchState; inn: InningsSt
             return (
               <tr key={b.id} className={cn('border-b border-border/50', atCrease && 'bg-primary/5')}>
                 <td className="py-2 pl-4 pr-2 min-w-40">
-                  <p className={cn('font-semibold leading-tight', atCrease && 'text-primary')}>
-                    {b.name}{roleMarks(state, inn.battingTeamId, b.id)}
-                  </p>
-                  <p className="text-xs text-muted-foreground leading-tight mt-0.5">
-                    {batterLine(b, live, inn.strikerId === b.id, nameOf)}
-                  </p>
+                  <div className="flex items-center gap-2.5">
+                    <PlayerAvatar id={b.id} name={b.name} size={32} />
+                    <div className="min-w-0">
+                      <p className={cn('font-semibold leading-tight', atCrease && 'text-primary')}>
+                        {b.name}{roleMarks(state, inn.battingTeamId, b.id)}
+                      </p>
+                      <p className="text-xs text-muted-foreground leading-tight mt-0.5">
+                        {batterLine(b, live, inn.strikerId === b.id, nameOf)}
+                      </p>
+                    </div>
+                  </div>
                 </td>
                 <td className="py-2 px-2 text-right font-bold tabular-nums">{b.runs}</td>
                 <td className="py-2 px-2 text-right tabular-nums text-muted-foreground">{b.balls}</td>
@@ -160,7 +166,10 @@ export function BowlingTable({ state, inn }: { state: MatchState; inn: InningsSt
             return (
               <tr key={b.id} className={cn('border-b border-border/50 last:border-0', bowling && 'bg-primary/5')}>
                 <td className={cn('py-2 pl-4 pr-2 font-semibold min-w-32', bowling && 'text-primary')}>
-                  {b.name}{bowling ? ' *' : ''}
+                  <span className="flex items-center gap-2.5">
+                    <PlayerAvatar id={b.id} name={b.name} size={28} />
+                    <span>{b.name}{bowling ? ' *' : ''}</span>
+                  </span>
                 </td>
                 <td className="py-2 px-2 text-right tabular-nums">{oversText(b.balls, bpo)}</td>
                 <td className="py-2 px-2 text-right tabular-nums text-muted-foreground">{b.maidens}</td>
@@ -334,7 +343,10 @@ export function CreasePanel({ state, inn }: { state: MatchState; inn: InningsSta
           {atCrease.map((b) => (
             <tr key={b.id} className="border-b border-border/50">
               <td className="py-2 pl-4 pr-2 font-semibold">
-                {b.name}{inn.strikerId === b.id && <span className="text-primary"> *</span>}
+                <span className="flex items-center gap-2.5">
+                  <PlayerAvatar id={b.id} name={b.name} size={36} />
+                  <span>{b.name}{inn.strikerId === b.id && <span className="text-primary"> *</span>}</span>
+                </span>
               </td>
               <td className="py-2 px-2 text-right font-bold tabular-nums">{b.runs}</td>
               <td className="py-2 px-2 text-right tabular-nums text-muted-foreground">{b.balls}</td>
@@ -347,7 +359,10 @@ export function CreasePanel({ state, inn }: { state: MatchState; inn: InningsSta
       </table>
       {bowler && (
         <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-border/50 text-sm">
-          <span className="font-semibold truncate">{bowler.name}</span>
+          <span className="flex items-center gap-2.5 min-w-0">
+            <PlayerAvatar id={bowler.id} name={bowler.name} size={32} />
+            <span className="font-semibold truncate">{bowler.name}</span>
+          </span>
           <span className="tabular-nums text-muted-foreground shrink-0">
             {oversText(bowler.balls, bpo)}-{bowler.maidens}-{bowler.runs}-<span className="font-bold text-foreground">{bowler.wickets}</span>
             <span className="ml-2 text-xs">Econ {economy(bowler.runs, bowler.balls, bpo)}</span>
