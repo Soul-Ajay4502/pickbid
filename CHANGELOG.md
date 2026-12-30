@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.19.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.18.0...v0.19.0) (2026-12-30)
+
+
+### Features
+
+* **ad-free:** implement ad-free functionality for auction, watch, and live-stream screens ([decaa52](https://github.com/Soul-Ajay4502/pickbid/commit/decaa52346cda74f250a920ae9cebd0ad8a298c6))
+* add ads.txt for ad configuration ([140a59c](https://github.com/Soul-Ajay4502/pickbid/commit/140a59cfafed0ac4028a2a0b0792a4a519591932))
+* add functionality to sync new Google sign-ups with Resend contacts ([81d6540](https://github.com/Soul-Ajay4502/pickbid/commit/81d654061ebdcf1638671a8deccc6cfb97d2d02e))
+* add ReportsTab component for detailed platform analytics ([e2b9ca4](https://github.com/Soul-Ajay4502/pickbid/commit/e2b9ca451469872e343cffcffa8e5e1eac8b0ce7))
+* **award:** add logoUrl to team data structure and enhance award rendering with team logos ([7771933](https://github.com/Soul-Ajay4502/pickbid/commit/77719335ad05d8055474dc6cfec85e90992c30ec))
+* **award:** enhance award rendering with dynamic title stacking and improved layout ([53f4b70](https://github.com/Soul-Ajay4502/pickbid/commit/53f4b70b3199fbf7cc09528b5dd0224b06ab3af4))
+* **awards:** implement autoPlayerOfMatch logic and update related documentation ([4a59ecc](https://github.com/Soul-Ajay4502/pickbid/commit/4a59ecc8981f41e5a4a55804ff0ae4fffe47c38c))
+* **broadcast:** add tm-obsidian color variable for match cards ([76559a9](https://github.com/Soul-Ajay4502/pickbid/commit/76559a9377263412b9f8f751963cff48c009c824))
+* enhance player documents page with filtering and improved UI components ([8d91ebd](https://github.com/Soul-Ajay4502/pickbid/commit/8d91ebd6d68fefc6251b9a5d315891051f4786b0))
+* enhance tournament status logic to account for registration state and player slots ([e5c1fbc](https://github.com/Soul-Ajay4502/pickbid/commit/e5c1fbc093123e51f02884904528a401eb53c07d))
+* Implement pre-assigned player roles and dialogs ([49a083a](https://github.com/Soul-Ajay4502/pickbid/commit/49a083ab7574dede1f2f1fc9ec94e5305ef0b2fa))
+* **matches:** introduce TeamEdge component for visual separation of teams ([76559a9](https://github.com/Soul-Ajay4502/pickbid/commit/76559a9377263412b9f8f751963cff48c009c824))
+* **profile:** add seasons endpoint and integrate into profile page ([096d64f](https://github.com/Soul-Ajay4502/pickbid/commit/096d64f72fcd9fe709d7a3ff26844d7c2adbbfc2))
+* **rewards:** implement rewards page with new fonts, loading skeleton, and styles ([118fde2](https://github.com/Soul-Ajay4502/pickbid/commit/118fde280100c9fac22d1af529e721813965da4d))
+* **sitemap:** implement getIndexablePublicLeagues function and update sitemap logic ([140a59c](https://github.com/Soul-Ajay4502/pickbid/commit/140a59cfafed0ac4028a2a0b0792a4a519591932))
+* **tournament:** enhance metadata generation to exclude empty tournaments from indexing ([140a59c](https://github.com/Soul-Ajay4502/pickbid/commit/140a59cfafed0ac4028a2a0b0792a4a519591932))
+
+
+### Bug Fixes
+
+* refine global styles for admin console ([e2b9ca4](https://github.com/Soul-Ajay4502/pickbid/commit/e2b9ca451469872e343cffcffa8e5e1eac8b0ce7))
+* **tournament:** update TeamCrest image handling for better logo display ([76559a9](https://github.com/Soul-Ajay4502/pickbid/commit/76559a9377263412b9f8f751963cff48c009c824))
+
+
+### Code Refactoring
+
+* **matches:** enhance FeaturedMatch and MatchCard components with improved layout and styling ([76559a9](https://github.com/Soul-Ajay4502/pickbid/commit/76559a9377263412b9f8f751963cff48c009c824))
+* **ScorerKeypad:** simplify key handling and remove unnecessary state management ([ccf7e0a](https://github.com/Soul-Ajay4502/pickbid/commit/ccf7e0a3b2c48dfaadc59889a36a0e20d9fe2bd1))
+* **utils:** extend cloudinaryImage function to support 'pad' mode for logo images ([76559a9](https://github.com/Soul-Ajay4502/pickbid/commit/76559a9377263412b9f8f751963cff48c009c824))
+
 ## [0.18.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.17.0...v0.18.0) (2026-12-21)
 
 
