@@ -405,6 +405,16 @@ off `/watch`, which a whole hall loads at once. `isStandaloneLeaguePath` is
 the smaller list of screens that keep `NavBar` but drop the rail, for visitors
 who aren't in the league yet — today only the public registration form.
 
+**The auction, watch and live-stream overlay screens never show ads.** The
+root layout loads AdSense on every page, so `AD_FREE_PATH`
+([adFree.ts](src/lib/adFree.ts)) is the one list of exceptions. An inline
+`<head>` script pauses ad requests on a hard load while the loader is still
+downloading (React hoists async scripts, so it can't sit ahead of the tag), and
+`AdFreeGuard` does the same on client-side navigation and marks `<html>` so
+globals.css hides any Auto ad the previous page left behind. A screen joins the
+list there; never add a per-page `pauseAdRequests` script, since a page
+reached by `<Link>` never runs it.
+
 **Chat is one model for every kind of conversation.** `conversations.kind` is
 `support` (a user and the platform owner — the help desk), `updates` (one-way,
 from *Pickbid* to one user), `direct` or `group` (neither shipped yet); all

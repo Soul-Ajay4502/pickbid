@@ -1520,3 +1520,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
     radial-gradient(circle at 60% 15%, var(--chat-wall-ink) 0 1px, transparent 1.5px);
   background-size: 48px 48px, 64px 64px, 36px 36px;
 }
+
+/* Ad-free screens (src/lib/adFree.ts). Requests are paused there, but an Auto
+   ad anchor, side rail or vignette placed by the page a client-side navigation
+   came from outlives it; this mark hides what is already on the page. */
+html[data-ad-free] ins.adsbygoogle,
+html[data-ad-free] .google-auto-placed { display: none !important; }

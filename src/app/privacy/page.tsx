@@ -16,7 +16,7 @@ export default function PrivacyPage() {
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12 animate-fade-in-up">
       <h1 className="text-3xl font-black tracking-tight text-gradient-green mb-2">Privacy Policy</h1>
-      <p className="text-xs text-muted-foreground/60 mb-8">Last updated: 16 December 2026</p>
+      <p className="text-xs text-muted-foreground/60 mb-8">Last updated: 30 December 2026</p>
 
       <div className="space-y-5 text-sm text-muted-foreground leading-relaxed">
         <h2 className="text-lg font-bold text-foreground">What we collect</h2>
@@ -69,8 +69,33 @@ export default function PrivacyPage() {
           The app is hosted on Vercel, league data is stored in a managed
           PostgreSQL database, and player photos are stored with Cloudinary. A
           session cookie keeps you signed in; your theme preference is stored in
-          your browser. We do not sell your data, and we do not run third-party
-          advertising.
+          your browser. We do not sell your data.
+        </p>
+
+        <h2 className="text-lg font-bold text-foreground pt-2">Advertising</h2>
+        <p>
+          Pickbid shows ads served by Google AdSense. Third-party vendors,
+          including Google, use cookies to serve ads based on your prior visits
+          to this website or other websites. Google&apos;s use of advertising
+          cookies enables it and its partners to serve ads to you based on your
+          visits to Pickbid and/or other sites on the Internet. Ads are never
+          shown on live-stream overlays, and we never share your league content,
+          documents or contact details with advertisers.
+        </p>
+        <p>
+          You can opt out of personalised advertising in{' '}
+          <a href="https://adssettings.google.com" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline underline-offset-2">
+            Google&apos;s Ads Settings
+          </a>
+          , or opt out of some third-party vendors&apos; cookies at{' '}
+          <a href="https://www.aboutads.info/choices" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline underline-offset-2">
+            aboutads.info
+          </a>
+          . Learn more in{' '}
+          <a href="https://policies.google.com/technologies/partner-sites" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline underline-offset-2">
+            how Google uses information from sites that use its services
+          </a>
+          .
         </p>
 
         <h2 className="text-lg font-bold text-foreground pt-2">Your choices</h2>
@@ -87,8 +112,8 @@ export default function PrivacyPage() {
         <h2 className="text-lg font-bold text-foreground pt-2">Contact</h2>
         <p>
           Questions about this policy or your data:{' '}
-          <a href="mailto:arajayraj0@gmail.com" className="text-primary hover:underline underline-offset-2">
-            arajayraj0@gmail.com
+          <a href="mailto:admin@pickbid.online" className="text-primary hover:underline underline-offset-2">
+            admin@pickbid.online
           </a>
           .
         </p>

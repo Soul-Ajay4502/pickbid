@@ -5,6 +5,8 @@ import { Toaster } from '@/components/ui/sonner';
 import Providers from '@/components/Providers';
 import NavBar from '@/components/NavBar';
 import Footer from '@/components/Footer';
+import AdFreeGuard from '@/components/AdFreeGuard';
+import { AD_FREE_HEAD_SCRIPT } from '@/lib/adFree';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import { Analytics } from '@vercel/analytics/next';
 import {
@@ -160,6 +162,10 @@ export default function RootLayout({
           }}
         />
         <JsonLd data={siteJsonLd} />
+        {/* Pauses ads on the ad-free screens (see adFree.ts). React hoists the
+            async loader below above it, but this runs as the head is parsed,
+            long before that third-party script has downloaded. */}
+        <script dangerouslySetInnerHTML={{ __html: AD_FREE_HEAD_SCRIPT }} />
         {/* A plain async tag, not next/script: AdSense rejects the
             data-nscript attribute next/script adds. Async, so it never
             blocks the first paint. */}
@@ -175,6 +181,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <Toaster richColors position="top-right" />
         </Providers>
+        <AdFreeGuard />
         <SpeedInsights />
         <Analytics />
       </body>

@@ -29,10 +29,7 @@ export default async function StreamOverlayPage(
           its dark grey, so this page is pinned to light ("normal" would only
           defer to that meta tag again). */}
       <style>{'html,body{background:transparent!important}:root{color-scheme:light}'}</style>
-      {/* The root layout loads AdSense on every page, and Auto ads would place
-          an anchor or a vignette on top of the broadcast. `pauseAdRequests`
-          is AdSense's own switch for holding every request on a page. */}
-      <script dangerouslySetInnerHTML={{ __html: '(window.adsbygoogle=window.adsbygoogle||[]).pauseAdRequests=1' }} />
+      {/* No ads here: this path is in `AD_FREE_PATH` (src/lib/adFree.ts). */}
 
       <StreamOverlay leagueId={id} initial={centre} />
     </>

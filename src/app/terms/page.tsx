@@ -70,8 +70,8 @@ export default function TermsPage() {
         <h2 className="text-lg font-bold text-foreground pt-2">Contact</h2>
         <p>
           Questions about these terms:{' '}
-          <a href="mailto:arajayraj0@gmail.com" className="text-primary hover:underline underline-offset-2">
-            arajayraj0@gmail.com
+          <a href="mailto:admin@pickbid.online" className="text-primary hover:underline underline-offset-2">
+            admin@pickbid.online
           </a>
           .
         </p>
