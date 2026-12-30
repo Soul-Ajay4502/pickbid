@@ -77,20 +77,24 @@ interface PlayerFormProps {
    * one screen without scrolling. `poster` is the profile editor: the preview
    * (the profile's poster) with the photo button on it, and the fields in
    * titled sections beside it; it draws broadcast straps, so render it inside
-   * `.broadcast-scope` with the display font.
+   * `.broadcast-scope` with the display font. `banner` is the card editor:
+   * the preview runs edge to edge above the fields, which sit in the same
+   * strapped sections two to a row from `lg` up — so render it full-bleed,
+   * not inside a padded container, since it pads its own fields.
    */
-  layout?: 'stacked' | 'grid' | 'poster';
+  layout?: 'stacked' | 'grid' | 'poster' | 'banner';
   /**
    * `id` for the `<form>`, so a submit button rendered outside it (the mobile
    * header action) can drive it with `form="…"`.
    */
   formId?: string;
   /**
-   * Draws the card as it stands, live — `grid` and `poster` layouts only,
-   * where it takes the photo column and the photo is picked with a button
-   * under it (`grid`) or on it (`poster`).
+   * Draws the card as it stands, live — `grid`, `poster` and `banner` layouts
+   * only, where it takes the photo column and the photo is picked with a
+   * button under it (`grid`) or on it (`poster`). `banner` hands that button
+   * over as `photoButton`, for the preview to place on its own photo.
    */
-  renderPreview?: (draft: CardDraft) => ReactNode;
+  renderPreview?: (draft: CardDraft, photoButton?: ReactNode) => ReactNode;
   /**
    * Leave out the form's own submit buttons, for a page that draws its own
    * (with `form={formId}`), such as a bar pinned to the bottom of a phone.
@@ -312,7 +316,7 @@ export default function PlayerForm({
   /** Selects are `w-fit` by default, which reads as ragged inside the grid. */
   const triggerClass = grid ? 'w-full' : undefined;
   /** The document uploads match the `poster` layout's white field sections. */
-  const uploadBox = layout === 'poster' ? 'rounded-2xl bg-card sm:p-5' : 'rounded-xl bg-muted/25';
+  const uploadBox = layout === 'poster' || layout === 'banner' ? 'rounded-2xl bg-card sm:p-5' : 'rounded-xl bg-muted/25';
 
   const photoPicker = (size: string) => (
     <button
@@ -348,7 +352,7 @@ export default function PlayerForm({
       type="button"
       onClick={handleRemovePhoto}
       disabled={loading}
-      className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-destructive transition-colors w-fit"
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs text-muted-foreground hover:text-destructive transition-colors w-fit"
     >
       <X className="w-3 h-3" /> Remove photo
     </button>
@@ -829,6 +833,64 @@ export default function PlayerForm({
           {idProofSection}
           {paymentSection}
           {!hideSubmit && submitButton}
+        </div>
+        {photoInput}
+      </form>
+    );
+  }
+
+  // Banner layout: the preview across the top with the photo button handed to
+  // it, then the basics (and any documents) beside the game from `lg` up.
+  if (layout === 'banner') {
+    const draft: CardDraft = { name, photo: displaySrc, battingType, bowlingType, role, isWicketKeeper };
+    const photoButton = (
+      <button
+        type="button"
+        id="player-photo"
+        onClick={() => fileRef.current?.click()}
+        disabled={loading}
+        className="tm-gold-btn inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full px-4 text-sm font-bold shadow-lg disabled:cursor-not-allowed"
+      >
+        <Camera className="size-4" />{displaySrc ? 'Change photo' : 'Add photo'}
+        {requirePhoto && !displaySrc && <span className="text-destructive">*</span>}
+      </button>
+    );
+    return (
+      <form id={formId} noValidate onSubmit={handleSubmit}>
+        {renderPreview?.(draft, photoButton)}
+        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:pt-7">
+          {(photoError || displaySrc) && (
+            <div className="mb-4 flex min-h-7 items-center justify-between gap-3">
+              {photoError
+                ? <p role="alert" className="text-xs font-medium text-destructive">{photoError}</p>
+                : <p className="text-xs text-muted-foreground">Shown on the card and auction screen</p>}
+              {displaySrc && removePhotoButton}
+            </div>
+          )}
+          <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
+            <div className="space-y-5">
+              <FormSection title="The basics">
+                {nameField}
+                {phoneField}
+                {emailField}
+              </FormSection>
+              {idProofSection}
+              {paymentSection}
+            </div>
+            <FormSection title="The game">
+              <ChoiceTiles label="Role" value={role} onChange={setRole} disabled={loading}
+                options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r] }))}
+                className="grid-cols-2 sm:grid-cols-4" />
+              <ChoiceTiles label="Bats" value={battingType} onChange={setBattingType} disabled={loading}
+                options={BATTING_TYPES.map((b) => ({ value: b, label: b === 'Right-Hand Bat' ? 'Right-hand' : 'Left-hand' }))}
+                className="grid-cols-2" />
+              <ChoiceTiles label="Bowls" value={bowlingType} onChange={setBowlingType} disabled={loading}
+                options={BOWLING_TYPES.map((b) => ({ value: b, label: BOWLING_LABEL[b] }))}
+                className="grid-cols-2 sm:grid-cols-4" />
+              {wicketKeeperField}
+            </FormSection>
+          </div>
+          {!hideSubmit && <div className="mt-5">{submitButton}</div>}
         </div>
         {photoInput}
       </form>

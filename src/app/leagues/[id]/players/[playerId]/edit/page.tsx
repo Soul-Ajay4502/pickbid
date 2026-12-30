@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import PlayerForm, { type PlayerFormData } from '@/components/PlayerForm';
-import { ArrowLeft, PencilLine } from 'lucide-react';
+import { displayBroadcast } from '@/components/broadcast/font';
+import '@/components/broadcast/broadcast.css';
+import CardBanner from './CardBanner';
 import { sanitizeFolder, uploadFile, hashCardToken } from '@/lib/utils';
 import type { Player, LeagueWithPlayers } from '@/lib/types';
 import { toast } from 'sonner';
@@ -113,59 +115,85 @@ export default function EditPlayerPage() {
 
   if (fetchLoading) {
     return (
-      <div className="max-w-lg mx-auto px-4 py-10">
-        <div className="h-8 w-48 bg-muted rounded-lg mb-4 shimmer" />
-        <div className="h-96 bg-muted rounded-2xl shimmer" />
+      <div>
+        <div className="h-96 bg-muted shimmer lg:h-[26rem]" />
+        <div className="mx-auto grid max-w-6xl gap-5 px-4 pt-5 sm:px-6 lg:grid-cols-2 lg:pt-7">
+          <div className="h-64 rounded-2xl bg-muted shimmer" />
+          <div className="h-96 rounded-2xl bg-muted shimmer" />
+        </div>
       </div>
     );
   }
 
   if (!player || !hasPermission) return null;
 
+  // A sold card's band carries its team's colour
+  const teamColor = league?.teams.find((t) => t.id === player.teamId)?.colorHex;
+
+  const cancelButton = (
+    <button
+      type="button"
+      onClick={() => router.back()}
+      disabled={loading}
+      className="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-white/25 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60"
+    >
+      Cancel
+    </button>
+  );
+  const saveButton = (wide: string) => (
+    <button
+      type="submit"
+      form={FORM_ID}
+      disabled={loading}
+      className={`tm-gold-btn inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-full px-6 text-sm font-bold disabled:cursor-wait disabled:opacity-70 ${wide}`}
+    >
+      {loading && <span className="size-4 rounded-full border-2 border-current/30 border-t-current animate-spin" />}
+      {loading ? 'Saving…' : 'Save Changes'}
+    </button>
+  );
+
   return (
-    <div className="max-w-lg mx-auto px-4 py-8 animate-fade-in-up">
-      <button
-        onClick={() => router.back()}
-        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors mb-5 group"
-      >
-        <ArrowLeft className="w-4 h-4 transition-transform group-hover:-translate-x-0.5" />
-        Back to League
-      </button>
-
-      <div className="mb-7 space-y-1">
-        <h1 className="text-2xl font-black tracking-tight text-gradient-green">Edit Player Card</h1>
-        <p className="text-muted-foreground text-sm">Update {player.name}&apos;s cricket details.</p>
-      </div>
-
-      <div className="rounded-2xl border border-border bg-card overflow-hidden shadow-sm">
-        <div className="px-6 py-4 border-b border-border bg-muted/40 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-linear-to-br from-green-500/20 to-emerald-600/20 border border-green-500/20 flex items-center justify-center">
-            <PencilLine className="w-4 h-4 text-green-600 dark:text-green-400" />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-foreground">{player.name}</p>
-            <p className="text-xs text-muted-foreground">Changes apply to this league&apos;s card</p>
-          </div>
-        </div>
-        <div className="p-6">
-          <PlayerForm
-            initial={{
-              name: player.name,
-              contactNumber: player.contactNumber ?? '',
-              photo: player.photo,
-              battingType: player.battingType,
-              bowlingType: player.bowlingType,
-              role: player.role,
-              isWicketKeeper: player.isWicketKeeper,
-              paymentProofUrl: player.paymentProofUrl ?? '',
-            }}
-            showPaymentProof={!!league?.paymentProofRequired}
-            onSubmit={handleSubmit}
-            submitLabel="Save Changes"
-            loading={loading}
+    <div className={`broadcast-scope ${displayBroadcast.variable} pb-28 animate-rise-in lg:pb-12`}>
+      <PlayerForm
+        initial={{
+          name: player.name,
+          contactNumber: player.contactNumber ?? '',
+          photo: player.photo,
+          battingType: player.battingType,
+          bowlingType: player.bowlingType,
+          role: player.role,
+          isWicketKeeper: player.isWicketKeeper,
+          paymentProofUrl: player.paymentProofUrl ?? '',
+        }}
+        showPaymentProof={!!league?.paymentProofRequired}
+        onSubmit={handleSubmit}
+        submitLabel="Save Changes"
+        loading={loading}
+        layout="banner"
+        formId={FORM_ID}
+        hideSubmit
+        renderPreview={(draft, photoButton) => (
+          <CardBanner
+            draft={draft}
+            placeholderName={player.name}
+            leagueName={league?.name}
+            teamColor={teamColor}
+            photoButton={photoButton}
+            onBack={() => router.back()}
+            actions={<>{cancelButton}{saveButton('')}</>}
           />
+        )}
+      />
+
+      {/* Pinned to the bottom of a phone, so saving is never a long scroll away */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-(--tm-night) px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] lg:hidden">
+        <div className="flex gap-2">
+          {cancelButton}
+          {saveButton('flex-1')}
         </div>
       </div>
     </div>
   );
 }
+
+const FORM_ID = 'edit-player-form';
