@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.20.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.19.0...v0.20.0) (2026-12-30)
+
+
+### Features
+
+* **account-deletion:** implement account deletion functionality with preview and cleanup ([fdac560](https://github.com/Soul-Ajay4502/pickbid/commit/fdac560e59706123c86a5d6dda6aee6bcbe10659))
+* **card-editor:** add CardBanner component for player card editing interface ([b4930f8](https://github.com/Soul-Ajay4502/pickbid/commit/b4930f8d82ff34221e789523df1de7a685fb785a))
+* **discover:** enhance league discovery with detailed league data and filters ([edd2ffd](https://github.com/Soul-Ajay4502/pickbid/commit/edd2ffdde0abede61dcd1c98bcec68839378b3bd))
+* introduce PlayerPhotos context for managing player images across components ([c2cb188](https://github.com/Soul-Ajay4502/pickbid/commit/c2cb188cf65a9d9e49b552269b1bea3bfef211c9))
+
 ## [0.19.0](https://github.com/Soul-Ajay4502/pickbid/compare/v0.18.0...v0.19.0) (2026-12-30)
 
 
